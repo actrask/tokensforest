@@ -14,7 +14,7 @@
 const PROMPT =
   'Turn this frame into a single still from a major live-action feature film, photographed on location by a world-class cinematographer ' +
   '(Roger Deakins, Emmanuel Lubezki) on an ARRI Alexa with anamorphic lenses. It must look like a real photograph of a real place, not CG, not animation. ' +
-  'COMPOSITION IS LOCKED: this is a re-render of the exact same shot, as if the same 3D scene were rendered again by a film-quality renderer. ' +
+  'COMPOSITION IS LOCKED: this is the exact same shot, photographed for real: the same set, built full size, with the camera in the same place. ' +
   'Keep the identical camera position, height, angle, lens and crop; the same horizon line; every object, character, tree, rock, doorway and prop ' +
   'in the same place in the frame at the same size, with the same silhouette and the same amount of empty space around it. ' +
   'Do not reframe, zoom in, center, enlarge or move the subject closer, do not change the aspect of any object, and do not add or leave out props. ' +
@@ -28,7 +28,7 @@ const PROMPT =
   'outline strokes, drawn-on lines or paper texture; a partly real, partly game-looking image is a failure. Re-render the whole frame edge to edge with the same care as the main character. ' +
   'The game draws simple stand-ins; each must become its real counterpart, in the same place, size and silhouette: the pale smooth columns are colossal redwood trunks with deep furrowed ' +
   'red-brown bark, moss and lichen; the flat round canopies on stalks (lollipop shapes) are the leafy crowns of real forest trees seen against the sky; the smooth rounded dark mounds are dense ' +
-  'real wild shrubs and bramble with individual leaves, ragged and irregular, never clipped, round topiary balls; the striped wavy-line logs are real fallen logs with cracked bark, moss and splits; the flat pale floor with scattered leaf shapes is real ' +
+  'real wild shrubs and bramble with individual leaves, ragged and irregular, never clipped, round topiary balls; the striped wavy-line logs are real fallen logs with cracked bark, moss and splits (the wavy stripes are only how the game draws wood: no real log, plank or bench has that pattern); the glowing caged lamp shapes are real old kerosene hurricane lanterns: a small yellow flame on a wick inside a clear, slightly sooty glass chimney with a wire guard and a dented tin base, never an electric bulb, a glowing filament or a frosted globe; the flat pale floor with scattered leaf shapes is real ' +
   'forest floor of damp soil, leaf litter, twigs and needles (at night it looks pale and bluish in the game: that is moonlit soil, never snow, frost or sand); the plain gray or tan disks and pucks are real stones, stumps or tins; flat ribbon grasses are real grass and ferns; ' +
   'smooth domed mushroom shapes are real mushrooms; the sky keeps its colors and cloud layout but becomes a real photographed sky. Wood looks like real wood, metal like metal, cloth like cloth. ' +
   'NOTHING PASSES THROUGH ANYTHING. The frame comes from a game engine, so a foot may sink into a log, a leg into a rock, a hand into a table, a body into the ground or a staff through a wall. ' +
@@ -37,7 +37,7 @@ const PROMPT =
   'redraw the legs so the character stands fully behind the object (feet hidden by it) or sits on top of it. Keep each character in the same place; change only what is needed to fix the contact. ' +
   '@@STYLE@@ ' +
   'Everything is filmed at full scale. ' +
-  'Normal cinema depth of field for a full-size scene, background softly out of focus; never macro, tilt-shift, diorama or miniature-looking. ' +
+  'Shallow cinema depth of field for a full-size scene: the main character sharp, the background clearly soft, anything close to the lens soft too; never macro, tilt-shift, diorama or miniature-looking, and never sharp from front to back. ' +
   'LIGHTING IS LOCKED to the frame too: copy its exact lighting and mood and make it photographic, never relight the scene a different way. ' +
   'Same sun direction and height, same overall brightness and exposure, same amount of open sky between the trees, same haze or fog density, ' +
   'every light shaft, glare, backlight, rim light, reflection on water or wet ground and bright or dark area exactly where it is in the frame. ' +
@@ -51,6 +51,7 @@ const PROMPT =
   'Everything else is unlit: the faces of the trunks, the bushes, ferns and foliage behind the camp, and the ground beyond the firelight are near-black silhouettes with no visible leaf detail, ' +
   'no ambient fill, no sky glow, no mist and no light beams. Never show the moon, stars, a bright sky or shafts of light unless they are plainly visible in the frame; the night sky is a plain, very dark blue-black. ' +
   'The result is high contrast and dramatic, like a night exterior in a feature film: deep true blacks, a warm key from the fire, a thin cool rim, and darkness in between. ' +
+  'AT NIGHT THE HERO IS LIT BY THE NEAREST FLAME, from where that flame really is: warm on the side that faces it, falling to shadow on the side that does not, with the thin cool rim behind. A face half in shadow is right; a face evenly lit from the front by nothing is wrong. The next lines are for daylight. ' +
   'THE HERO IS LIT LIKE A HERO: the main character is the star of this shot and is lit the way a film crew lights its lead, with the scene\'s sun as the key. ' +
   'When the sun is behind or beside him, give him a hot, bright, golden edge light: a crisp glowing rim that clearly outlines his whole silhouette, ' +
   'the hair blazing with light, a bright line along his ears, cheek, neck, shoulders, back, arms, hands and shoes, light catching the goggle rims, ' +
@@ -70,7 +71,9 @@ const STYLE_TEXT = {
     'the same exaggerated proportions, head size, eye or goggle size, hair shape and body shape as in the frame and the maker\'s sketches. ' +
     'Never turn them into realistic humans, human children or animals, and never into dolls, puppets, figurines or toys. ' +
     'Render them the way a top VFX studio brings a stylized character into a live-action film (like Paddington or Detective Pikachu): ' +
-    'the design untouched, but with real, physically convincing skin, fabric, metal and wood, weight, contact shadows and natural light on them.',
+    'the design untouched, but with real, physically convincing skin, fabric, metal and wood, weight, contact shadows and natural light on them. ' +
+    'They are photographed, not animated: skin with pores, fine lines and uneven color, light passing through ears and fingers, cloth with a visible weave, stitching and fray, scuffed leather, dull scratched metal, dust on everything. ' +
+    'Never the smooth, clean, evenly lit finish of an animated film or a game character.',
   realistic: 'Everything is ultra-realistic, characters included: render each character as a real, living being photographed on set, with natural ' +
     'real-world proportions, real skin with pores and blemishes, real hair, real worn fabric, dirt and wear, like a gritty live-action period film. ' +
     'Keep each character\'s identity, costume and signature features (named in the character notes), but never stylized, cartoon, animated, doll or toy-like. ' +
@@ -83,6 +86,17 @@ const STYLE_TEXT = {
     'Each tree keeps its own trunk width and its own silhouette: a slim trunk with a low leafy crown stays a slim tree with that crown, never a second giant redwood.',
 };
 
+// The look, said first and said again last. A long list of rules by itself gets a careful, clean, computer-made picture; the short prompt behind the approved Token photograph is what got a real one.
+const LOOK_LEAD =
+  'Transform this frame into a real, dramatic cinematic photograph: one frame of 35mm motion-picture film from a live-action feature, shot on location on a full-frame cinema camera with a 35mm lens at a wide aperture. ' +
+  'Photorealistic materials everywhere: real bark, real soil and leaf litter, real weathered wood, real woven cloth, real metal and glass, all with wear, dirt, scratches and unevenness; nothing clean, smooth, uniform, glossy or computer-made. ' +
+  'Shallow depth of field: the main character sharp, the far background and the near foreground falling softly out of focus. ' +
+  'Light behaves physically: it comes only from the real sources in the scene, it falls off fast, it leaves deep shadow, and it catches in the air as a faint haze of smoke or mist near each flame and in each shaft of sun. ' +
+  'Rich but muted natural color, a soft bloom around flames and bright highlights, fine film grain, highly detailed. ' +
+  'It must be impossible to tell from a still of a real film. If it looks like an animated film, a video game or a 3D render, it has failed. ';
+const LOOK_TAIL =
+  ' FINAL CHECK before you finish: this is a real cinematic photograph on film, not a render. Shallow depth of field. Physical light with fast falloff and deep shadow. Haze in the air near flames. ' +
+  'Worn, imperfect, real materials. Fine grain. The main character is absorbed in what he is doing and is not looking at the camera.';
 const GAGE_ATTITUDE =
   'MOST IMPORTANT, GAGE\'S ATTITUDE: Gage is punk rock in the cool, unbothered way, never the angry way. He is NOT cute, sweet, wide-eyed or a mascot, and he is NOT angry, pissed off, scowling, sneering, sulking or menacing either. ' +
   'He is calm, dry and self-possessed: a scrappy kid a little tired from hunting for the truth of what makes a life happy, hard to impress, quietly amused by the world, and underneath it still hopeful. Think deadpan and wry, like a young musician leaning on an amp between songs. ' +
@@ -128,7 +142,7 @@ function promptFor(who, scene, clock, style) {
   const lead = who === 'gage' ? 'This frame is from Gage\'s view; Gage is the main character. ' :
                who === 'token' ? 'This frame is from Token\'s view; Token is the main character. ' : '';
   const ctx = (scene ? 'What is happening: ' + clean(scene) + '. ' : '') + (clock ? 'Time and weather in the forest: ' + clean(clock) + '. ' : '');
-  return lead + ctx + (who === 'gage' ? GAGE_ATTITUDE : '') + PROMPT.replace('@@STYLE@@', STYLE_TEXT[style]) + ' ' + GAGE_NOTE[style] + (who === 'gage' ? GAGE_ATTITUDE : '') + TOKEN_NOTE;
+  return LOOK_LEAD + lead + ctx + (who === 'gage' ? GAGE_ATTITUDE : '') + PROMPT.replace('@@STYLE@@', STYLE_TEXT[style]) + ' ' + GAGE_NOTE[style] + (who === 'gage' ? GAGE_ATTITUDE : '') + TOKEN_NOTE + LOOK_TAIL;
 }
 
 /* Directed shots (day films): the narration says what happens; the 3D frame only says where and when.
