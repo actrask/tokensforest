@@ -107,11 +107,17 @@ const GAGE_NOTE = {
     'and big hand-carved wooden clogs with visible grain. ',
 };
 const TOKEN_NOTE =
-  'Token is a small, gentle forest creature of his own kind, not a bear, animal, robot, alien or person: a large, perfectly round, smooth head; ' +
-  'two very large teardrop-shaped eyes, each about a quarter of the width of his face, the rounded end low and the soft point rising toward the inner brow, ' +
-  'glossy and dark with warm brown irises and soft highlights; when he sleeps the closed lids keep that same large teardrop outline, never small human slits; ' +
-  'no ears, no fur, no hair, no visible nose. His skin is textured like a real turtle\'s, never smooth plastic, rubber or grey alien skin: fine pebbled scales, slightly leathery and dry, in warm pale sand and khaki tones with subtle olive mottling, the scales finest on his head and face and larger, more defined on his neck, arms and legs, with soft creases at the joints; a thin neck; on his back a small rounded shell like a real turtle\'s, with distinct scute plates, fine growth rings and natural horn-brown and amber tones; ' +
-  'slender arms and legs; large, flat, rounded feet; often a long slender pale-wood staff. When he is in bed, only his round smooth head shows above the blankets.';
+  'Token is a small, slender forest wanderer of his own kind. His approved look is the reference photo of him, and it wins over these words. ' +
+  'His head is a large, smooth, rounded dome like a weathered off-white ceramic helmet or eggshell, scuffed, faintly stained and chipped at the edges, ' +
+  'with two large dark teardrop-shaped eye openings set into it like visors: each a rounded triangle of dark glossy smoked glass with soft reflections (in profile only one shows). ' +
+  'Under the rim of the dome is a small, soft gray-tan face and chin with a calm closed mouth; no ears, no hair, no nose. A thin neck. ' +
+  'His slight body is wrapped in worn, frayed strips of undyed cloth and narrow leather straps, bandage-like around the chest, arms and thighs, with ragged ends hanging at the waist. ' +
+  'On his back is a rounded shell the color of old bone, sitting like a small pack between his shoulders. Long thin limbs; where skin shows it is dry, wrinkled gray-tan hide; ' +
+  'very large heavy feet, each with three thick blunt claws. He usually carries a long, crooked, bare wooden staff, and when he travels, a stick over his shoulder with a round sack bound in a net of rope. ' +
+  'Everything about him is weathered, handmade and real: ceramic, cloth, rope, wood and hide. He is quiet and thoughtful, a ponderer: unhurried, head a little tilted, looking at the thing he is thinking about. ' +
+  'Never cute, never a cartoon mascot, never a shiny robot, never a bare-skulled gray movie alien, never a plain turtle or a bear. ' +
+  'When he is in bed, only his pale domed head shows above the blankets; asleep, the eye openings are closed lids that keep the same teardrop outline. ' +
+  'Take only his design from the reference photo; his pose, what he holds, the place and the light come from the frame.';
 
 function clean(t) { return String(t || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160); }
 
@@ -137,30 +143,29 @@ const DIRECTED =
   'Nothing passes through anything: feet rest on the ground, hands touch objects without entering them. ' +
   'Light comes only from the sources in image 1, shaped like a feature film: the main character gets a clear warm rim or key light from the strongest source (light only: fire stays in the fire, never on a character), ' +
   'the grade is warm and rich, blacks are deep but never crushed. No text, letters, signs or watermarks. ';
-const CAST_REFS = { gage: ['sketches/gage_real_ref.jpg'], token: ['sketches/token_portrait.jpg', 'sketches/token_turnaround.jpg'] };
+const CAST_REFS = { gage: ['sketches/gage_real_ref.jpg'], token: ['sketches/token_ref.jpg'] };
 function directed(shot, cast, aspectOk) {
   const imgs = [], parts = []; let n = 2;
   cast.forEach(w => {
     const f = CAST_REFS[w]; if (!f) return; const a = n, b = n + f.length - 1; n += f.length; imgs.push(...f);
     parts.push(w === 'gage' ? 'IMAGE ' + a + ' is the approved look for Gage: he must look exactly like that kid (face, spiky hair, goggles, clothes, wooden clogs; but with ordinary rounded human ears, never pointed) but take his pose and expression from THE SHOT.'
-                            : 'IMAGE' + (a === b ? ' ' + a : 'S ' + a + '-' + b) + ' are the maker\'s pencil sketches of Token: match his head shape, eye shape and size and proportions, not the pencil style.');
+                            : 'IMAGE ' + a + ' is the approved look for Token: he must look exactly like that figure (the weathered off-white helmet-like head with dark teardrop visor eyes, the cloth wrappings and straps, the shell on his back, the big clawed feet, the same real materials), but take his pose, what he holds and the light from THE SHOT, never that photo\'s forest, mist or light shafts.');
   });
   const notes = (cast.includes('gage') ? GAGE_NOTE.realistic + GAGE_ATTITUDE : '') + (cast.includes('token') ? 'Token: ' + TOKEN_NOTE +
-    ' Realism never changes Token\'s design: he is never a grey or green alien, never a lizard or a human, never skinny with a big skull. He keeps his perfectly round head, ' +
-    'his huge glossy teardrop eyes, his turtle-textured sand-colored skin and his rounded turtle shell in every shot, whatever the light. ' : '');
+    ' Token looks like his approved photo in every shot, whatever the light. ': '');
   return { refs: imgs, prompt: DIRECTED.replace('@@REFS@@', parts.join(' ')).replace('@@SHOT@@', String(shot).replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 1400)) + STYLE_TEXT.realistic + ' ' + notes };
 }
 
 // the maker's sketches, sent as extra reference images to models that take several images
 const SKETCHES = {
-  token: ['sketches/token_portrait.jpg', 'sketches/token_turnaround.jpg'],
-  gage: ['sketches/gage_stylized_ref.jpg', 'sketches/gage_goggles.jpg', 'sketches/gage_turnaround.jpg'],
-  gage_realistic: ['sketches/gage_real_ref.jpg'],
+  token: ['sketches/token_ref.jpg', 'sketches/token_turnaround.jpg'],
+  gage: ['sketches/gage_stylized_ref.jpg', 'sketches/gage_goggles.jpg', 'sketches/gage_turnaround.jpg', 'sketches/token_ref.jpg'],   // Token's approved look rides along on Gage's shots too, for when Token is in the frame
+  gage_realistic: ['sketches/gage_real_ref.jpg', 'sketches/token_ref.jpg'],
 };
 const REF_NOTE = {
-  gage_realistic: ' The first image is the frame to turn into a photo. The second image is the approved realistic look for Gage: when Gage appears, make him look exactly like the kid in that photo (same face, hair, goggles, clothes, wooden clogs, same gritty photographic realism), except his ears: give him ordinary rounded human ears, never the pointed ears of that photo. Take everything else (pose, framing, setting, time of day, light) only from the first image; do not copy the second image\'s pose, lanterns, wall or background, and do not copy where he wears his goggles: if the first image shows the goggles over his eyes, they are over his eyes.',
-  token: ' The first image is the frame to turn into a photo. The other images are the maker\'s pencil sketches of Token: match his head shape, eye shape and size, face and proportions to these sketches exactly, but take everything else (pose, framing, setting, light) only from the first image, and do not copy the pencil style.',
-  gage: ' The first image is the frame to turn into a photo. The second image is the approved film look for Gage: when Gage appears, take his build and costume from that photo (head shape, hair, goggle frames, clothes, wooden shoes, skin and materials, same live-action finish), but NOT his expression, his eyes or his clean look: his face, his smoked lenses and his bearing come from GAGE\'S ATTITUDE. The remaining images are the maker\'s pencil sketches of Gage, for his design only. Take everything else (pose, framing, setting, time of day, light) only from the first image; do not copy the second image\'s pose, camp, fire, night or background (it happens to be a night photo: by day he is lit by the day in the first image), do not copy its facial expression (his expression comes from GAGE\'S ATTITUDE: calm, heavy-lidded, a faint wry half-smirk), and do not copy the pencil style.',
+  gage_realistic: ' The first image is the frame to turn into a photo. The second image is the approved realistic look for Gage: when Gage appears, make him look exactly like the kid in that photo (same face, hair, goggles, clothes, wooden clogs, same gritty photographic realism), except his ears: give him ordinary rounded human ears, never the pointed ears of that photo. Take everything else (pose, framing, setting, time of day, light) only from the first image; do not copy the second image\'s pose, lanterns, wall or background, and do not copy where he wears his goggles: if the first image shows the goggles over his eyes, they are over his eyes. The LAST image is the approved look for Token, the small creature who lives across the creek. Use it only if Token is actually visible in the first image: then make him look exactly like that figure (weathered off-white helmet-like head with dark teardrop visor eyes, cloth wrappings, shell on his back, big clawed feet), in the place and pose the first image shows. If Token is not in the first image, ignore the last image completely and never add him, his staff or his bundle to the picture.',
+  token: ' The first image is the frame to turn into a photo. The second image is the approved look for Token: wherever Token appears, make him look exactly like the figure in that photo (the weathered off-white helmet-like head with dark teardrop visor eyes, the small face under its rim, the cloth wrappings and straps, the shell on his back, the long thin limbs, the big clawed feet, the same real, worn materials). The third image is the maker\'s pencil turnaround of him, for his proportions and his back and side views only. Take everything else (his pose, what he is holding, the framing, the setting, the time of day and the light) only from the first image; do not copy the second image\'s pose, forest, mist, light shafts or color grade, and give him the staff or the netted bundle only when the first image shows him with them.',
+  gage: ' The first image is the frame to turn into a photo. The second image is the approved film look for Gage: when Gage appears, take his build and costume from that photo (head shape, hair, goggle frames, clothes, wooden shoes, skin and materials, same live-action finish), but NOT his expression, his eyes or his clean look: his face, his smoked lenses and his bearing come from GAGE\'S ATTITUDE. The remaining images are the maker\'s pencil sketches of Gage, for his design only. Take everything else (pose, framing, setting, time of day, light) only from the first image; do not copy the second image\'s pose, camp, fire, night or background (it happens to be a night photo: by day he is lit by the day in the first image), do not copy its facial expression (his expression comes from GAGE\'S ATTITUDE: calm, heavy-lidded, a faint wry half-smirk), and do not copy the pencil style. The LAST image is the approved look for Token, the small creature who lives across the creek. Use it only if Token is actually visible in the first image: then make him look exactly like that figure (weathered off-white helmet-like head with dark teardrop visor eyes, cloth wrappings, shell on his back, big clawed feet), in the place and pose the first image shows. If Token is not in the first image, ignore the last image completely and never add him, his staff or his bundle to the picture.',
 };
 
 // model choices; the page sends one of these keys (default first)
