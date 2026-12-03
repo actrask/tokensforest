@@ -3795,7 +3795,7 @@ function tokenEyes(root){
     #include <opaque_fragment>`); }; cm.customProgramCacheKey = () => 'tokenCorneaEyeLight';
   cm.userData.keep = true; const cornea = new THREE.Mesh(gc, cm); cornea.name = 'Cornea'; cornea.renderOrder = 3; cornea.castShadow = false; cornea.userData.keep = true; cornea.layers.set(2); eye.parent.add(cornea);
   { const rm = new THREE.MeshStandardMaterial({color:0x2e2824, roughness:1, metalness:0}); rm.userData.keep = true;   // one soft dark pencil line around each eye, a little heavier along the top like a lash line
-    const rim = new THREE.Mesh(build(1, EYE_UP + 0.0023, 0.035, [0.955, 1.015, 0]), rm); rim.name = 'EyeRim';   /* a thin, even line all the way round: just the edge of a round eye, no heavy lid swept over the top */ rim.castShadow = false; rim.userData.keep = true; rim.layers.set(2); eye.parent.add(rim); }   // (layer 2: drawn, but no pencil outlines around the glassy layers: one clean outline is the eye's own edge)
+    const rim = new THREE.Mesh(build(1, EYE_UP + 0.0023, 0.035, [0.955, 1.015, 0]), rm); rim.name = 'EyeRim'; rim.visible = false;   /* no dark geometry round the eye at all: open, it is just the eyeball; shut, just the dome */   /* a thin, even line all the way round: just the edge of a round eye, no heavy lid swept over the top */ rim.castShadow = false; rim.userData.keep = true; rim.layers.set(2); eye.parent.add(rim); }   // (layer 2: drawn, but no pencil outlines around the glassy layers: one clean outline is the eye's own edge)
   { // a black fresnel layer under the clear cornea: the eye reads black, and the colored iris only shows looking straight into it (the glints stay on top)
     const tm = new THREE.ShaderMaterial({transparent:true, depthWrite:false,
       vertexShader:'varying vec3 vN, vV; void main(){ vec4 mv = modelViewMatrix*vec4(position, 1.); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }',
@@ -3874,7 +3874,7 @@ function tokenLids(frames, drape, parent, skin){
       if (cu > 0.93 && cl > 0.6){ // fully shut: one round skin over the whole eye, built ring by ring out from its middle to well past its outline, where it has already eased down under the face all the way round. No strips, no corners, no seam where an upper and a lower lid meet
         /* A shut eye is a clean dome and nothing else: a smooth cap standing on the eye's own outline, worked out from the eye's shape alone (not laid over the facets of the head, which is what made it lumpy),
            with a short skirt running down into the face so its edge is one clean line where it meets the head. */
-        const RN = 24, SG = 76, F = E.F, Ru = F.Ru || 0.3, Rv = F.Rv || 0.3, HD = 0.27*s;
+        const RN = 24, SG = 76, F = E.F, Ru = F.Ru || 0.3, Rv = F.Rv || 0.3, HD = 0.33*s;
         const dome = (P, I, kR, dh) => { const base = P.length/3, i0 = I.length;
           const pt = (u, v, h) => { const z = -(u*u/(2*Ru) + v*v/(2*Rv)) + h; P.push(F.C.x + F.Ux.x*u + F.Tup.x*v + F.N.x*z, F.C.y + F.Ux.y*u + F.Tup.y*v + F.N.y*z, F.C.z + F.Ux.z*u + F.Tup.z*v + F.N.z*z); };
           pt(0, 0, HD + EYE_UP + dh); for (let r = 1; r <= RN; r++){ const skirt = r === RN, a = Math.min(1, r/(RN - 1))*Math.PI/2, rho = Math.sin(a), h = skirt ? -0.04 : HD*Math.cos(a) + EYE_UP + 0.004 + dh;   /* (its foot stands straight up through the outline's plane, so the edge is exactly the eye's shape) */
@@ -3883,7 +3883,7 @@ function tokenLids(frames, drape, parent, skin){
           for (let r = 1; r < RN; r++){ const o0 = base + 1 + (r - 1)*SG, o1 = o0 + SG; for (let k = 0; k < SG; k++){ const k1 = (k + 1) % SG; I.push(o0 + k, o1 + k, o1 + k1, o0 + k, o1 + k1, o0 + k1); } }
           const v3 = k => new THREE.Vector3(P[k*3], P[k*3+1], P[k*3+2]), cen = new THREE.Vector3().copy(F.C).addScaledVector(F.N, -0.05);   /* every triangle faces out from the middle of the dome */
           for (let k = i0; k < I.length; k += 3){ const A = v3(I[k]); if (new THREE.Vector3().crossVectors(v3(I[k+1]).sub(A), v3(I[k+2]).sub(A)).dot(A.clone().sub(cen)) < 0){ const t0 = I[k+1]; I[k+1] = I[k+2]; I[k+2] = t0; } } };
-        dome(pos, idx, 0.905, 0); }   /* it sits just inside the eye's own thin outline, which stays drawn: a shut eye is the same round shape as the open one, smooth and skin-colored */
+        dome(pos, idx, 1, 0); }   /* it sits just inside the eye's own thin outline, which stays drawn: a shut eye is the same round shape as the open one, smooth and skin-colored */
       else { if (cu > 0.04) strip(E, up, pos, idx, 0.0036, 1, nrm); if (cl > 0.04) strip(E, lo, pos, idx, 0.0036, 1, nrm); }   // wide open, there are no lids to see at all
       if (!LID_SHUT){ if (cu > 0.5) strip(E, lU.slice(2, -2), lp, li, 0.0043, 1); if (cl > 0.5) strip(E, lL.slice(2, -2), lp, li, 0.0043, 1); } }   /* (the lash line stops at the corners of the eye; the lid itself runs on past them) */   // lash lines only when the lids are really down (blinks, sleep), never drawn around an open eye
     const mk = (m, P, I, NA) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); if (NA && NA.length === P.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(NA, 3)); else g.computeVertexNormals(); m.geometry.dispose(); m.geometry = g; };
@@ -5156,11 +5156,12 @@ function waveSet(on){ window.__waveBeat = on ? {t0:performance.now()} : null; cl
   const me = ACTIVE; waveSet.t = setTimeout(() => { if (!(window.__waveBeat && window.__moForce && window.__moForce.__wave)) return; window.__moForce[me] = 'greet';
     waveSet.t = setTimeout(() => { if (window.__waveBeat && window.__moForce && window.__moForce.__wave && o && o.tok && o.tok.pose !== 'sleep' && !isInside(o.tok.x, o.tok.z)) window.__moForce[other] = 'greet'; }, 900); }, 200); }
 function narrBeat(n){ if (!NARR.on) return; { const st = NARR.sents[n] || ''; window.__fireSay = SAY_FIRE.test(st) && !SAY_FIRE_NOT.test(st) ? ACTIVE : null; const wv = SAY_WAVE.test(st); NARR.beatN = n; if (!wv && window.__waveBeat && performance.now() - window.__waveBeat.t0 < 6600){ const left = 6600 - (performance.now() - window.__waveBeat.t0); setTimeout(() => { if (NARR.on && NARR.beatN === n) narrBeat(n); }, left + 30); return; }   /* a wave still in the air is allowed to finish (both hands, then the reverse) before the picture moves on */
+    { const no = /\b(before|until|till|after|past|since|by|long after|well after) (the )?(dusk|dawn|sunset|sunrise|sundown|twilight|first light)\b/i.test(st); const sk = no ? null : /\b(sunset|sundown|sun (sets|goes down|is going down|drops|sinks))\b/i.test(st) ? 'sunset' : /\b(dusk|twilight|gloaming|last light)\b/i.test(st) ? 'dusk' : /\b(sunrise|sun (rises|comes up|is coming up))\b/i.test(st) ? 'sunrise' : /\b(dawn|daybreak|first light)\b/i.test(st) ? 'dawn' : null; window.__skySay = sk; window.__skyKey = sk ? {} : null; }
     waveSet(wv); if (window.__waveBeat){ const wb = window.__waveBeat; for (const ms of [120, 450, 800, 1200, 1700]) setTimeout(() => { if (window.__waveBeat === wb && DIR.shot && DIR.shot.kind !== 'wave') DIR.until = Math.min(DIR.until || 0, performance.now()/1000 + 0.05); }, ms); } } let T = NARR.times[n]; for (let q=n; T == null && q >= 0; q--) T = NARR.times[q]; for (let q=n; T == null && q < NARR.times.length; q++) T = NARR.times[q];
   if (T == null) return; const r = itemAt(T); if (r.i < 0) return;
   if (RP.on && RP.narr && RP.it === r.tl[r.i] && performance.now() - RP.t0 < 36000){ if (performance.now() - CUTS.last > 3200){ CUTS.last = performance.now(); DIR.until = Math.min(DIR.until || 0, performance.now()/1000 + 0.9); } return; }   // (and never a new angle within three seconds of the last cut: a shot needs time to be read)   // same moment as the last sentence: stay in it, just change the angle
   startReplay({at:new Date(T).toISOString(), title:'', text:''}, true); }
-function narrStop(){ if (!NARR.on) return; waveSet(false); window.__fireSay = null; NARR.on = false; NARR.us = []; SAYKEY = null; try { window.speechSynthesis.cancel(); } catch (e) {} try { NAUD.pause(); } catch (e) {} if (RP.on && RP.narr) stopReplay(); renderPane(); }
+function narrStop(){ if (!NARR.on) return; waveSet(false); window.__fireSay = null; window.__skySay = null; window.__skyKey = null; NARR.on = false; NARR.us = []; SAYKEY = null; try { window.speechSynthesis.cancel(); } catch (e) {} try { NAUD.pause(); } catch (e) {} if (RP.on && RP.narr) stopReplay(); renderPane(); }
 function narrate(key, text){ const S = window.speechSynthesis || {cancel(){}, speak(){}};   // (the narrator is only ever the recorded voice: the device's own voice is never used)
   const stop = SAYKEY === key; NARR.on = false; S.cancel(); try { NAUD.pause(); } catch (e) {} SAYKEY = null; SAYMSG = ''; if (RP.on && RP.narr) stopReplay();
   if (!stop){ const day = key.split('|')[1], v = narrVoice(); let started = false;
@@ -5981,7 +5982,11 @@ const EQ2GAL = new THREE.Matrix3().set(-0.0548755604,-0.8734370902,-0.4838350155
 const EQ2W = new THREE.Matrix3(), W2GAL = new THREE.Matrix3();
 const SUNW = new THREE.Vector3(0,1,0), MOONW = new THREE.Vector3(0,-1,0); let MOON_FRAC = 0.5;
 function skyDate(){
-  if (RP_T != null) return RP_T;
+  if (RP_T != null){   /* when the narrator names the hour ("at dusk", "at first light"), the sky is that hour: the nearest moment to this one when the sun really stood there */
+    const say = window.__skySay; if (!say || !window.__skyKey) return RP_T;
+    if (skyDate.k !== window.__skyKey){ skyDate.k = window.__skyKey; skyDate.off = 0; const want = say === 'sunset' || say === 'sunrise' ? 0.035 : -0.005, west = say === 'dusk' || say === 'sunset';
+      out: for (let m = 0; m <= 780; m += 2) for (const sg of [-1, 1]){ astro(RP_T + sg*m*60000); if (Math.abs(SUNW.y - want) < 0.013 && (SUNW.x < 0) === west){ skyDate.off = sg*(m + 4)*60000; break out; } } }
+    return RP_T + skyDate.off; }
   if (window.__hour != null){ const d = new Date(); d.setHours(Math.floor(window.__hour), Math.round((window.__hour % 1) * 60), 0, 0); return d.getTime(); }
   return Date.now();
 }
