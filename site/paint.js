@@ -12,12 +12,17 @@
   function daysSince(){ var out = [], d = new Date(START + 'T12:00:00Z'), end = chiDay(Date.now()); while (true){ var k = d.toISOString().slice(0, 10); out.push(k); if (k >= end || out.length > 400) break; d.setUTCDate(d.getUTCDate() + 1); } return out; }
 
   /* ---- which diary entries are paintings */
-  var PAINT = /\b(painted|repainted|laid on|lays on|laying on|brushed|washed (in|on)|dabb(ed|ing)|painting (a|the|this|his|my|it)\b)/i, LOOK = /^(held|holding|tilt|tapp|look|turn|lift|carr|propp|set |brought|untied)/i, NOTE = /^the one who drew me|^my maker/i;
+  /* a painting is an entry where he says he put paint on a sheet: "painted the far bank", "painting the six fish", "laid on a gray wash".
+     Laying sticks on a fire, something happening "while I painted", and thinking back over a sheet afterwards are not new paintings. */
+  var PAINT = /\b(painted|repainted|painting (a|an|the|this|his|my|it|him|one|two|three|four|five|six|seven|eight|nine|ten|only|more)\b|drew (one|a) line|(laid|lays|laying) on (a |the |some |more |thin )?(wash|color|colour|paint|yellow|blue|gr[ae]y|red|green|brown|black|orange|white)|washed (in|on)|dabb(ed|ing))\b/i,
+      NOTP = /\bwhile i painted\b|\bpainted wrong\b|than painting\b|\bi painted the one part\b|\bone painted\b|\bbefore i paint|\bnext time\b.*\bpaint/i,
+      LOOK = /^(held|holding|tilt|tapp|look|turn|lift|carr|propp|set |brought|untied)/i, NOTE = /^the one who drew me|^my maker/i;
   function sheetOf(t){ var m = t.match(new RegExp('\\b(' + ORD.join('|') + '|\\d+(?:st|nd|rd|th))\\s+(sheet|canvas|page)', 'i')); if (!m) return null;
     var w = m[1].toLowerCase(), n = ORD.indexOf(w) + 1 || parseInt(w, 10); return (m[2].toLowerCase() === 'canvas' ? 'c' : 's') + n; }
   function collect(){ var C = CH(), D = (C && C.DIARY) || {}, list = [], by = {};
     Object.keys(D).filter(function(d){ return d >= START; }).sort().forEach(function(d){ ((D[d] && D[d].entries) || []).forEach(function(e){
       var t = (e.text || ''); if (!e.at || !PAINT.test(t) || e.kind === 'internet' || e.kind === 'dream') return;
+      if (!t.split(/(?<=[.!?])\s+/).some(function(x){ return PAINT.test(x) && !NOTP.test(x); })) return;
       if (NOTE.test(t.trim()) || e.kind === 'visitor') return;   // a note from his maker about the paints is not a painting
       if (LOOK.test(t.trim()) && !/\b(painted|dabbed|laid on)\b/i.test(t.split('.')[0])) return;   // holding a dry sheet up to the light is looking, not painting
       var key = sheetOf(t) || ('e' + e.at), p = by[key];
@@ -42,41 +47,186 @@
       g.moveTo(x + (R() - 0.5)*6, y + (R() - 0.5)*6); for (var i = 1; i <= s; i++) g.lineTo(x + w*i/s + (R() - 0.5)*7, y + (R() - 0.5)*7);
       for (i = s; i >= 0; i--) g.lineTo(x + w*i/s + (R() - 0.5)*7, y + h + (R() - 0.5)*7); g.closePath(); g.fillStyle = rgba(col, 0.16); g.fill(); g.strokeStyle = rgba(col, 0.22); g.stroke(); } }
   function stroke(g, R, pts, col, w, a){ g.strokeStyle = rgba(col, a); g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (var i = 1; i < pts.length; i++) g.lineTo(pts[i][0] + (R() - 0.5)*2, pts[i][1] + (R() - 0.5)*2); g.stroke(); }
-  function subject(words){ // only the sentences where he is putting paint down (and what they describe) say what the painting shows; the rest of the entry is about his day
-    var out = []; words.forEach(function(w){ var ss = w.split(/(?<=[.!?])\s+/); ss.forEach(function(x, i){ if (PAINT.test(x) || /\b(sheet|tail|paper|canvas|brush|ghost|fuzz\w*|spots?)\b/i.test(x)) out.push(x); }); if (!out.length && ss[0]) out.push(ss[0]); });
+  /* ---- what the painting shows.
+     He paints many different things, so the picture is composed from his own sentence rather than picked from a few stock shapes:
+     the things he names (and how many), where he says they are (left, right, the far bank, between, the corners), the colors he gives them,
+     and what the paint did (ran, crept, bloomed, was left bare). Every sheet also has its own hand: horizon, tilt, wetness and brush weight come from that sheet alone. */
+  function subject(words){ var out = []; words.forEach(function(w){ var ss = w.split(/(?<=[.!?])\s+/), on = false, got = 0;
+      ss.forEach(function(x){ var act = PAINT.test(x) && !NOTP.test(x), about = /^(it|its|they|one|the (tail|spots?|speckles?|splash|paper|sheet|colou?rs?|yellow|blue|gr[ae]y|orange|green|red|brown|wet|smoke|spots))\b/i.test(x.trim()) && !/\b(knock\w*|stranger|long one|across the water|he|sheets used)\b/i.test(x);
+        if (act || (on && about)){ out.push(x); on = true; got++; } else on = false; });
+      if (!got && ss[0]) out.push(ss[0]); });
     return out.join(' '); }
-  function draw(cv, p){ var t = subject(p.words).toLowerCase(), R = rngOf(p.key + t.slice(0, 40)), W = cv.width, H = cv.height, g = cv.getContext('2d');
-    g.fillStyle = p.canvas ? '#efe6d2' : '#f4eedf'; g.fillRect(0, 0, W, H);
-    if (cv.fine) g.globalAlpha = 0;   /* the full-size finish makes its own paper grain; these little flecks would come out as blocks there (still drawn, unseen, so the painting's random sequence stays the same) */
-    for (var i = 0; i < 2600; i++){ g.fillStyle = 'rgba(120,100,70,' + (0.025 + 0.03*R()) + ')'; g.fillRect(R()*W, R()*H, 1 + R()*1.5, 1); }   // paper tooth
-    g.globalAlpha = 1;
-    var cols = []; Object.keys(COL).forEach(function(k){ if (COL[k] && new RegExp('\\b' + k + '\\b').test(t)) cols.push(COL[k]); });
-    if (/fire|firelight|orange/.test(t) && cols.indexOf(COL.orange) < 0) cols.push(COL.orange);
-    var c0 = cols[0] || COL.ochre, c1 = cols[1] || cols[0] || COL.blue, did = false;
-    var bare = /bare paper|leave the white|leaving the rest|left .* bare|paper between/.test(t);
-    if (/\bband|stripe|along (one|the other|its|the) edge|(yellow|blue|red|green|orange|brown|gray|grey) edge/.test(t)){ did = true; var bh = H*0.2;   // bands along the edges, with the bare paper between that he chose to leave
-      band(g, R, W*0.04, H*0.05, W*0.92, bh, /yellow/.test(t) ? COL.yellow : c0);
-      if (/other edge|blue/.test(t)) band(g, R, W*0.04, H*0.95 - bh, W*0.92, bh, /blue/.test(t) ? COL.blue : c1); }
-    if (/ripple|pool|water|creek|wave/.test(t)){ did = true; var wc = /gray|grey/.test(t) ? COL.gray : (/orange/.test(t) && !/not orange/.test(t) ? COL.orange : c1);
-      if (!bare) blob(g, R, W*0.5, H*0.55, W*0.48, H*0.36, wc, 0.05, 3);
-      for (var k = 0; k < 9; k++){ var yy = H*(0.25 + k*0.065), pts = []; for (var x = W*0.08; x <= W*0.92; x += 14) pts.push([x, yy + Math.sin(x*0.03 + k)*5 + (x - W/2)*0.06]); stroke(g, R, pts, /darker|dark/.test(t) ? '#5c6168' : wc, 3 + R()*2, 0.45); } }
-    if (/\bfish\b/.test(t)){ did = true; var fx = W*0.44, fy = H*0.52, fl = W*0.46, fh = H*0.24;   // the fish: brown on the back, pale beneath, spots last
-      blob(g, R, fx, fy + fh*0.25, fl*0.55, fh*0.42, /gray|grey|pale/.test(t) ? '#a7aab0' : '#c9b48a', 0.12, 4);
-      blob(g, R, fx, fy - fh*0.1, fl*0.55, fh*0.4, /brown/.test(t) ? COL.brown : c0, 0.14, 4);
-      var ghost = /ghost|smaller now/.test(t), big = /too big/.test(t) && !ghost, tl = fl*(big ? 0.5 : 0.3);
-      if (ghost){ g.save(); g.globalAlpha = 0.16; tail(g, R, fx + fl*0.5, fy, fl*0.5, fh*1.1, '#a08458'); g.restore(); }   // the pale ghost of the big tail he lifted out
-      tail(g, R, fx + fl*0.5, fy, tl, fh*(big ? 1.1 : 0.8), /brown/.test(t) ? COL.brown : c0);
-      g.fillStyle = '#2b2723'; g.beginPath(); g.arc(fx - fl*0.42, fy - fh*0.08, 3.4, 0, Math.PI*2); g.fill();
-      if (/spot/.test(t)) for (k = 0; k < 9; k++){ g.fillStyle = 'rgba(60,40,25,0.55)'; g.beginPath(); g.arc(fx - fl*0.3 + R()*fl*0.7, fy - fh*0.3 + R()*fh*0.45, 2 + R()*2.4, 0, Math.PI*2); g.fill(); } }
-    if (/\bowls?\b/.test(t)){ did = true; stroke(g, R, [[W*0.15, H*0.62], [W*0.85, H*0.58]], COL.brown, 7, 0.6);
-      [0.4, 0.58].forEach(function(u){ blob(g, R, W*u, H*0.47, W*0.07, H*0.13, COL.brown, 0.16, 4); g.fillStyle = '#f4eedf'; [-1, 1].forEach(function(s){ g.beginPath(); g.arc(W*u + s*W*0.025, H*0.42, 6, 0, Math.PI*2); g.fill(); }); }); }
-    if (/\b(fire|flame|coals)\b/.test(t) && !/by the fire|by firelight|in firelight|firelight lied/.test(t)){ did = true; blob(g, R, W*0.5, H*0.62, W*0.12, H*0.2, COL.orange, 0.13, 5); blob(g, R, W*0.5, H*0.66, W*0.06, H*0.1, COL.yellow, 0.2, 4); }
-    if (/\b(tree|trunk|oak|leaf|leaves)\b/.test(t) && !did){ did = true; band(g, R, W*0.42, H*0.12, W*0.12, H*0.78, COL.brown); blob(g, R, W*0.48, H*0.22, W*0.28, H*0.17, COL.green, 0.1, 5); }
-    if (/\b(sky|dot|planet|saturn|moon|star)\b/.test(t) && !did){ did = true; band(g, R, 0, 0, W, H*0.6, /blue|night/.test(t) ? COL.blue : c1); g.fillStyle = rgba(COL.gold, 0.9); g.beginPath(); g.arc(W*0.7, H*0.25, 6, 0, Math.PI*2); g.fill(); }
-    if (!did){ blob(g, R, W*0.4, H*0.45, W*0.26, H*0.24, c0, 0.08, 6); if (cols.length > 1) blob(g, R, W*0.62, H*0.58, W*0.2, H*0.2, c1, 0.08, 6); }
-    if (/fuzz|fuzzy|rough/.test(t)){ for (i = 0; i < 400; i++){ g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(W*0.62 + R()*W*0.2, H*0.38 + R()*H*0.25, 1.5, 1.5); } }
-    if (p.canvas){ g.strokeStyle = 'rgba(90,70,45,0.35)'; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, H - 10); } }
+  var NUM = {a:1, an:1, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12, both:2, several:4, few:3, many:7};
+  var CW = Object.keys(COL).concat(['silver', 'dark', 'pale', 'mud', 'acorn black', 'gray-green', 'grey-green']).join('|');
+  function mix(a, b, t){ var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16), f = function(s){ return Math.round(((x >> s) & 255)*(1 - t) + ((y >> s) & 255)*t); }; return '#' + ((1 << 24) | (f(16) << 16) | (f(8) << 8) | f(0)).toString(16).slice(1); }
+  function colNear(t, i, dflt){ // the color word nearest before a thing ("a brown slope"), or just after it ("the creek between in blue", "fish, gray with silver")
+    var pre = t.slice(Math.max(0, i - 38), i).split(/[,;:.]/).pop(), post = t.slice(i, i + 46), m, last = null, re = new RegExp('\\b(' + CW + ')\\b', 'g');
+    while ((m = re.exec(pre))) last = m[1]; if (!last){ m = new RegExp('^[a-z’ -]{0,16}?(?:\\bin|\\bwith|\\bof|:)\\s+(?:a |the |thin |little )?(' + CW + ')\\b').exec(post); if (m) last = m[1]; }
+    if (!last) return dflt; if (last === 'silver') return '#aab3bd'; if (last === 'mud') return '#7b6a4a'; if (last === 'acorn black') return '#3a302a'; if (/gr[ae]y-green/.test(last)) return '#7f8f7a';
+    if (last === 'dark') return dflt ? mix(dflt, '#2b2723', 0.45) : '#3b3631'; if (last === 'pale') return dflt ? mix(dflt, '#f4eedf', 0.5) : '#cfc8b6'; return COL[last] || dflt; }
+  function cntNear(t, i){ var m = /\b(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|both|several|few|many)\s+(?:\w+\s+){0,2}$/.exec(t.slice(Math.max(0, i - 30), i)); return m ? NUM[m[1]] : 0; }
+  function sideOf(t, i, j){ var a = Math.max(t.lastIndexOf(',', i), t.lastIndexOf(';', i), t.lastIndexOf('.', i), t.lastIndexOf(':', i), i - 60) + 1, b = t.slice(j).search(/[,;.:]/), s = t.slice(Math.max(0, a), b < 0 ? t.length : Math.min(t.length, j + b, j + 60));   /* only within its own phrase */ // where he says it is
+    return {left:/\b(on|to) the left\b|\bleft of\b/.test(s), right:/\b(on|to) the right\b|\bright of\b/.test(s), far:/\bfar (bank|side|shore)\b|\bacross\b|\bhis side\b|\bover there\b/.test(s), small:/\b(small|little|tiny|thin)\b/.test(t.slice(Math.max(0, i - 22), i)), big:/\b(big|great|long|tall|fat)\b/.test(t.slice(Math.max(0, i - 16), i))}; }
+  /* the things he might paint: [name, pattern, where it sits by default (s sky, g ground, w water), natural size] */
+  var THINGS = [
+    ['fish', /\bfish(es)?\b|\btrout\b|\bminnows?\b/, 'w', 0.3], ['fire', /\b(fires?|flames?|embers|coals)\b/, 'g', 0.16], ['smoke', /\bsmokes?\b/, 's', 0.3], ['figure', /\b(him|stranger|long one|a (small )?dark shape|myself|me)\b/, 'g', 0.2],
+    ['bench', /\bbench\b|\btable\b/, 'g', 0.16], ['tarp', /\b(tarp|cloth roof|canvas roof|lean-to|tent|roof)\b/, 'g', 0.26], ['stones', /\b(heap of (flat )?stones|ring of stones|stones|pebbles|rocks)\b/, 'g', 0.14], ['stone', /\b(landing stone|warm stone|flat stone|stone|rock|boulder)\b/, 'g', 0.2],
+    ['sticks', /\b(sticks|stakes|posts|poles)\b/, 'g', 0.24], ['string', /\b(string|cord|line|rope|thread)\b/, 'g', 0.3], ['board', /\b(board|plank|boards)\b/, 'g', 0.34], ['spade', /\b(spade|shovel)\b/, 'g', 0.12],
+    ['tree', /\b(trees?|trunks?|oaks?|pines?|willows?)\b/, 'g', 0.5], ['leaf', /\b(leaf|leaves)\b/, 'g', 0.08], ['flower', /\b(flowers?|blossoms?)\b/, 'g', 0.1], ['mushroom', /\bmushrooms?\b/, 'g', 0.1], ['acorn', /\bacorns?\b/, 'g', 0.07],
+    ['sun', /\bsun\b/, 's', 0.1], ['moon', /\bmoon\b/, 's', 0.09], ['star', /\b(stars?|planets?|saturn|dots? of light)\b/, 's', 0.03], ['cloud', /\bclouds?\b/, 's', 0.26], ['bird', /\b(birds?|owls?|herons?|crows?|ducks?|geese)\b/, 's', 0.1],
+    ['splash', /\bsplash(es)?\b/, 'w', 0.14], ['door', /\b(door|burrow|doorway)\b/, 'g', 0.2], ['stump', /\bstump\b/, 'g', 0.14], ['lamp', /\b(lamp|lantern|candle)\b/, 'g', 0.08], ['hill', /\b(hills?|ridge|cliff|mountain)\b/, 'g', 0.5],
+    ['wings', /\b(wings?|glider|kite)\b/, 's', 0.3], ['boat', /\b(boat|raft)\b/, 'w', 0.26], ['bridge', /\bbridge\b/, 'w', 0.5], ['cup', /\b(cup|tin|bowl|pot|basket)\b/, 'g', 0.07], ['thorn', /\b(thorn|hook)\b/, 'w', 0.04], ['reeds', /\b(reeds?|grass(es)?|ferns?|rushes)\b/, 'g', 0.14], ['rain', /\brain\b/, 's', 0.6], ['snow', /\b(snow|frost)\b/, 's', 0.6]];
+  function parse(t0){ var found = [], used = [], t = t0.replace(/\b(came out |look(s|ed)? |is |was )?(like|as if|the way) [^.;,]*/g, function(m){ return m.replace(/[a-z]/g, '_'); }).replace(/acorn black/g, '_____ black');
+    THINGS.forEach(function(T){ var re = new RegExp(T[1].source, 'g'), m; while ((m = re.exec(t))){ var i = m.index, j = i + m[0].length, hit = false; used.forEach(function(u){ if (i < u[1] && j > u[0]) hit = true; }); if (hit) continue;
+        if (T[0] === 'figure' && /\b(me|myself)\b/.test(m[0]) && !/painted (me|myself)/.test(t)) continue;                       // "it reminded me" is not a portrait
+        if (T[0] === 'fire' && /\b(by|at|beside) (the|my|his) fire\b|firelight/.test(t.slice(Math.max(0, i - 12), j + 2))) continue;       // painting by the fire is not painting the fire
+        if (T[0] === 'string' && /\b(a|one|thin|faint) line\b/.test(t.slice(Math.max(0, i - 8), j)) && !/string|cord/.test(t)) continue;      // "drew one line" is a brush line, handled on its own
+        if (T[0] === 'stone' && /\b(on|onto|upon) the (warm |flat )?stone to dry\b/.test(t.slice(Math.max(0, i - 10), j + 8))) continue;
+        if (T[0] === 'cup' && /\b(filled|dipped|rinsed|water)\b/.test(t.slice(Math.max(0, i - 30), j + 12))) continue;                     // his water cup is a tool, not the picture
+        if (T[0] === 'sun' && /\b(in the sun|sun's out|sun laid|dry)\b/.test(t.slice(Math.max(0, i - 8), j + 8)) && !/painted the sun/.test(t)) continue;
+        used.push([i, j]); var s = sideOf(t, i, j), n = cntNear(t, i) || (/s$|es$/.test(m[0]) && !/grass|rushes/.test(m[0]) ? 3 : 1);
+        if (T[0] === 'stones') n = /ring/.test(m[0]) ? 0 : 6;
+        found.push({k:T[0], zone:T[2], size:T[3], n:Math.min(n, 12), i:i, w:m[0], side:s, col:colNear(t, i, null)}); } });
+    found.sort(function(a, b){ return a.i - b.i; });
+    { var em, er = /\band (his|hers|mine|the other(?: one)?|another) (?:on|to) the (right|left)\b/g; while ((em = er.exec(t))){ var prev = null; found.forEach(function(f){ if (!prev && f.i < em.index && (f.side.left || f.side.right) && f.k !== 'stones') prev = f; });   // "my fire on the left ... and his on the right": a second one of the same thing
+        if (prev){ var cp = {}; for (var q in prev) cp[q] = prev[q]; cp.i = em.index; cp.side = {left:em[2] === 'left', right:em[2] === 'right'}; cp.twin = true; found.push(cp); } } found.sort(function(a, b){ return a.i - b.i; }); }
+    var seen = {}, out = [];
+    found.forEach(function(f){ var key = f.k + (f.side.left ? 'L' : f.side.right ? 'R' : ''); if (!(f.side.left || f.side.right) && !seen[key] && (seen[f.k + 'L'] || seen[f.k + 'R'])) return; if (seen[key] && !(f.side.left || f.side.right)) { if (f.col && !seen[key].col) seen[key].col = f.col; seen[key].n = Math.max(seen[key].n, f.n); return; } seen[key] = f; out.push(f); });
+    return out; }
+
+  /* brushes */
+  function wash(g, R, pts, col, a, layers, rag){ for (var L = 0; L < (layers || 4); L++){ g.beginPath(); for (var i = 0; i <= pts.length; i++){ var p = pts[i % pts.length], x = p[0] + (R() - 0.5)*(rag || 7), y = p[1] + (R() - 0.5)*(rag || 7); if (!i) g.moveTo(x, y); else g.lineTo(x, y); }
+      g.closePath(); g.fillStyle = rgba(col, a); g.fill(); g.strokeStyle = rgba(col, a*1.5); g.lineWidth = 1.2; g.stroke(); } }
+  function rectPts(x, y, w, h, n){ var p = [], i; n = n || 10; for (i = 0; i <= n; i++) p.push([x + w*i/n, y]); for (i = 1; i <= n/2; i++) p.push([x + w, y + h*i/(n/2)]); for (i = n - 1; i >= 0; i--) p.push([x + w*i/n, y + h]); for (i = n/2 - 1; i > 0; i--) p.push([x, y + h*i/(n/2)]); return p; }
+  function line(g, R, x0, y0, x1, y1, col, w, a, wob){ var n = Math.max(3, Math.round(Math.hypot(x1 - x0, y1 - y0)/14)), pts = []; for (var i = 0; i <= n; i++) pts.push([x0 + (x1 - x0)*i/n + (R() - 0.5)*(wob || 2), y0 + (y1 - y0)*i/n + (R() - 0.5)*(wob || 2)]); stroke(g, R, pts, col, w, a); }
+  function dot(g, x, y, r, col, a){ g.fillStyle = rgba(col, a); g.beginPath(); g.arc(x, y, r, 0, Math.PI*2); g.fill(); }
   function tail(g, R, x, y, l, h, col){ for (var L = 0; L < 4; L++){ g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + l + (R() - 0.5)*6, y - h*0.5 + (R() - 0.5)*6); g.lineTo(x + l*0.82, y + (R() - 0.5)*4); g.lineTo(x + l + (R() - 0.5)*6, y + h*0.5 + (R() - 0.5)*6); g.closePath(); g.fillStyle = rgba(col, 0.14); g.fill(); } }
+  function fish(g, R, t, x, y, l, o){ var h = l*(o.fat ? 0.42 : 0.3), back = o.back || COL.brown, belly = o.belly || mix(back, '#f4eedf', 0.6), dir = o.dir || 1;
+    g.save(); g.translate(x, y); g.rotate(o.rot || 0); g.scale(dir, 1);
+    blob(g, R, 0, h*0.16, l*0.46, h*0.36, belly, 0.12, 3); blob(g, R, 0, -h*0.12, l*0.46, h*0.34, back, 0.15, 4);
+    tail(g, R, l*0.4, 0, l*(o.bigTail ? 0.42 : 0.22), h*(o.bigTail ? 1.9 : 1.2), back);
+    if (o.silver) line(g, R, -l*0.36, -h*0.24, l*0.3, -h*0.2, '#dfe6ee', Math.max(1.5, l*0.02), 0.8, 1);
+    if (o.hard){ g.strokeStyle = rgba('#3b3631', 0.5); g.lineWidth = 1.6; g.beginPath(); g.ellipse(0, 0, l*0.46, h*0.42, 0, 0, Math.PI*2); g.stroke(); }
+    dot(g, -l*0.36, -h*0.08, Math.max(1.6, l*0.014), '#2b2723', 0.9);
+    if (o.spots){ var n = o.spots === 2 ? 7 : 11; for (var k = 0; k < n; k++){ var u = o.spots === 2 ? (k + 0.5)/n : R(); dot(g, -l*0.3 + u*l*0.62, -h*0.3 + (o.spots === 2 ? 0.25 + 0.3*(k % 2) : R())*h*0.5, o.spots === 2 ? l*0.022 : l*(0.008 + R()*0.01), o.spotCol || '#3c2819', 0.6); } }
+    if (o.hook){ g.strokeStyle = rgba('#3a302a', 0.8); g.lineWidth = 1.6; g.beginPath(); g.arc(-l*0.5, h*0.02, l*0.035, 0, Math.PI*1.5); g.stroke(); }
+    g.restore(); }
+  function fire(g, R, x, y, s, o){ o = o || {}; if (o.ring) for (var k = 0; k < 9; k++){ var a = k/9*Math.PI*2; blob(g, R, x + Math.cos(a)*s*0.95, y + s*0.55 + Math.sin(a)*s*0.3, s*0.2, s*0.13, '#8b9096', 0.16, 2); }
+    blob(g, R, x, y, s*0.55, s*(o.low ? 0.4 : 0.95), o.col || COL.orange, 0.13, 5); blob(g, R, x + (R() - 0.5)*s*0.2, y + s*0.2, s*0.28, s*(o.low ? 0.25 : 0.5), o.low ? COL.red : COL.yellow, 0.2, 4);
+    if (!o.low) for (k = 0; k < 3; k++) line(g, R, x + (k - 1)*s*0.25, y + s*0.2, x + (k - 1)*s*0.35 + (R() - 0.5)*s*0.3, y - s*(0.8 + R()*0.5), COL.orange, 2 + R()*2, 0.35, 3); }
+  function smoke(g, R, x, y, h, lean, col, ran){ for (var k = 0; k < 3; k++){ var pts = [], n = 9; for (var i = 0; i <= n; i++){ var u = i/n; pts.push([x + lean*u*h + Math.sin(u*5 + k)*h*0.03*(1 + u*2), y - u*h]); } stroke(g, R, pts, col, 2.5 + k + R()*2, 0.22); }
+    if (ran) blob(g, R, x + lean*h, y - h, h*0.5, h*0.22, col, 0.07, 4); }
+  function figure(g, R, x, y, s, o){ o = o || {}; var c = o.col || '#3b3631', tall = o.tall ? 1.5 : 1, bend = o.bent ? s*0.35 : s*0.08;
+    line(g, R, x, y, x + bend*0.3, y - s*0.5*tall, c, Math.max(2.5, s*0.16), 0.75, 1.5); line(g, R, x + bend*0.3, y - s*0.5*tall, x + bend, y - s*0.85*tall, c, Math.max(2.5, s*0.15), 0.75, 1.5);
+    dot(g, x + bend*1.15, y - s*tall, Math.max(2.2, s*0.13), c, 0.8); if (o.spade) line(g, R, x + bend*1.4, y - s*0.7*tall, x + bend*1.9, y + s*0.05, '#6b5136', 2, 0.7, 1); }
+  function bench(g, R, x, y, s){ line(g, R, x - s*0.5, y - s*0.35, x + s*0.5, y - s*0.35, COL.brown, 4, 0.7, 1.5); line(g, R, x - s*0.4, y - s*0.35, x - s*0.42, y, COL.brown, 3, 0.6); line(g, R, x + s*0.4, y - s*0.35, x + s*0.42, y, COL.brown, 3, 0.6); }
+  function thing(g, R, t, o, x, y, s, env){ var W = env.W, H = env.H, c = o.col, k, i;
+    switch (o.k){
+      case 'fire': fire(g, R, x, y - s*0.3, s*0.75, {ring:/ring of stones/.test(t) && !o.twin, low:/embers|coals/.test(o.w), col:c}); break;
+      case 'smoke': smoke(g, R, x, y, s*1.6, env.lean, c || '#8b9096', /ran (out|in)|too much water/.test(t)); break;
+      case 'figure': figure(g, R, x, y, s, {col:c, tall:/long/.test(t), bent:/bent|bend|crouch|stoop/.test(t), spade:/spade|shovel/.test(t)}); break;
+      case 'bench': bench(g, R, x, y, s); break;
+      case 'tarp': wash(g, R, [[x - s*0.55, y], [x - s*0.1, y - s*0.75], [x + s*0.6, y - s*0.15], [x + s*0.55, y]], c || '#cfc4a8', 0.2, 4, 5); line(g, R, x - s*0.1, y - s*0.75, x - s*0.1, y, COL.brown, 2.5, 0.6); line(g, R, x - s*0.1, y - s*0.75, x + s*0.6, y - s*0.15, '#8a7a5c', 1.5, 0.6); break;
+      case 'stones': for (k = 0; k < (o.n || 6); k++) blob(g, R, x + (k % 3 - 1)*s*0.36 + (R() - 0.5)*s*0.15, y - Math.floor(k/3)*s*0.2 - (k % 3 === 1 ? s*0.07 : 0), s*0.24, s*0.1, c || '#8b9096', 0.17, 3); break;
+      case 'stone': if (/bright|water .* round|round it/.test(t)){ blob(g, R, x, y, s*1.7, s*0.9, COL.blue, 0.05, 3); g.save(); g.globalCompositeOperation = 'destination-out'; g.restore(); blob(g, R, x, y, s*1.05, s*0.5, '#f4eedf', 0.5, 3); } blob(g, R, x, y, s*0.75, s*0.3, c || '#8b9096', 0.18, 5); break;
+      case 'sticks': for (k = 0; k < (o.n > 1 ? o.n : 4); k++){ var sx = x + (k - ((o.n > 1 ? o.n : 4) - 1)/2)*s*0.42; line(g, R, sx, y, sx + (R() - 0.5)*s*0.08, y - s*(0.8 + R()*0.25), c || COL.brown, 3 + R()*1.5, 0.7, 1.5); env.tops = env.tops || []; env.tops.push([sx, y - s*0.75]); } break;
+      case 'string': if (env.tops && env.tops.length > 1){ for (i = 1; i < env.tops.length; i++) line(g, R, env.tops[i - 1][0], env.tops[i - 1][1], env.tops[i][0], env.tops[i][1], c || '#6e6658', 1.3, 0.8, 1); } else line(g, R, x - s*0.6, y - s*0.3, x + s*0.6, y - s*0.25, c || '#6e6658', 1.3, 0.8, 2); break;
+      case 'board': wash(g, R, rectPts(x - s*0.6, y - s*0.1, s*1.2, s*0.1, 6), c || '#a67c52', 0.22, 3, 3); break;
+      case 'spade': line(g, R, x, y, x + s*0.2, y - s, '#6b5136', 2.5, 0.7); break;
+      case 'tree': wash(g, R, rectPts(x - s*0.06, y - s*0.95, s*0.12, s*0.95, 6), c && c !== COL.green ? c : COL.brown, 0.16, 4, 5); if (!/trunk/.test(o.w)) blob(g, R, x, y - s, s*0.34, s*0.3, c === COL.brown ? COL.green : (c || COL.green), 0.1, 5); break;
+      case 'leaf': for (k = 0; k < Math.max(1, o.n); k++){ var lx = x + (R() - 0.5)*s*3*Math.min(1, o.n - 1), ly = y - R()*s*2*Math.min(1, o.n - 1); g.save(); g.translate(lx, ly); g.rotate(R()*6); blob(g, R, 0, 0, s*0.6, s*0.26, c || COL.orange, 0.2, 3); line(g, R, -s*0.6, 0, s*0.6, 0, '#6b5136', 1, 0.6, 0.5); g.restore(); } break;
+      case 'flower': for (k = 0; k < 6; k++){ var fa = k/6*Math.PI*2; blob(g, R, x + Math.cos(fa)*s*0.5, y - s + Math.sin(fa)*s*0.5, s*0.3, s*0.3, c || COL.pink, 0.2, 3); } dot(g, x, y - s, s*0.2, COL.yellow, 0.8); line(g, R, x, y - s*0.5, x, y + s*0.6, COL.green, 2, 0.6); break;
+      case 'mushroom': blob(g, R, x, y - s*0.7, s*0.6, s*0.32, c || COL.red, 0.2, 4); line(g, R, x, y - s*0.5, x, y, '#cfc4a8', s*0.22, 0.7, 1); break;
+      case 'acorn': for (k = 0; k < Math.max(1, Math.min(o.n, 5)); k++){ var ax = x + k*s*1.3; blob(g, R, ax, y, s*0.4, s*0.5, c || COL.brown, 0.22, 3); blob(g, R, ax, y - s*0.4, s*0.46, s*0.22, '#6b5136', 0.25, 2); } break;
+      case 'sun': blob(g, R, x, y, s*0.6, s*0.6, c || COL.yellow, 0.2, 5); break;
+      case 'moon': blob(g, R, x, y, s*0.5, s*0.5, '#f4eedf', 0.5, 2); blob(g, R, x, y, s*0.5, s*0.5, c || '#d9d2ba', 0.14, 3); break;
+      case 'star': for (k = 0; k < Math.max(1, o.n); k++) dot(g, x + (k ? (R() - 0.5)*W*0.6 : 0), y + (k ? (R() - 0.5)*H*0.2 : 0), 2.5 + R()*2.5, c || COL.gold, 0.9); break;
+      case 'cloud': blob(g, R, x, y, s*0.6, s*0.22, c || '#a9adb3', 0.09, 5); break;
+      case 'bird': for (k = 0; k < Math.max(1, Math.min(o.n, 5)); k++){ var bx = x + k*s*1.2, by = y + (k % 2)*s*0.5; if (/owl/.test(o.w)){ blob(g, R, bx, by, s*0.4, s*0.6, c || COL.brown, 0.18, 4); dot(g, bx - s*0.14, by - s*0.2, s*0.1, '#f4eedf', 0.95); dot(g, bx + s*0.14, by - s*0.2, s*0.1, '#f4eedf', 0.95); } else { stroke(g, R, [[bx - s*0.5, by - s*0.15], [bx - s*0.2, by - s*0.32], [bx, by], [bx + s*0.2, by - s*0.32], [bx + s*0.5, by - s*0.15]], c || '#3b3631', 2, 0.75); } } break;
+      case 'splash': for (k = 0; k < 7; k++){ var sa = -Math.PI*(0.08 + 0.84*k/6); g.save(); g.translate(x + Math.cos(sa)*s*0.5, y + Math.sin(sa)*s*0.5); g.rotate(sa); g.strokeStyle = rgba(COL.blue, 0.35); g.lineWidth = 1.5; g.beginPath(); g.ellipse(0, 0, s*0.34, s*0.15, 0, 0, Math.PI*2); g.stroke(); g.restore(); } break;
+      case 'door': wash(g, R, [[x - s*0.4, y], [x - s*0.4, y - s*0.6], [x - s*0.2, y - s*0.95], [x + s*0.2, y - s*0.95], [x + s*0.4, y - s*0.6], [x + s*0.4, y]], c || '#3b3631', 0.2, 5, 5); break;
+      case 'stump': wash(g, R, rectPts(x - s*0.4, y - s*0.6, s*0.8, s*0.6, 6), c || COL.brown, 0.18, 4, 5); blob(g, R, x, y - s*0.6, s*0.42, s*0.12, '#c9b48a', 0.3, 3); break;
+      case 'lamp': blob(g, R, x, y - s, s*1.6, s*1.6, COL.yellow, 0.06, 4); blob(g, R, x, y - s, s*0.4, s*0.55, c || COL.gold, 0.3, 3); break;
+      case 'hill': wash(g, R, [[x - s, y], [x - s*0.5, y - s*0.32], [x, y - s*0.45], [x + s*0.55, y - s*0.3], [x + s, y]], c || COL.olive, 0.12, 4, 8); break;
+      case 'wings': for (k = -1; k <= 1; k += 2) wash(g, R, [[x, y], [x + k*s*0.9, y - s*0.25], [x + k*s, y - s*0.05], [x + k*s*0.5, y + s*0.12]], c || '#cfc4a8', 0.2, 3, 4); line(g, R, x - s*0.9, y - s*0.2, x + s*0.9, y - s*0.2, COL.brown, 1.5, 0.6); break;
+      case 'boat': wash(g, R, [[x - s*0.6, y - s*0.12], [x + s*0.6, y - s*0.12], [x + s*0.4, y + s*0.1], [x - s*0.4, y + s*0.1]], c || COL.brown, 0.2, 4, 4); break;
+      case 'bridge': line(g, R, x - s, y, x + s, y, c || COL.brown, 5, 0.7, 2); for (k = -2; k <= 2; k++) line(g, R, x + k*s*0.4, y, x + k*s*0.4, y + s*0.2, COL.brown, 2.5, 0.6); break;
+      case 'cup': wash(g, R, [[x - s*0.4, y - s], [x + s*0.4, y - s], [x + s*0.3, y], [x - s*0.3, y]], c || '#8b9096', 0.22, 3, 3); break;
+      case 'reeds': for (k = 0; k < 9; k++) line(g, R, x + (k - 4)*s*0.14, y, x + (k - 4)*s*0.2 + (R() - 0.5)*s*0.2, y - s*(0.6 + R()*0.6), c || COL.green, 1.6 + R(), 0.6, 1.5); break;
+      case 'rain': for (k = 0; k < 60; k++){ var rx = R()*W, ry = R()*H*0.8; line(g, R, rx, ry, rx - 5, ry + 16, c || COL.blue, 1.3, 0.35, 0.5); } break;
+      case 'snow': for (k = 0; k < 80; k++) dot(g, R()*W, R()*H, 1.5 + R()*2, '#ffffff', 0.8); break; } }
+  function fishOpts(t, o){ var back = colNear(t, t.search(/\bon (the|its|their) backs?\b|\bon top\b/) + 1 || o.i, null) || o.col;
+    var m = /\b(\w+(?:-\w+)?) on (?:the|its) back\b|\b(\w+) on top\b/.exec(t); if (m){ var w = m[1] || m[2]; back = /gr[ae]y-green/.test(w) ? '#7f8f7a' : (COL[w] || back); }
+    if (/\bgr[ae]y\b/.test(t) && !back) back = '#8b9096'; if (/silver curve|silver fish/.test(t)) back = '#aab3bd';
+    return {back:back || COL.brown, belly:/pale|paler/.test(t) ? '#d9d6cc' : null, silver:/silver/.test(t), spots:/spots?|speckle/.test(t) ? (/too big|too even/.test(t) ? 2 : 1) : 0, spotCol:/brown speckle/.test(t) ? COL.brown : null,
+      bigTail:/tail (came out |is |was )?too big/.test(t), hard:/hard at the edges|flat/.test(t), hook:/thorn|hook/.test(t), dark:/so dark|like mud|darker/.test(t)}; }
+
+  function draw(cv, p){ var t = subject(p.words).toLowerCase(), R = rngOf(p.key + t.slice(0, 60)), W = cv.width, H = cv.height, g = cv.getContext('2d'), i, k;
+    var paper = p.canvas ? '#efe6d2' : mix('#f4eedf', '#efe3c8', R()*0.6); g.fillStyle = paper; g.fillRect(0, 0, W, H);
+    if (cv.fine) g.globalAlpha = 0;   /* the full-size finish makes its own paper grain; these little flecks would come out as blocks there (still drawn, unseen, so the painting's random sequence stays the same) */
+    for (i = 0; i < 2600; i++){ g.fillStyle = 'rgba(120,100,70,' + (0.025 + 0.03*R()) + ')'; g.fillRect(R()*W, R()*H, 1 + R()*1.5, 1); }   // paper tooth
+    g.globalAlpha = 1;
+    var hand = {tilt:(R() - 0.5)*0.05, hz:0.36 + R()*0.2, lean:(R() < 0.5 ? -1 : 1)*(0.12 + R()*0.22), wet:0.8 + R()*0.5};
+    var cols = [], tt = t + ' ' + String(p.title || '').toLowerCase(); Object.keys(COL).forEach(function(c){ if (COL[c] && new RegExp('\\b' + c + '\\b').test(tt)) cols.push(COL[c]); });
+    var c0 = cols[0] || COL.ochre, c1 = cols[1] || COL.blue, bare = /\bbare\b|leave the white|paper between/.test(t), ran = /\bran (into|in|out)|crept|bloomed|bled\b/.test(t);
+    g.save(); g.translate(W/2, H/2); g.rotate(hand.tilt); g.translate(-W/2, -H/2);
+    var done = false, env = {W:W, H:H, lean:hand.lean};
+
+    /* --- studies: sheets where he is trying the paint itself rather than picturing a thing */
+    if (/\b(row of|little|twelve|\d+)\s+(little )?squares\b|\bsquares\b/.test(t)){ done = true; var n = 12, sw = W*0.062, gap = W*0.012, x0 = (W - n*(sw + gap))/2, yel = ['#f0d55a', '#e6bf3c', '#e9c94a', '#d6a531', '#e2b23a', '#c4943a'];
+      for (k = 0; k < n; k++){ var sc = k === n - 1 && /mud/.test(t) ? '#7b6a4a' : k < 6 ? yel[k] : [COL.orange, COL.red, COL.pink, COL.green, COL.blue, COL.brown][k - 6];
+        wash(g, R, rectPts(x0 + k*(sw + gap), H*0.4 + (R() - 0.5)*8, sw, sw*(0.9 + R()*0.3), 4), sc, 0.2, 4, 3); line(g, R, x0 + k*(sw + gap) + sw*0.3, H*0.4 + sw*1.5, x0 + k*(sw + gap) + sw*0.7, H*0.4 + sw*1.55, '#3b3631', 1.2, 0.6, 1); } }
+    else if (/\b(one|a single|a) line\b/.test(t) && !/fish|string|cord/.test(t)){ done = true; var lc = cols[0] || COL.rust, pts = []; for (i = 0; i <= 20; i++) pts.push([W*(0.16 + 0.66*i/20), H*(0.5 + 0.05*Math.sin(i*0.5 + R())) - i*H*0.004]);
+      stroke(g, R, pts, lc, 5 + R()*3, /faint/.test(t) ? 0.22 : 0.5); if (/came off|smudge/.test(t)) blob(g, R, W*0.6, H*0.47, W*0.05, H*0.05, paper, 0.5, 3); }
+    else if (/\bstripes?\b/.test(t)){ done = true; var ns = 5 + Math.floor(R()*3), sc0 = /yellow/.test(t) ? COL.yellow : c0, sc1 = /gr[ae]y/.test(t) ? '#8b9096' : (cols[1] || null), ang = hand.lean*0.6;
+      g.save(); g.translate(W/2, H/2); g.rotate(ang); for (k = 0; k < ns*2 - 1; k++){ var sy = -H*0.36 + k*H*0.72/(ns*2 - 1), col = k % 2 ? sc1 : sc0; if (col) wash(g, R, rectPts(-W*0.4, sy, W*0.8, H*0.72/(ns*2 - 1)*0.92, 12), col, k % 2 ? 0.1 : 0.17, 4, 4); }
+      if (ran) blob(g, R, W*0.34, 0, W*0.1, H*0.3, mix(sc0, sc1 || paper, 0.5), 0.1, 5); g.restore(); }
+    else if (/\b(one side|on one side)\b.*\b(other)\b/.test(t) && cols.length > 1){ done = true;   // half and half, and whatever happened where they met
+      blob(g, R, W*0.3, H*0.5, W*0.22, H*0.3, cols[0], 0.09, 6); blob(g, R, W*0.7, H*0.5, W*0.22, H*0.3, cols[1], 0.09, 6);
+      if (ran || /green/.test(t)) blob(g, R, W*0.5, H*(0.42 + R()*0.14), W*0.11, H*0.22, /green/.test(t) ? COL.green : mix(cols[0], cols[1], 0.5), 0.1, 7); }
+    else if (/\bband\b|along (one|the other|its|the) edge|\bedge\b/.test(t)){ done = true; var bh = H*(0.16 + R()*0.06), vert = false, yb = /yellow/.test(t), bb = /blue/.test(t), both = (yb && bb) || /other edge/.test(t);
+      var e1 = vert ? rectPts(W*0.05, H*0.06, W*0.17, H*0.88, 8) : rectPts(W*0.04, H*0.06, W*0.92, bh, 12), e2 = vert ? rectPts(W*0.78, H*0.06, W*0.17, H*0.88, 8) : rectPts(W*0.04, H*0.94 - bh, W*0.92, bh, 12);
+      if (yb || !bb) wash(g, R, e1, yb ? COL.yellow : c0, 0.17, 5, 5); if (bb && both || (bb && !yb)) wash(g, R, both ? e2 : e1, COL.blue, 0.17, 5, 5);
+      if (both && !(yb && bb) && /other edge/.test(t)){ wash(g, R, e1, COL.yellow, 0.07, 3, 5); } }
+    else if (/\bplain\b.*\bwash\b|\bwash across\b|nothing else on it/.test(t)){ done = true; var wc = cols[0] || '#8b9096'; for (k = 0; k < 7; k++) wash(g, R, rectPts(W*0.06, H*(0.08 + k*0.12), W*0.88, H*0.13, 14), wc, 0.07 + 0.012*k, 2, 6); }
+    else if (/\b(yellow|blue|red|green|orange) again\b|\bstayed (yellow|blue|red|green)\b/.test(t) && !parse(t).length){ done = true; blob(g, R, W*(0.4 + R()*0.2), H*(0.42 + R()*0.14), W*0.2, H*0.2, c0, 0.11, 7); }
+
+    if (!done){ var th = parse(t), has = function(k){ return th.some(function(o){ return o.k === k; }); }, first = function(k){ return th.filter(function(o){ return o.k === k; })[0]; };
+      var water = /\b(creek|pool|water|stream|shallows|river|pond)\b/.exec(t), sky = /\bsky\b/.exec(t), bank = /\b(far bank|slope|his side of the creek|shore|bank)\b/.exec(t), farAny = !!bank || th.some(function(o){ return o.side.far; });
+      var lr = th.some(function(o){ return o.side.left; }) && th.some(function(o){ return o.side.right; }), wcol = water ? (colNear(t, water.index, null) || COL.blue) : COL.blue, hz = H*hand.hz;
+      var onlyFish = th.length && th.every(function(o){ return o.k === 'fish' || o.k === 'thorn' || o.k === 'splash'; });
+      if (sky){ var skc = colNear(t, sky.index, null) || (/gr[ae]y/.test(t) ? '#8b9096' : COL.blue), gapS = bare && /between/.test(t); if (gapS){ wash(g, R, rectPts(0, 0, W*0.44, hz*1.05, 10), skc, 0.08, 4, 8); wash(g, R, rectPts(W*0.56, 0, W*0.44, hz*1.05, 10), skc, 0.08, 4, 8); } else wash(g, R, rectPts(0, 0, W, hz*1.05, 14), skc, 0.08, 4, 8); }
+      if (bank){ var bc = colNear(t, bank.index, null) || COL.brown; wash(g, R, [[0, hz*1.15], [W*0.25, hz*0.8], [W*0.6, hz*0.72], [W, hz*0.9], [W, hz*1.3], [0, hz*1.4]], bc, 0.1, 5, 9); }
+      if (water && !(bare && /creek between/.test(t)) && !onlyFish){ if (lr && /between/.test(t)){ var sk = hand.lean*W*0.25; wash(g, R, [[W*0.42 + sk, 0], [W*0.56 + sk, 0], [W*0.6 - sk, H], [W*0.4 - sk, H]], wcol, 0.11, 5, 9); }   // the creek running between his side and the other
+        else if (farAny){ wash(g, R, rectPts(0, hz*1.3, W, H*0.2, 14), wcol, 0.09, 4, 8); for (k = 0; k < 3 + Math.floor(R()*3); k++){ var ry = hz*1.34 + R()*H*0.15, rx = R()*W*0.6; line(g, R, rx, ry, rx + W*(0.12 + R()*0.2), ry + (R() - 0.5)*4, wcol, 1.6, 0.4, 2); } }
+        else if (!has('stone')){ var pool = /\bpool|pond\b/.test(water[0]); if (pool) blob(g, R, W*0.5, H*0.56, W*0.4, H*0.28, wcol, 0.06, 5); else wash(g, R, rectPts(0, H*0.5, W, H*0.4, 14), wcol, 0.07, 4, 9);
+          var nr = 3 + Math.floor(R()*4); for (k = 0; k < nr; k++){ var yy = H*(0.42 + R()*0.38), xx = W*(0.1 + R()*0.5), ww = W*(0.12 + R()*0.28), pts2 = []; for (var x = 0; x <= ww; x += 12) pts2.push([xx + x, yy + Math.sin(x*0.05 + k)*3]); stroke(g, R, pts2, /dark/.test(t) ? '#5c6168' : wcol, 1.5 + R()*2, 0.4); } } }
+      /* where things go: by what he said, otherwise spread across the sheet in the order he named them */
+      var ground = th.filter(function(o){ return o.k !== 'fish' && o.k !== 'splash' && o.k !== 'thorn' && o.zone !== 's'; }), gi = 0, free = ground.filter(function(o){ return !o.side.left && !o.side.right; }).length;
+      var BACK = {hill:0, tarp:1, tree:2, door:2, stump:3}; th.slice().sort(function(a, b){ return (BACK[a.k] != null ? BACK[a.k] : 9) - (BACK[b.k] != null ? BACK[b.k] : 9) || a.i - b.i; }).forEach(function(o){ if (o.k === 'fish' || o.k === 'thorn' || (o.k === 'stones' && o.n === 0)) return; var s = o.size*H*(o.side.small ? 0.6 : o.side.big ? 1.25 : 1), x, y;
+        if (th.length <= 3 && o.zone !== 's') s *= 1.45;
+        if (o.zone === 's'){ x = W*(0.2 + R()*0.6); y = o.k === 'smoke' ? 0 : hz*(0.25 + R()*0.5); }
+        else { x = o.side.left ? W*(0.2 + R()*0.08) : o.side.right ? W*(0.72 + R()*0.08) : W*(free > 1 ? 0.16 + 0.68*(gi + 0.5)/free + (R() - 0.5)*0.06 : 0.38 + R()*0.24); if (!o.side.left && !o.side.right) gi++;
+          y = (o.side.far || (farAny && !lr)) ? hz*(0.98 + R()*0.1) : H*(0.6 + R()*0.14); if (o.side.far || (farAny && !lr)) s *= 0.62; }
+        if (o.k === 'smoke'){ var src = first('fire') || first('tarp'), nS = Math.max(1, Math.min(o.n, 4)); for (k = 0; k < nS; k++){ var sx = src && src._x != null && nS === 1 ? src._x : W*(nS > 1 ? 0.24 + 0.52*k/(nS - 1) : 0.3 + R()*0.4); smoke(g, R, sx, src && src._y != null && nS === 1 ? src._y - H*0.1 : H*(0.62 + R()*0.1), H*(0.34 + R()*0.14), /straight up/.test(t) ? 0 : hand.lean, o.col || '#8b9096', /ran (out|in)|too much water/.test(t)); } return; }
+        if (o.k === 'splash'){ var ff = first('fish'); x = ff && ff._x != null ? ff._x : x; y = H*0.7; }
+        if (o.k === 'bench' && first('figure') && first('figure')._x != null){ x = first('figure')._x + s*0.5; y = first('figure')._y; }
+        if (o.k === 'spade') return; if (o.k === 'tarp' && (o.side.left || o.side.right)){ y -= H*0.05; s *= 1.25; }
+        if (o.k === 'stone' && /corner|door|round it/.test(t)){ x = W*0.5; y = H*0.55; s = H*0.24; }
+        o._x = x; o._y = y; thing(g, R, t, o, x, y, s, env); });
+      var F = first('fish'); if (F){ var fo = fishOpts(t, F), n = F.n, leap = /flew|leap|jump|curve over|out of the water/.test(t); if (fo.dark) fo.back = mix(fo.back, '#2b2723', 0.35);
+        if (n > 1){ var dir = R() < 0.5 ? 1 : -1, fat = Math.floor(R()*n); for (k = 0; k < n; k++){ var col = k % 3, row = Math.floor(k/3), rows = Math.ceil(n/3); fo.dir = dir; fo.fat = /fatter/.test(t) && k === fat; fo.rot = (R() - 0.5)*0.12;
+            fish(g, R, t, W*(0.24 + col*0.26 + (row % 2)*0.06) + (R() - 0.5)*W*0.04, H*(0.5 - (rows - 1)*0.11 + row*0.22) + (R() - 0.5)*H*0.04, W*0.2, fo); } }
+        else { fo.dir = R() < 0.5 ? 1 : -1; fo.rot = leap ? -0.5*fo.dir : (R() - 0.5)*0.16; var fx = W*(0.4 + R()*0.2), fy = leap ? H*0.36 : H*(0.46 + R()*0.12), fl = W*(0.34 + R()*0.14);
+          if (leap){ wash(g, R, rectPts(0, H*0.62, W, H*0.3, 14), COL.blue, 0.08, 4, 8); if (!has('splash')) thing(g, R, t, {k:'splash', side:{}}, fx, H*0.68, H*0.14, env); }
+          F._x = fx; fish(g, R, t, fx, fy, fl, fo); if (/ghost|smaller now/.test(t)){ g.save(); g.globalAlpha = 0.16; tail(g, R, fx + fl*0.4*fo.dir, fy, fl*0.5*fo.dir, fl*0.33, '#a08458'); g.restore(); } } }
+      if (!th.length && !water && !sky){ var nb = 1 + Math.min(2, cols.length); for (k = 0; k < nb; k++) blob(g, R, W*(0.25 + R()*0.5), H*(0.3 + R()*0.4), W*(0.12 + R()*0.16), H*(0.12 + R()*0.16), cols[k] || c0, 0.08, 6); }
+      if (ran && cols.length > 1 && !/smoke/.test(t)){ var fr = th.filter(function(o){ return o.k === 'fire' && o._x != null; }), a = fr[fr.length - 1], rc = a && water ? mix(COL.orange, wcol, 0.35) : mix(cols[0], cols[1], 0.5);
+        blob(g, R, a ? (a._x + W*0.5)/2 : W*(0.4 + R()*0.2), a ? a._y - H*0.02 : H*(0.45 + R()*0.15), W*0.09, H*0.1, rc, 0.1, 6); } }
+    if (/\b(four |dark(ened)? |the )?corners\b/.test(t) && /dark|black/.test(t)) [[0, 0], [W, 0], [0, H], [W, H]].forEach(function(c){ blob(g, R, c[0], c[1], W*0.2, H*0.24, '#3a302a', 0.07, 6); });
+    if (/fuzz|fuzzy|rough/.test(t)){ for (i = 0; i < 400; i++){ g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(W*0.62 + R()*W*0.2, H*0.38 + R()*H*0.25, 1.5, 1.5); } }
+    g.restore();
+    if (p.canvas){ g.strokeStyle = 'rgba(90,70,45,0.35)'; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, H - 10); } }
 
   /* ---- the card */
   function fmt(t){ try { return new Date(t).toLocaleString(undefined, {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}); } catch (e) { return t; } }
@@ -132,6 +282,10 @@
   function addBtn(){ var bs = document.getElementById('btns'); if (!bs || document.getElementById('pntBtn')) return !!bs;
     var b = document.createElement('button'); b.className = 'btn light'; b.id = 'pntBtn'; b.textContent = 'His paintings';
     var after = document.getElementById('phoBtn'); bs.insertBefore(b, after ? after.nextSibling : null); b.onclick = open; return true; }
-  var tries = 0, iv = setInterval(function(){ tries++; if (addBtn() || tries > 60){ if (tries > 60) clearInterval(iv); } var b = document.getElementById('pntBtn'), ph = document.getElementById('phoBtn'); if (b && ph && ph.nextSibling !== b) ph.parentNode.insertBefore(b, ph.nextSibling);   /* keep it right under "His pictures" (that button is added late) */ if (b) b.style.display = who() === 'token' ? '' : 'none'; }, 1000);
-  window.__paintDraw = draw; window.__paintCollect = collect;
+  var tries = 0, iv = setInterval(function(){ tries++; if (addBtn() || tries > 60){ if (tries > 60) clearInterval(iv); } var b = document.getElementById('pntBtn'), ph = document.getElementById('phoBtn'); if (b && ph && ph.nextSibling !== b) ph.parentNode.insertBefore(b, ph.nextSibling);   /* keep it right under "His pictures" (that button is added late) */ if (b) b.style.display = who() === 'token' ? '' : 'none';
+    /* and in his Details panel, as a tab beside "his things" */
+    var tb = document.getElementById('pntTab'), th = document.getElementById('thingsTab'); if (!tb && th){ tb = document.createElement('button'); tb.className = 'tab'; tb.id = 'pntTab'; tb.dataset.t = 'paintings'; tb.textContent = 'his paintings'; th.parentNode.insertBefore(tb, th.nextSibling);
+      tb.onclick = function(){ var d = document.getElementById('diary'); if (d) d.classList.remove('open'); open(); }; }
+    if (tb) tb.style.display = who() === 'token' ? '' : 'none'; }, 1000);
+  window.__paintDraw = draw; window.__paintCollect = collect; window.__paintParse = function(w){ var t = subject(w).toLowerCase(); return {t:t, th:parse(t).map(function(o){ return o.k + (o.n > 1 ? 'x' + o.n : '') + (o.side.left ? ':L' : o.side.right ? ':R' : '') + (o.side.far ? ':far' : '') + (o.col ? o.col : ''); })}; };
 })();
