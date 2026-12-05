@@ -27,7 +27,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR';
+  var KEY = 'forestAR', VER = 4;   // (VER is shown on the button and the card, to tell which build a headset has loaded)
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
   var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
   var TIERS = [{rMin:0.0012, grass:1, shadowEvery:0.5}, {rMin:0.0025, grass:0.6, shadowEvery:2}, {rMin:0.004, grass:0.4, shadowEvery:1e9}];
@@ -65,7 +65,7 @@
     document.addEventListener('fullscreenchange', function(){ fsb.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
     bar.appendChild(fsb);
     if (xr){ btn = document.createElement('button'); btn.id = 'arGo'; btn.type = 'button';
-      btn.innerHTML = 'Put the forest on your table<small>experimental (AR)</small>';
+      btn.innerHTML = 'Put the forest on your table<small>experimental (AR) \u00b7 build ' + VER + '</small>';
       btn.addEventListener('click', function(e){ e.stopPropagation(); start(); });
       bar.appendChild(btn); }
     document.body.appendChild(bar);
@@ -139,7 +139,7 @@
     K.camera.position.set(2.5, 1.9, -0.6); K.camera.quaternion.identity(); K.camera.scale.set(1, 1, 1); K.controls.target.set(0.15, 0.6, -5.2);
     try { K.resize(); } catch (e) {}
     A.session = null; A.save = null; A.anchor = null; A.snap = null; A.err = 0;
-    if (btn){ btn.disabled = false; say('Put the forest on your table<small>experimental (AR)</small>'); }
+    if (btn){ btn.disabled = false; say('Put the forest on your table<small>experimental (AR) \u00b7 build ' + VER + '</small>'); }
     if (A.chainDead){ A.chainDead = false; requestAnimationFrame(K.frame); }   // the page's own loop stopped while the headset had the picture: start it again
   }
   function tick(time, xrFrame){
@@ -251,12 +251,14 @@
       var k = m.side === T.DoubleSide ? 1 : 0; nV[k] += g.attributes.position.count; nI[k] += g.index ? g.index.count : g.attributes.position.count;
       src.push(o);
     });
+    var BARK = new T.Color(0x8a7560);
     var bk = [0, 1].map(function(k){ return nV[k] ? {pos:new Float32Array(nV[k]*3), nor:new Int16Array(nV[k]*3), col:new Uint16Array(nV[k]*3), idx:new Uint32Array(nI[k]), v:0, i:0} : null; });
     var nm = new T.Matrix3(), v = new T.Vector3(), n = new T.Vector3(), mats = new Map();
     src.forEach(function(o){
       var g = o.geometry, m = o.material, k = m.side === T.DoubleSide ? 1 : 0, b = bk[k], P = g.attributes.position, N = g.attributes.normal, C = m.vertexColors ? g.attributes.color : null, e = o.matrixWorld;
       nm.getNormalMatrix(e); var flip = e.determinant() < 0, cr = m.color.r, cg = m.color.g, cb = m.color.b, base = b.v, cnt = P.count;
-      if (m.userData && m.userData.proc){ cr *= PATH[0]; cg *= PATH[1]; cb *= PATH[2]; }   // (paths and pads: their true color is made in the page's ground shader, their base color is near white)
+      if (m.userData && m.userData.proc){ cr *= PATH[0]; cg *= PATH[1]; cb *= PATH[2]; }
+      else if (o.name === 'Trunk' && o.parent && o.parent.name === 'Burrow'){ cr = BARK.r; cg = BARK.g; cb = BARK.b; }   // (the outside of Token's tree: on the page its bark texture darkens a pale base color to match the other trunks)   // (paths and pads: their true color is made in the page's ground shader, their base color is near white)
       for (var i = 0; i < cnt; i++){
         v.fromBufferAttribute(P, i).applyMatrix4(e); n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); var j = (base + i)*3;
         b.pos[j] = v.x; b.pos[j + 1] = v.y; b.pos[j + 2] = v.z; b.nor[j] = n.x*32767; b.nor[j + 1] = n.y*32767; b.nor[j + 2] = n.z*32767;
@@ -327,7 +329,7 @@
   function drawCard(){
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
-    g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText("Token's Forest, on your table", 34, 58);
+    g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText("Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER, W - 120, 56); g.fillStyle = '#efe6d6';
     g.font = '500 25px system-ui, sans-serif'; var L = [['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Thumbstick', 'turn, raise or lower'], ['A or X', A.day ? 'back to the real hour' : 'daylight preview'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
     L.forEach(function(l, i){ var y = 106 + i*42; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
