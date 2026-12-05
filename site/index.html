@@ -3605,13 +3605,13 @@ function growGageHair(root){
       for (let k = 0; k < S; k++){ const q = k/S*Math.PI*2, px = Math.cos(q)*r, py = Math.sin(q)*r*flat; HP.push(cen.x + a0.x*px + a1.x*py, cen.y + a0.y*px + a1.y*py, cen.z + a0.z*px + a1.z*py); HU.push(uo + k/S*0.3, t);
         const tt = Math.pow(t, 0.62); if (tt < 0.5) _c.copy(cRoot).lerp(cMid, tt/0.5); else _c.copy(cMid).lerp(cTip, (tt - 0.5)/0.5); _c.lerp(cAsh, ash*tt); const m = tint*(1 + (sk[k] - 1)*Math.min(1, 0.25 + t*1.2)); HC.push(_c.r*m, _c.g*m, _c.b*m); } }
     for (let i = 0; i < T; i++) for (let k = 0; k < S; k++){ const p = v0 + i*S + k, p1 = v0 + i*S + (k + 1) % S, q = p + S, q1 = p1 + S; HI.push(p, p1, q, p1, q1, q); } };
-  { const rings = [0.1, 0.36, 0.6, 0.84, 1.06, 1.26, 1.46, 1.68, 1.9];
-    for (let ri = 0; ri < rings.length; ri++){ const th0 = rings[ri], cnt = Math.max(3, Math.round(2 + 9.5*Math.sin(Math.min(th0, 1.45))));
-      for (let k = 0; k < cnt; k++){ const a = (k + (ri % 2)*0.5 + (rr() - 0.5)*0.5)/cnt*Math.PI*2, lim = line(a), th = th0 + (rr() - 0.5)*0.13; if (th > lim - 0.07) continue;
+  { const rings = [0.1, 0.4, 0.68, 0.95, 1.2, 1.44, 1.7, 1.96];   /* a third fewer locks than first built, each broader, so the head reads as bold clumps and the scalp is still covered */
+    for (let ri = 0; ri < rings.length; ri++){ const th0 = rings[ri], cnt = Math.max(3, Math.round((2 + 9.5*Math.sin(Math.min(th0, 1.45)))*0.69));
+      for (let k = 0; k < cnt; k++){ const a = (k + (ri % 2)*0.5 + (rr() - 0.5)*0.5)/cnt*Math.PI*2, lim = line(a), th = th0 + (rr() - 0.5)*0.15; if (th > lim - 0.07) continue;
         const n = new THREE.Vector3(Math.sin(th)*Math.sin(a), Math.cos(th), Math.sin(th)*Math.cos(a)), front = Math.max(0, Math.cos(a)), edge = Math.max(0, 1 - (lim - th)/0.45);   // edge: 1 at the hairline
         const jit = new THREE.Vector3(rr() - 0.5, rr() - 0.5, rr() - 0.5).multiplyScalar(0.3);
         const dir = n.clone().addScaledVector(up, 0.3 + 0.45*front*edge).add(new THREE.Vector3(0, 0, -0.1)).add(jit).normalize();   // out from the scalp and a little up; the front locks sweep up off the forehead
-        const topK = Math.max(0, 1 - th/1.25), len = (0.115 + 0.115*topK + 0.03*front*edge)*(0.82 + rr()*0.4)*(1 - 0.28*edge*(1 - front)), rad = 0.019 + len*0.13 + rr()*0.006;
+        const topK = Math.max(0, 1 - th/1.25), len = (0.115 + 0.115*topK + 0.03*front*edge)*(0.82 + rr()*0.4)*(1 - 0.28*edge*(1 - front)), rad = (0.019 + len*0.13 + rr()*0.006)*1.36;
         const tang = new THREE.Vector3().crossVectors(n, up); if (tang.lengthSq() > 1e-4) tang.normalize();
         const bend = up.clone().multiplyScalar(0.1 + rr()*0.1).addScaledVector(tang, (rr() - 0.5)*0.22), base = C.clone().addScaledVector(n, R*0.93), uo = rr();
         lock(base, n, dir, len, rad, bend, uo, 0.72);
@@ -3619,7 +3619,7 @@ function growGageHair(root){
         lock(base.clone().add(sdv).addScaledVector(n, 0.012), n, d2, len*(0.72 + rr()*0.3), rad*0.46, bend.clone().multiplyScalar(1.3), uo + 0.37, 0.8); } } }
   const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(HP, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(HC, 3)); hg.setIndex(HI); hg.computeVertexNormals();
   const hm = new THREE.MeshLambertMaterial({vertexColors:true}); hm.userData.keep = true; try { patchRim(hm, TOKEN_MUL); } catch (e) {}
-  const locks = new THREE.Mesh(hg, hm); locks.name = 'HairLocks'; locks.castShadow = true; locks.receiveShadow = false;   /* (the locks do not shade one another: lying this close they only blotched each other dark) */ locks.userData.hair = true; locks.layers.set(2); locks.layers.enable(4); capM.add(locks); window.__gageHair = locks;
+  const locks = new THREE.Mesh(hg, hm); locks.name = 'HairLocks'; locks.castShadow = true; locks.receiveShadow = false;   /* (the locks do not shade one another: lying this close they only blotched each other dark) */ locks.userData.hair = true; locks.layers.set(2); locks.layers.enable(4); capM.add(locks); window.__gageHair = locks; locks.userData.nLocks = HI.length/(T*S*6)/2;
   HAIR_OCC.push({o:capM, C:C.clone()});
 }
 /* Gage's shoes are wooden clogs, each carved from one block: a thick sole with a low heel, a high rounded instep, a toe that comes to an upturned point and turns a little inward, and an open well at the back that the foot drops into. One shape, modeled once; the right is the left mirrored. */
