@@ -212,7 +212,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=24"></script>
+<script src="world-loader.js?v=25"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -294,8 +294,8 @@ const segDist = (px, pz, ax, az, bx, bz) => { const dx=bx-ax, dz=bz-az, l=dx*dx+
 
 /* ------------------------------------------------------------------ renderer + pencil pass */
 const canvas = document.getElementById('gl');
-const renderer = new THREE.WebGLRenderer({canvas, antialias:/OculusBrowser|Quest/.test(navigator.userAgent)});   /* edge smoothing on headsets only: the AR table view (ar.js) draws straight to the headset, past the pencil pass */
-const DPR = Math.min(window.devicePixelRatio || 1, 1.6);
+const renderer = new THREE.WebGLRenderer({canvas, antialias:false});
+const DPR = Math.min(window.devicePixelRatio || 1, /OculusBrowser|Quest/.test(navigator.userAgent) ? 1 : 1.6);   /* (a headset's browser runs on a phone-class chip: it draws at pixel ratio 1) */
 renderer.setPixelRatio(DPR);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -5266,7 +5266,8 @@ const qList = e => (Array.isArray(e.queries) && e.queries.length ? e.queries : [
 const srcLink = e => /^https?:\/\//.test(e.url || '') ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.source || e.url)}</a>` : esc(e.source || '');
 /* ---- the narrator: a short telling of each day, which the page can read aloud in a calm British voice if the device has one ---- */
 let SAYKEY = null; try { window.speechSynthesis && window.speechSynthesis.getVoices(); } catch (e) {}
-function narrVoice(){ const vs = window.speechSynthesis.getVoices() || [], en = vs.filter(v => /^en/i.test(v.lang));
+function narrVoice(){ const vs = (window.speechSynthesis && window.speechSynthesis.getVoices()) || [],   /* (some browsers, the Quest's among them, have no speech voice at all: the recorded narrator must still play there) */
+   en = vs.filter(v => /^en/i.test(v.lang));
   return en.find(v => /Daniel|Arthur|Oliver|Malcolm|UK English Male|Ryan|George|Thomas/i.test(v.name)) || en.find(v => /^en[-_]GB/i.test(v.lang)) || en[0] || null; }
 /* Listening: the logbook closes and each sentence plays over a replay of the moment it describes. The narrator's own beats ({s, at}) say which moment; without them the page matches each sentence to the day's moves by shared words, in order. */
 const NARR = {on:false, key:null, us:[], sents:[], times:[], day:''};

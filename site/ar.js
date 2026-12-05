@@ -29,48 +29,75 @@
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
   var KEY = 'forestAR';
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
-  var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8;   // (YTOP: where the trees are cut when the treetops are off)
-  var TIERS = [{rMin:0.0012, grass:1, shadowEvery:0.5}, {rMin:0.0025, grass:0.5, shadowEvery:2}, {rMin:0.004, grass:0.25, shadowEvery:1e9}];
+  var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9;   // (YTOP: where the trees are cut when the treetops are off)
+  var TIERS = [{rMin:0.0012, grass:1, shadowEvery:0.5}, {rMin:0.0025, grass:1, shadowEvery:2}, {rMin:0.004, grass:0.4, shadowEvery:1e9}];
 
   function known(){ var K = A.K, s = {}; ['token', 'gage'].forEach(function(id){ var k = K.CH[id] && K.CH[id].STATE && K.CH[id].STATE.known; (k || []).forEach(function(n){ s[n] = 1; }); }); return s; }
-  function bounds(){ var k = known(); var x0 = k.cliff ? -47 : -36; return {x0:x0, x1:X1, z0:Z0, z1:Z1, cx:(x0 + X1)/2, cz:0, span:Math.max(X1 - x0, Z1 - Z0), cave:!k.cave}; }
+  function full(){ var k = known(); var x0 = k.cliff ? -47 : -36; return {x0:x0, x1:X1, z0:Z0, z1:Z1, cx:(x0 + X1)/2, cz:0, span:Math.max(X1 - x0, Z1 - Z0), cave:!k.cave}; }
+  function whereAre(){ var K = A.K, out = []; ['token', 'gage'].forEach(function(id){ var c = K.CH[id]; if (c && c.tok && isFinite(c.tok.x) && isFinite(c.tok.z)) out.push({x:c.tok.x, z:c.tok.z}); }); return out; }
+  /* the table shows a square fitted around the two of them (the whole map makes them too small to find); it is fitted again when one walks out of it */
+  function cropNow(){
+    var F = full(), ps = whereAre(); if (!ps.length) return F;
+    var x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; ps.forEach(function(p){ x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); });
+    var span = Math.max(x1 - x0, z1 - z0) + 2*MARGIN; span = Math.max(26, span); if (span >= Math.min(F.x1 - F.x0, F.z1 - F.z0)) return F;
+    var cx = (x0 + x1)/2, cz = (z0 + z1)/2, h = span/2;
+    cx = Math.max(F.x0 + h, Math.min(F.x1 - h, cx)); cz = Math.max(F.z0 + h, Math.min(F.z1 - h, cz));
+    return {x0:cx - h, x1:cx + h, z0:cz - h, z1:cz + h, cx:cx, cz:cz, span:span, cave:F.cave};
+  }
+  function bounds(){ if (!A.crop) A.crop = cropNow(); return A.crop; }
+  function cropCheck(){   // someone has walked to the edge (or they are now close enough for a much tighter square): fit it again
+    var B = A.crop, ps = whereAre(); if (!B || !ps.length) return false;
+    var out = ps.some(function(p){ return p.x < B.x0 + 3 || p.x > B.x1 - 3 || p.z < B.z0 + 3 || p.z > B.z1 - 3; });
+    var N = cropNow(); if (out || N.span < B.span*0.6 || N.cave !== B.cave){ A.crop = N; return true; } return false;
+  }
 
   /* ------------------------------------------------------------------ the button */
-  var btn = null;
-  function showButton(){
-    if (btn) return;
+  var btn = null, bar = null, fsb = null;
+  function showButton(xr){
+    if (bar) return;
     var css = document.createElement('style');
-    css.textContent = '#arGo{position:fixed;z-index:60;left:50%;top:12px;transform:translateX(-50%);padding:10px 20px;border:0;border-radius:999px;background:rgba(30,25,22,.82);color:#efe6d6;font:700 15px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.3)}#arGo:disabled{opacity:.6}#arGo small{display:block;font-weight:500;font-size:11px;opacity:.8;margin-top:2px}body.present.playing #arGo,body.cine #arGo{display:none}';
+    css.textContent = '#arBar{position:fixed;z-index:60;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch}#arBar button{padding:10px 20px;border:0;border-radius:999px;background:rgba(30,25,22,.82);color:#efe6d6;font:700 15px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.3)}#arBar button:disabled{opacity:.6}#arBar small{display:block;font-weight:500;font-size:11px;opacity:.8;margin-top:2px}body.present.playing #arGo,body.cine #arGo{display:none}body.present.playing #fsGo,body.cine #fsGo{opacity:.35}';
     document.head.appendChild(css);
-    btn = document.createElement('button'); btn.id = 'arGo'; btn.type = 'button';
-    btn.style.setProperty('visibility', 'visible', 'important');   // (the title card hides every other button on the page; this one stays)
-    btn.innerHTML = 'Put the forest on your table<small>opens in your room (AR)</small>';
-    btn.addEventListener('click', function(e){ e.stopPropagation(); start(); });
-    document.body.appendChild(btn);
+    bar = document.createElement('div'); bar.id = 'arBar';
+    bar.style.setProperty('visibility', 'visible', 'important');   // (the title card hides every other button on the page; these stay)
+    fsb = document.createElement('button'); fsb.id = 'fsGo'; fsb.type = 'button'; fsb.textContent = 'Full screen';
+    fsb.addEventListener('click', function(e){ e.stopPropagation(); var d = document; try { if (d.fullscreenElement) d.exitFullscreen(); else d.documentElement.requestFullscreen({navigationUI:'hide'}); } catch (x) {} });
+    document.addEventListener('fullscreenchange', function(){ fsb.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
+    bar.appendChild(fsb);
+    if (xr){ btn = document.createElement('button'); btn.id = 'arGo'; btn.type = 'button';
+      btn.innerHTML = 'Put the forest on your table<small>experimental (AR)</small>';
+      btn.addEventListener('click', function(e){ e.stopPropagation(); start(); });
+      bar.appendChild(btn); }
+    document.body.appendChild(bar);
   }
   function say(t){ if (btn){ btn.innerHTML = t; } }
-  navigator.xr.isSessionSupported('immersive-ar').then(function(ok){ if (!ok) return; if (document.body) showButton(); else document.addEventListener('DOMContentLoaded', showButton); }).catch(function(){});
+  function whenBody(f){ if (document.body) f(); else document.addEventListener('DOMContentLoaded', f); }
+  navigator.xr.isSessionSupported('immersive-ar').then(function(ok){ whenBody(function(){ showButton(!!ok); }); }).catch(function(){ whenBody(function(){ showButton(false); }); });
 
   /* ------------------------------------------------------------------ start / stop */
   function start(){
     var K = window.__arKit; if (!K || A.on || A.session) return;
     if (btn) btn.disabled = true;
+    A.K = K; try { snapshot(); } catch (e) { A.snap = null; }   // a first look at what is where, so the still things can be fused on the very first headset frame
     navigator.xr.requestSession('immersive-ar', {requiredFeatures:['local-floor'], optionalFeatures:['anchors']}).then(function(session){
       A.K = K; A.session = session; var r = K.renderer, T = K.THREE;
       try { var F = window.__forest; if (F && F.on && F.on()) F.stop(); } catch (e) {}   // a day being told stops: the table shows the forest as it is now
       A.save = {free:K.FREE.on, dir:K.DIR.on, peek:K.PEEK.on, bg:K.scene.background, cs:r.outputColorSpace, tm:r.toneMapping, ex:r.toneMappingExposure,
                 near:K.camera.near, far:K.camera.far, clip:r.clippingPlanes, auto:r.xr.cameraAutoUpdate, hour:window.__hour,
                 sun:{l:K.sun.shadow.camera.left, r:K.sun.shadow.camera.right, t:K.sun.shadow.camera.top, b:K.sun.shadow.camera.bottom, nb:K.sun.shadow.normalBias, au:K.sun.shadow.autoUpdate},
-                lights:[], mirrors:[], grass:[], cuts:[]};
+                lights:[], mirrors:[], grass:[], cuts:[], lit:[], ground:[], sunCast:K.sun.castShadow};
       A.cutU = {value:new T.Vector4(-1e9, 1e9, -1e9, 1e9)};
       r.outputColorSpace = T.LinearSRGBColorSpace; r.toneMapping = T.LinearToneMapping;   // the page shows its picture ungraded-linear with an exposure; so does the table
-      r.xr.setReferenceSpaceType('local-floor'); r.xr.cameraAutoUpdate = false;
+      r.xr.setReferenceSpaceType('local-floor'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(0.75); } catch (e) {}   // (three quarters of the headset's full resolution: a phone-class chip)
       session.addEventListener('end', stop);
       return r.xr.setSession(session).then(function(){
         K.FREE.on = true; K.DIR.on = false; K.PEEK.on = false;
         K.camera.near = 0.05; K.camera.far = 30;   // real meters, for the headset
         var sc = K.sun.shadow.camera; sc.left = -62; sc.right = 62; sc.top = 62; sc.bottom = -62; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = 0.11; K.sun.shadow.autoUpdate = false;
+        K.sun.castShadow = false;   // no shadows on the table (the soft-shadow lookup is the dearest thing in every pixel)
         K.scene.traverse(function(o){
+          if (o.isLight && o !== K.sun && !o.isHemisphereLight && !o.isAmbientLight){ A.save.lit.push([o, o.visible]); o.visible = false; }   // one sun (or moon) and the sky light the table; the twenty small lights are left out
+          if (o.isMesh && !o.isInstancedMesh && o.material && o.material.isMeshStandardMaterial && o.geometry){ var gg = o.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius > 20){ A.save.ground.push([o, o.material]); o.material = new T.MeshLambertMaterial({color:o.material.color.clone().multiply(new T.Color().setRGB(0.70, 0.52, 0.28)), side:o.material.side}); } }   // the wide ground wears a plain coat here (its textured one costs many lookups a pixel)
           if (o.isLight && o !== K.sun && o.castShadow && o.shadow){ A.save.lights.push([o, o.shadow.autoUpdate]); o.shadow.autoUpdate = false; }   // only the sun (or moon) throws shadows on the table
           if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.tDiffuse){ A.save.mirrors.push([o, o.onBeforeRender]); o.onBeforeRender = function(){}; }   // the water keeps its last reflection: no mirror passes in the headset
           if (o.isInstancedMesh && o.count > 100){ A.save.grass.push([o, o.count]); }
@@ -80,7 +107,7 @@
               mm.vertexShader = 'varying vec3 arW;\n' + mm.vertexShader.replace(re, function(x){ return x + ' arW = (modelMatrix*vec4(position, 1.0)).xyz;'; });
               mm.fragmentShader = 'varying vec3 arW; uniform vec4 arB;\n' + mm.fragmentShader.replace(re, function(x){ return x + ' if (arW.x < arB.x || arW.x > arB.y || arW.z < arB.z || arW.z > arB.w) discard;'; }); mm.needsUpdate = true; } }
         });
-        A.demoted = new WeakSet(); A.drifts = new WeakMap(); A.lastNow = 0; A.tier = 0; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.slow = 0; A.snap = null; A.bake = null; A.shadowT = -99; A.chainDead = false; A.placed = false; A.grab = null; A.anchor = null; A.day = false; A.tops = false;
+        A.crop = null; A.demoted = new WeakSet(); A.drifts = new WeakMap(); A.lastNow = 0; A.tier = 1; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.slow = 0; A.bake = null; A.shadowT = -99; A.chainDead = false; A.placed = false; A.grab = null; A.anchor = null; A.day = false; A.tops = false;
         A.t0 = performance.now(); loadPlace(); makeCard();
         A.on = true; window.__arDraw = draw;
         r.setAnimationLoop(tick);
@@ -99,13 +126,14 @@
       r.outputColorSpace = s.cs; r.toneMapping = s.tm; r.toneMappingExposure = s.ex; r.clippingPlanes = s.clip; r.xr.cameraAutoUpdate = s.auto; r.xr.enabled = false;
       K.camera.near = s.near; K.camera.far = s.far; window.__hour = s.hour;
       var sc = K.sun.shadow.camera; sc.left = s.sun.l; sc.right = s.sun.r; sc.top = s.sun.t; sc.bottom = s.sun.b; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = s.sun.nb; K.sun.shadow.autoUpdate = s.sun.au; K.sun.shadow.needsUpdate = true;
-      s.lights.forEach(function(p){ p[0].shadow.autoUpdate = p[1]; }); s.mirrors.forEach(function(p){ p[0].onBeforeRender = p[1]; }); s.grass.forEach(function(p){ p[0].count = p[1]; });
+      s.lights.forEach(function(p){ p[0].shadow.autoUpdate = p[1]; }); s.mirrors.forEach(function(p){ p[0].onBeforeRender = p[1]; }); s.grass.forEach(function(p){ if (p[2]){ p[0].instanceMatrix.array.set(p[2]); p[0].instanceMatrix.needsUpdate = true; if (p[3] && p[0].instanceColor){ p[0].instanceColor.array.set(p[3]); p[0].instanceColor.needsUpdate = true; } } p[0].count = p[1]; });
+      K.sun.castShadow = s.sunCast; s.lit.forEach(function(p){ p[0].visible = p[1]; }); s.ground.forEach(function(p){ p[0].material.dispose(); p[0].material = p[1]; });
       s.cuts.forEach(function(p){ p[0].vertexShader = p[1]; p[0].fragmentShader = p[2]; delete p[0].uniforms.arB; delete p[0].userData.arCut; p[0].needsUpdate = true; });
     }
     K.camera.position.set(2.5, 1.9, -0.6); K.camera.quaternion.identity(); K.camera.scale.set(1, 1, 1); K.controls.target.set(0.15, 0.6, -5.2);
     try { K.resize(); } catch (e) {}
     A.session = null; A.save = null; A.anchor = null; A.snap = null; A.err = 0;
-    if (btn){ btn.disabled = false; say('Put the forest on your table<small>opens in your room (AR)</small>'); }
+    if (btn){ btn.disabled = false; say('Put the forest on your table<small>experimental (AR)</small>'); }
     if (A.chainDead){ A.chainDead = false; requestAnimationFrame(K.frame); }   // the page's own loop stopped while the headset had the picture: start it again
   }
   function tick(time, xrFrame){
@@ -191,7 +219,7 @@
     var K = A.K, T = K.THREE, B0 = bounds(), tier = TIERS[A.tier], S = B0.span/A.place.size, rMin = tier.rMin*S, t0 = performance.now();
     unbake(); K.scene.updateMatrixWorld(true);
     var live = new Set(); for (var id in K.CH){ var gch = K.CH[id].group; if (gch) gch.traverse(function(o){ live.add(o); }); }
-    var hidden = new Map(), src = [], sph = new T.Sphere(), nV = [0, 0], nI = [0, 0], skipped = 0;
+    var hidden = new Map(), src = [], sph = new T.Sphere(), box = new T.Box3(), nV = [0, 0], nI = [0, 0], skipped = 0;
     K.scene.traverse(function(o){
       if (!o.isMesh || o.userData.arOwn) return;
       if (!effVisible(o, K.scene)) return;
@@ -203,6 +231,7 @@
       var off = !isLive && r < 20 && (c.x + r < B0.x0 || c.x - r > B0.x1 || c.z + r < B0.z0 || c.z - r > B0.z1);
       var veiled = !isLive && B0.cave && r < 20 && Math.hypot(c.x - K.CAVE.x, c.z - K.CAVE.z) < 9.5;
       var tiny = !isLive && !o.isInstancedMesh && r < rMin;
+      if (!off && !isLive && !o.isInstancedMesh && r >= 20){ if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox).applyMatrix4(o.matrixWorld); off = box.max.x < B0.x0 || box.min.x > B0.x1 || box.max.z < B0.z0 || box.min.z > B0.z1; }   // (a wide thing wholly off the square: the sea, the cliff)
       if (off || veiled || tiny){ hidden.set(o, o.layers.mask); skipped++; return; }
       if (o.isInstancedMesh || o.isSkinnedMesh || isLive || A.demoted.has(o) || r >= 20) return;
       var m = o.material; if (!m || Array.isArray(m)) return;
@@ -237,7 +266,13 @@
       var mt = new T.MeshLambertMaterial({vertexColors:true, side:k ? T.DoubleSide : T.FrontSide}); try { K.patchRim(mt, K.WORLD_MUL); } catch (e) {}
       var me = new T.Mesh(g, mt); me.frustumCulled = false; me.castShadow = me.receiveShadow = true; me.userData.arOwn = true; me.userData.side = mt.side; me.name = 'ARBake' + k; K.scene.add(me); meshes.push(me); tris += b.i/3; });
     hidden.forEach(function(mask, o){ o.layers.set(31); });   // out of every camera's sight, without touching .visible (the page switches that itself)
-    A.save.grass.forEach(function(p){ p[0].count = Math.max(1, Math.round(p[1]*tier.grass)); });
+    A.save.grass.forEach(function(p){ var o = p[0], im = o.instanceMatrix, ic = o.instanceColor, a = im.array;
+      if (!p[2]){ p[2] = a.slice(); p[3] = ic ? ic.array.slice() : null; } else { a.set(p[2]); if (ic && p[3]) ic.array.set(p[3]); }   // (the full set is kept and put back on leaving)
+      var e = o.matrixWorld.elements, keep = 0, ci = ic ? ic.itemSize : 0, pad = 1.5;
+      for (var i = 0; i < p[1]; i++){ var j = i*16, lx = a[j + 12], ly = a[j + 13], lz = a[j + 14], wx = e[0]*lx + e[4]*ly + e[8]*lz + e[12], wz = e[2]*lx + e[6]*ly + e[10]*lz + e[14];
+        if (wx < B0.x0 - pad || wx > B0.x1 + pad || wz < B0.z0 - pad || wz > B0.z1 + pad) continue;
+        if (keep !== i){ a.copyWithin(keep*16, j, j + 16); if (ic) ic.array.copyWithin(keep*ci, i*ci, i*ci + ci); } keep++; }
+      im.needsUpdate = true; if (ic) ic.needsUpdate = true; o.count = Math.max(0, Math.round(keep*tier.grass)); });   // plants in clumps (instanced): only those standing on the square
     A.bake = {meshes:meshes, hidden:hidden, mats:mats, n:src.length, tris:Math.round(tris), skipped:skipped, ms:Math.round(performance.now() - t0)};
     A.bakedSize = A.place.size; A.lastBake = performance.now(); A.rebake = false; A.shadowT = -99; A.fpsN = 0; A.fpsT = 0; A.lastNow = 0;
     sides(); buildSkirt(B0);
@@ -278,8 +313,8 @@
     L.forEach(function(l, i){ var y = 106 + i*42; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
-    g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'reduced', 'low'][A.tier] + ' · ' + (P ? Math.round(P.size*39.37) + ' in across' : '') + (B ? '' : ' · preparing the forest…'), 34, H - 58);
-    g.fillText('No pencil lines, haze or sky in this view yet.', 34, H - 26);
+    g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (P ? Math.round(P.size*39.37) + ' in across' : '') + (B ? '' : ' · preparing the forest…'), 34, H - 58);
+    g.fillText('No pencil lines, shadows, haze or sky in this view yet.', 34, H - 26);
     C.tex.needsUpdate = true;
   }
 
@@ -294,8 +329,8 @@
     var B0 = bounds(), S = B0.span/P.size;
     // fuse the still forest: watch for a second first, so anything in motion is left live
     if (!A.snap){ snapshot(); }
-    else if ((!A.bake || A.rebake) && !A.grab && now - A.snapAt > 900 && now - A.lastBake > 4000){ if (A.rebake && A.bake){ unbake(); snapshot(); A.rebake = true; A.lastBake = now - 3000; } else { try { bake(); } catch (e) { console.error('[ar] bake', e); A.bake = {meshes:[], hidden:new Map(), mats:new Map(), n:0, tris:0, skipped:0, ms:0}; A.rebake = false; } } }
-    else if (A.bake && now - A.lastCheck > 2500){ A.lastCheck = now; drift(); if (A.rebake){ A.lastBake = Math.min(A.lastBake, now - 1000); } }
+    else if ((!A.bake || A.rebake) && !A.grab && now - A.snapAt > 500 && now - A.lastBake > 4000){ if (A.rebake && A.bake){ unbake(); snapshot(); A.rebake = true; A.lastBake = now - 3000; } else { try { bake(); } catch (e) { console.error('[ar] bake', e); A.bake = {meshes:[], hidden:new Map(), mats:new Map(), n:0, tris:0, skipped:0, ms:0}; A.rebake = false; } } }
+    else if (A.bake && now - A.lastCheck > 2500){ A.lastCheck = now; drift(); if (!A.grab && cropCheck()){ A.rebake = true; } if (A.rebake){ A.lastBake = Math.min(A.lastBake, now - 1000); } }
     // frame rate, and stepping the detail down if the headset cannot keep up
     A.fpsN++; A.fpsT += A.lastNow ? (now - A.lastNow)/1000 : 0; A.lastNow = now;
     if (A.fpsT > 2){ A.fps = A.fpsN/A.fpsT; A.fpsN = 0; A.fpsT = 0;
@@ -304,6 +339,7 @@
     // the page's own camera tricks stay out of it
     K.OCC.a.value.set(0, -999, 0); K.OCC.b.value.set(0, -999, 0);
     K.scene.background = null; r.toneMappingExposure = K.post.uniforms.expo.value;
+    for (var li = 0; li < A.save.lit.length; li++) A.save.lit[li][0].visible = false;
     // one light throws shadows over the whole table, refreshed now and then (the forest is still; only two small figures move)
     var sd = K.sunDir; K.sun.position.set(B0.cx + sd.x*90, sd.y*90, B0.cz + sd.z*90); K.sun.target.position.set(B0.cx, 0, B0.cz); K.sun.target.updateMatrixWorld();
     if (t - A.shadowT > TIERS[A.tier].shadowEvery || t < A.shadowT){ A.shadowT = t; K.sun.shadow.needsUpdate = true; }

@@ -56,3 +56,9 @@ Not verified on screen: several new camera shots (bed close-up, over-shoulder, f
 - The table's place is kept with a persistent anchor where the headset offers one; the size is kept in localStorage `forestAR`.
 - Tested only in an emulator (IWER, Quest 2 profile, software rendering). NOT yet tested on a real headset: frame rate, the persistent anchor and page load time in the Quest browser are unknown.
 - Not built yet: stepping into the map at life size, the sea and cliff face, hand tracking.
+- 2026-12-05, after the first run on a real Quest 2 (it loaded; table mode was far too heavy and the page sluggish):
+  - Hook 1 (headset antialias) is withdrawn: the renderer line is back to `antialias:false`. The only page hooks now are the two lines in `frame()`.
+  - Headsets draw the page at pixel ratio 1 (the `DPR` line). `narrVoice()` guards a missing `speechSynthesis`: the Quest browser has none, and the unguarded call stopped the recorded narrator from starting there.
+  - Table mode is lighter: no shadows, only the sun and sky lights, a plain coat on the wide ground, 0.75 eye resolution, the forest fused on the first headset frame, off-square geometry and clumped plants dropped.
+  - The table no longer shows the whole map: it shows a square fitted around Token and Gage (9 units of margin, at least 26 across), fitted again when one walks out of it.
+  - `ar.js` also adds a "Full screen" button in headset browsers (the Quest browser only hides its toolbar when the page asks).
