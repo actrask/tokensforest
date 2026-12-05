@@ -2028,7 +2028,7 @@ function propInst(kind){ // one instance per character per kind, parked in the s
           if (nw.dot(head.clone().sub(cw)) < 0){ n.negate(); right.negate(); face.matrix.makeBasis(right, up, n).setPosition(c.clone().addScaledVector(n, 0.0012)); scr.aim(); } }; } } catch (e) {} }
   return o; }
 // storm lanterns on the ground at Gage's camp (so he can work at night) — footprints registered up front so nobody walks through them
-const LANTERN_SPOTS = [{x:CAMP.x-1.75, z:CAMP.z+1.05}, {x:CAMP.x-1.95, z:CAMP.z+1.85}, {x:CAMP.x+0.7, z:CAMP.z+2.2}];
+const LANTERN_SPOTS = [{x:CAMP.x-1.95, z:CAMP.z+1.85}, {x:CAMP.x+0.7, z:CAMP.z+2.2}];
 for (const L of LANTERN_SPOTS) OBST.push({x:L.x, z:L.z, r:0.16});
 const LANTERNS = [];
 /* Lanterns on Token's side of the water, and two at the foot of the elder tree: the same storm lantern Gage uses, standing where Token spends his evenings (by his door, behind his seat at the fire,
@@ -2727,13 +2727,13 @@ function lapClear(o, pr, mo, P, Hc, dt){
   if (!o.userData.lapBox){ const b = new THREE.Box3(), m4 = new THREE.Matrix4(); o.updateMatrixWorld(true); const iv = new THREE.Matrix4().copy(o.matrixWorld).invert();
     o.traverse(m => { if (!m.isMesh || !m.geometry) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); m4.multiplyMatrices(iv, m.matrixWorld); b.union(m.geometry.boundingBox.clone().applyMatrix4(m4)); }); o.userData.lapBox = b; }
   const B = o.userData.lapBox; if (B.isEmpty()) return;
-  const s = pr.s || 1, mg = 0.012/s, ny = Math.max(0.5, pr.y.y), slab = pr.y.y < 0.8 ? B.max.y + 0.03/s : 1e9, cap = 0.3*Hc, inv = new THREE.Matrix4(), v = new THREE.Vector3(); let up = 0, top = -1e9;
+  const s = pr.s || 1, mg = 0.012/s, ny = Math.max(0.5, pr.y.y), slab = pr.y.y < 0.8 ? B.max.y + 0.03/s : 1e9, cap = 0.1*Hc, inv = new THREE.Matrix4(), v = new THREE.Vector3(); let up = 0, top = -1e9;
   for (let it = 0; it < 6; it++){ o.updateMatrixWorld(true); inv.copy(o.matrixWorld).invert(); top = -1e9;
     for (const k of ['LegL', 'LegR']){ const part = P[k]; if (!part) continue; part.traverse(m => { if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return; const at = m.geometry.attributes.position, st = at.count > 900 ? 2 : 1;
       for (let i = 0; i < at.count; i += st){ v.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); if (v.x < B.min.x - mg || v.x > B.max.x + mg || v.z < B.min.z - mg || v.z > B.max.z + mg || v.y > slab) continue; if (v.y > top) top = v.y; } }); }
     const ex = top > -1e8 ? ((top - B.min.y)*s + 0.006)/ny : -1; if (ex <= 0.0005 || up >= cap) break; const d = Math.min(ex, cap - up); up += d; o.position.y += d; }
   const cur = mo.lapUp || 0, slack = top > -1e8 ? Math.max(0, -((top - B.min.y)*s + 0.006)/ny) : cur;   // how far it could come down again and still clear
-  mo.lapUp = up > 0 ? Math.min(cap, cur + up) : cur; }   /* once lifted clear it stays there for this sitting: letting it settle back made it sink onto his toes and jump up again, over and over (the book is tilted, so lifting it slides it off the very thing it was lifted over) */
+  mo.lapUp = up > 0 ? Math.min(cap, cur + up) : cur; }   /* (the lift is kept small: it used to climb a little every frame until the book hung at his chin, out of reach of both hands) */   /* once lifted clear it stays there for this sitting: letting it settle back made it sink onto his toes and jump up again, over and over (the book is tilted, so lifting it slides it off the very thing it was lifted over) */
 function motionPose(dt, t){
   const ik = ikRig(); if (!ik) return false;
   const P = parts, S = stand, c = CH[WHO];
@@ -3621,12 +3621,12 @@ function growGageHair(root){
         const tt = Math.pow(t, 0.62); if (tt < 0.5) _c.copy(cRoot).lerp(cMid, tt/0.5); else _c.copy(cMid).lerp(cTip, (tt - 0.5)/0.5); _c.lerp(cAsh, ash*tt); const m = tint*(1 + (sk[k] - 1)*Math.min(1, 0.25 + t*1.2)); HC.push(_c.r*m, _c.g*m, _c.b*m); } }
     for (let i = 0; i < T; i++) for (let k = 0; k < S; k++){ const p = v0 + i*S + k, p1 = v0 + i*S + (k + 1) % S, q = p + S, q1 = p1 + S; HI.push(p, p1, q, p1, q1, q); } };
   { const rings = [0.1, 0.4, 0.68, 0.95, 1.2, 1.44, 1.7, 1.96];   /* a third fewer locks than first built, each broader, so the head reads as bold clumps and the scalp is still covered */
-    for (let ri = 0; ri < rings.length; ri++){ const th0 = rings[ri], cnt = Math.max(3, Math.round((2 + 9.5*Math.sin(Math.min(th0, 1.45)))*0.587));
+    for (let ri = 0; ri < rings.length; ri++){ const th0 = rings[ri], cnt = Math.max(3, Math.round((2 + 9.5*Math.sin(Math.min(th0, 1.45)))*0.499));
       for (let k = 0; k < cnt; k++){ const a = (k + (ri % 2)*0.5 + (rr() - 0.5)*0.5)/cnt*Math.PI*2, lim = line(a), th = th0 + (rr() - 0.5)*0.15; if (th > lim - 0.07) continue;
         const n = new THREE.Vector3(Math.sin(th)*Math.sin(a), Math.cos(th), Math.sin(th)*Math.cos(a)), front = Math.max(0, Math.cos(a)), edge = Math.max(0, 1 - (lim - th)/0.45);   // edge: 1 at the hairline
         const jit = new THREE.Vector3(rr() - 0.5, rr() - 0.5, rr() - 0.5).multiplyScalar(0.3);
         const dir = n.clone().addScaledVector(up, 0.3 + 0.45*front*edge).add(new THREE.Vector3(0, 0, -0.1)).add(jit).normalize();   // out from the scalp and a little up; the front locks sweep up off the forehead
-        const topK = Math.max(0, 1 - th/1.25), len = (0.115 + 0.115*topK + 0.03*front*edge)*(0.82 + rr()*0.4)*(1 - 0.28*edge*(1 - front))*0.7225, rad = (0.019 + len/0.7225*0.13 + rr()*0.006)*1.35;   /* shorter and fewer again, each wider to keep the scalp covered */
+        const topK = Math.max(0, 1 - th/1.25), len = (0.115 + 0.115*topK + 0.03*front*edge)*(0.82 + rr()*0.4)*(1 - 0.28*edge*(1 - front))*0.7225, rad = (0.019 + len/0.7225*0.13 + rr()*0.006)*1.57;   /* shorter and fewer again, each wider to keep the scalp covered */
         const tang = new THREE.Vector3().crossVectors(n, up); if (tang.lengthSq() > 1e-4) tang.normalize();
         const bend = up.clone().multiplyScalar(0.1 + rr()*0.1).addScaledVector(tang, (rr() - 0.5)*0.22), base = C.clone().addScaledVector(n, R*0.93), uo = rr();
         lock(base, n, dir, len, rad, bend, uo, 0.72);
@@ -6229,6 +6229,7 @@ function placeContact(){
     const gy = G(cx, cz), k = 1 - Math.min(1, Math.max(0, (lowest - 0.02)/0.3)), rb = id === 'gage' ? 0.55 : 0.5;
     B.body.position.set(cx, gy + 0.028, cz); B.body.scale.set(rb, rb*0.85, 1); B.body.rotation.z = -(tk.yaw || 0); B.body.material.opacity = B.body.userData.op*k; B.body.visible = k > 0.02; } }
 function frame(){
+  statFrame();
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime, now = Date.now();
   RP_T = RP.on ? replayClock() : null;
   const T = RP_T ?? now;
@@ -6441,9 +6442,45 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
     if (gap > 400 && gap < 600000 && !document.hidden && PERF.n > 30){ const top = Object.entries(PERF.acc).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => k + ' ' + Math.round(v)).join(', ');
       PERF.log.push({at:new Date().toISOString(), ms:Math.round(gap), what:top || 'nothing of the page itself (the browser or graphics driver)', st:(RP.on ? (RP.narr ? 'narrated replay' : 'replay') : 'live') + ' · ' + ACTIVE});
       PERF.log = PERF.log.slice(-40); try { localStorage.setItem('tf_perf', JSON.stringify(PERF.log)); } catch (e) {} }
-    PERF.acc = {}; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+    PERF.lastAcc = PERF.acc; PERF.acc = {}; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
+/* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
+const BUILD = '2026-12-04 d';
+const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null};
+renderer.info.autoReset = false;
+function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
+  const r = renderer.info.render; STAT.r = {calls:r.calls, triangles:r.triangles, points:r.points, lines:r.lines}; renderer.info.reset(); }
+function statText(){ const f = STAT.ft.slice().sort((a, b) => a - b), n = f.length || 1, avg = f.reduce((a, b) => a + b, 0)/n || 16.7, q = k => f[Math.min(n - 1, Math.floor(k*n))] || avg, L = [], add = (k, v) => L.push(k + ': ' + v), N = x => Math.round(x).toLocaleString('en-US'), T = fn => { try { return fn(); } catch (e) { return '?'; } };
+  add('Build', BUILD + ' · ' + (/tokensforest/.test(location.host) ? 'site' : 'artifact'));
+  add('Frame rate', (1000/avg).toFixed(1) + ' fps average · ' + (1000/q(0.99)).toFixed(1) + ' fps in the slowest 1% · worst frame ' + Math.round(f[n - 1] || 0) + ' ms (last ' + n + ' frames)');
+  add('Triangles per frame', N(STAT.r.triangles) + ' (every pass added up)'); add('Draw calls per frame', N(STAT.r.calls)); add('Points per frame', N(STAT.r.points));
+  add('Geometries / textures / shaders', T(() => renderer.info.memory.geometries + ' / ' + renderer.info.memory.textures + ' / ' + (renderer.info.programs ? renderer.info.programs.length : '?')));
+  const now = performance.now(); if (!STAT.sc || now - STAT.scT > 3000){ STAT.scT = now; const c = {obj:0, mesh:0, vis:0, lights:0, shadow:0}; scene.traverse(o => { c.obj++; if (o.isMesh || o.isPoints){ c.mesh++; let v = true, p = o; while (p){ if (!p.visible){ v = false; break; } p = p.parent; } if (v) c.vis++; } if (o.isLight && o.visible && o.intensity > 0.001){ c.lights++; if (o.castShadow) c.shadow++; } }); STAT.sc = c; }
+  add('Scene', N(STAT.sc.obj) + ' objects · ' + N(STAT.sc.mesh) + ' meshes, ' + N(STAT.sc.vis) + ' switched on · ' + STAT.sc.lights + ' lights lit, ' + STAT.sc.shadow + ' casting shadows');
+  add('Canvas', canvas.width + ' x ' + canvas.height + ' px · drawn at pixel ratio ' + DPR + ' · device pixel ratio ' + (window.devicePixelRatio || 1));
+  add('Window', innerWidth + ' x ' + innerHeight + ' · ' + (matchMedia('(pointer:coarse)').matches ? 'touch' : 'mouse') + ' · ' + (innerWidth > innerHeight ? 'landscape' : 'portrait'));
+  if (STAT.gpu == null) STAT.gpu = T(() => { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return (e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) + ' · max texture ' + gl.getParameter(gl.MAX_TEXTURE_SIZE); });
+  add('Graphics', STAT.gpu);
+  if (performance.memory) add('Script memory', N(performance.memory.usedJSHeapSize/1048576) + ' MB used of ' + N(performance.memory.jsHeapSizeLimit/1048576) + ' MB');
+  add('Watching', T(() => ACTIVE + ' · ' + (RP.on ? (RP.narr ? 'narrated replay' : 'replay') : 'live') + (FREE.on ? ' · free roam' : '') + (DIR.on && DIR.shot ? ' · shot "' + (DIR.shot.kind || '?') + '"' : ' · camera by hand')));
+  add('Camera', T(() => 'at ' + [camera.position.x, camera.position.y, camera.position.z].map(v => v.toFixed(1)).join(', ') + ' · lens ' + camera.fov.toFixed(0) + '°'));
+  add('World time', T(() => new Date(skyDate()).toLocaleString('en-US', {timeZone:'America/Chicago', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) + ' Central'));
+  add('Sun', T(() => (Math.asin(SUNW.y)*180/Math.PI).toFixed(1) + '° up, ' + (SUNW.x > 0 ? 'east' : 'west') + ' · daylight ' + dayAmt.toFixed(2) + ' · low-sun grade ' + post.uniforms.todK.value.toFixed(2) + ' · dusk air ' + post.uniforms.duskAir.value.toFixed(2)));
+  add('Weather', T(() => 'cloud ' + WXS.cloud.toFixed(2) + ' · fog ' + WXS.fog.toFixed(2) + ' · rain ' + WXS.rain.toFixed(2) + ' · wind ' + Math.round(WXS.wind) + (WXS.label ? ' · ' + WXS.label : '')));
+  for (const id of ['token', 'gage']) add(CH[id].name, T(() => { const k = CH[id].tok; return (k.walking ? 'walking' : (k.motion || 'idle')) + ' · pose ' + (k.pose || '?') + ' · at ' + (k.atId || k.place || '?') + ' · holding ' + (k.holding || 'nothing') + '\n   "' + String(k.doingTxt || '').slice(0, 110) + '"'; }));
+  add('Frame cost', T(() => Object.entries(PERF.lastAcc || {}).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => k + ' ' + v.toFixed(1) + ' ms').join(' · ') || 'not measured yet'));
+  add('Stalls logged', T(() => PERF.log.length + (PERF.log.length ? ' · last ' + PERF.log[PERF.log.length - 1].ms + ' ms at ' + PERF.log[PERF.log.length - 1].at.slice(5, 16).replace('T', ' ') + 'Z (' + PERF.log[PERF.log.length - 1].what + ')' : '')));
+  add('Browser', navigator.userAgent);
+  return L.join('\n'); }
+setTimeout(() => { const bs = document.getElementById('btns'); if (!bs) return; const b = document.createElement('button'); b.className = 'btn light'; b.id = 'statBtn'; b.textContent = 'Dev stats'; bs.appendChild(b);
+  const el = document.createElement('div'); el.id = 'statPanel'; el.style.cssText = 'position:fixed;left:10px;top:10px;z-index:30;width:min(440px,calc(100vw - 20px));max-height:72vh;overflow:auto;background:rgba(10,14,24,.88);color:#e6ecff;font:11px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px 12px;border-radius:12px;border:1px solid rgba(140,165,230,.3);display:none;-webkit-user-select:text;user-select:text;box-sizing:border-box';
+  el.innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b style="flex:1;font-size:13px">Dev stats</b><button data-a="copy" style="font:600 12px Nunito,sans-serif;padding:5px 10px;border-radius:8px;border:0;background:#dfe7ff;color:#0c1226">Copy report</button><button data-a="x" style="font:600 12px Nunito,sans-serif;padding:5px 9px;border-radius:8px;border:0;background:rgba(255,255,255,.14);color:#e6ecff">✕</button></div><div data-a="body" style="white-space:pre-wrap;word-break:break-word"></div>'; document.body.appendChild(el);
+  const body = el.querySelector('[data-a=body]'), show = on => { STAT.open = on; el.style.display = on ? 'block' : 'none'; if (on) body.textContent = statText(); };
+  b.onclick = () => show(!STAT.open); el.querySelector('[data-a=x]').onclick = () => show(false);
+  el.querySelector('[data-a=copy]').onclick = async ev => { const txt = "Token's Forest dev report\n" + statText(), btn = ev.currentTarget; let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { try { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) {} }
+    btn.textContent = ok ? 'Copied' : 'Select the text and copy'; setTimeout(() => { btn.textContent = 'Copy report'; }, 1800); };
+  setInterval(() => { if (STAT.open && !document.body.classList.contains('present')) body.textContent = statText(); else if (STAT.open && document.body.classList.contains('present')) show(false); }, 600); }, 1500);
 if (/diary/.test(location.hash)) setTimeout(() => document.getElementById('openDiary').click(), 400);
 (function startWhenReady(){ if (CH.token.parts && CH.gage.parts) requestAnimationFrame(frame); else setTimeout(startWhenReady, 40); })(); // both models must be in before the first frame
 </script>
