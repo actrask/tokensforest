@@ -2732,8 +2732,8 @@ function lapClear(o, pr, mo, P, Hc, dt){
     for (const k of ['LegL', 'LegR']){ const part = P[k]; if (!part) continue; part.traverse(m => { if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return; const at = m.geometry.attributes.position, st = at.count > 900 ? 2 : 1;
       for (let i = 0; i < at.count; i += st){ v.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); if (v.x < B.min.x - mg || v.x > B.max.x + mg || v.z < B.min.z - mg || v.z > B.max.z + mg || v.y > slab) continue; if (v.y > top) top = v.y; } }); }
     const ex = top > -1e8 ? ((top - B.min.y)*s + 0.006)/ny : -1; if (ex <= 0.0005 || up >= cap) break; const d = Math.min(ex, cap - up); up += d; o.position.y += d; }
-  const cur = mo.lapUp || 0, slack = top > -1e8 ? Math.max(0, -((top - B.min.y)*s + 0.006)/ny) : cur;   // how far it could come down again and still clear
-  mo.lapUp = up > 0 ? Math.min(cap, cur + up) : cur; }   /* (the lift is kept small: it used to climb a little every frame until the book hung at his chin, out of reach of both hands) */   /* once lifted clear it stays there for this sitting: letting it settle back made it sink onto his toes and jump up again, over and over (the book is tilted, so lifting it slides it off the very thing it was lifted over) */
+  const cur = P.lapShow || 0, slack = top > -1e8 ? Math.max(0, -((top - B.min.y)*s + 0.006)/ny) : cur;   // how far it could come down again and still clear
+  o.position.y -= up; P.lapUp = up > 0 ? Math.max(P.lapUp || 0, Math.min(cap, cur + up)) : (P.lapUp || 0); }   /* the lift belongs to the sitting, not to the one action: he goes from writing to thinking and back every few seconds, and a lift kept on the action started again from nothing each time, so the book hopped. It is eased, never snapped, and let go when he gets up. */   /* (the lift is kept small: it used to climb a little every frame until the book hung at his chin, out of reach of both hands) */   /* once lifted clear it stays there for this sitting: letting it settle back made it sink onto his toes and jump up again, over and over (the book is tilted, so lifting it slides it off the very thing it was lifted over) */
 function motionPose(dt, t){
   const ik = ikRig(); if (!ik) return false;
   const P = parts, S = stand, c = CH[WHO];
@@ -2763,7 +2763,7 @@ function motionPose(dt, t){
       const desk = atDesk(ox, oz), tilt = desk ? 0.14 : seated || ground ? 0.42 : 0.85;
       const C = desk ? desk.clone() : seated || ground ? hp(0.02, 0.09*Hc, 0.3*Hc) : hp(0.03, sh*0.55, 0.32*Hc);   // (held clear of his belly: the page must not pass through him)
       const Y = U.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(F, -Math.sin(tilt)), Z = new THREE.Vector3().crossVectors(R, Y);
-      const lap = !desk && (seated || ground); if (lap) C.y += mo.lapUp || 0;   /* over his lap the book rests on top of whatever is under it: sitting on the ground his toes stand up right where it was held, and came through the page */
+      const lap = !desk && (seated || ground); if (lap){ P.lapShow = (P.lapShow || 0) + ((P.lapUp || 0) - (P.lapShow || 0))*0.12; C.y += P.lapShow; }   /* over his lap the book rests on top of whatever is under it: sitting on the ground his toes stand up right where it was held, and came through the page */
       prop('NotebookOpen', C, R, Y); if (lap) props[props.length - 1].lap = true;
       L = C.clone().addScaledVector(R, -0.1*ps).addScaledVector(Y, 0.012*ps);
       const lz = (-0.05 + mo.line*0.016)*ps, u = mo.ev === 'line' ? p : mo.ev === 'tap' ? 0.6 : 0.3;
@@ -2786,7 +2786,7 @@ function motionPose(dt, t){
       const C = desk ? desk.clone().addScaledVector(U, nb ? 0 : 0.02) : (seated || ground ? hp(0, sh*0.36, 0.28*Hc) : hp(0, sh*0.62, 0.29*Hc)).addScaledVector(U, -0.08*Hc*lower);
       const Y = U.clone().multiplyScalar(Math.cos(tilt - lower*0.4)).addScaledVector(F, -Math.sin(tilt - lower*0.4)), Z = new THREE.Vector3().crossVectors(R, Y);
       const hw = (nb ? 0.112 : 0.068)*ps;
-      const lap = !desk && (seated || ground); if (lap) C.y += mo.lapUp || 0;
+      const lap = !desk && (seated || ground); if (lap){ P.lapShow = (P.lapShow || 0) + ((P.lapUp || 0) - (P.lapShow || 0))*0.12; C.y += P.lapShow; }
       prop(nb ? 'NotebookOpen' : 'Slate', C, R, Y); if (lap) props[props.length - 1].lap = true;
       L = C.clone().addScaledVector(R, -hw).addScaledVector(Y, -0.004*ps); Rh = C.clone().addScaledVector(R, hw).addScaledVector(Y, -0.004*ps);
       if (mo.ev === 'swipe') Rh = C.clone().addScaledVector(Y, 0.02*ps).addScaledVector(R, (0.05 - 0.09*sm01(p))*ps).addScaledVector(Z, 0.01*ps);
@@ -3485,9 +3485,10 @@ function animateToken(dt, t){
   }
   if (tok.mo && tok.mo.hProps && tok.mo.hProps.length && !tok.walking){ const dy = token.position.y - tok.mo.pY; if (Math.abs(dy) > 1e-4){ for (const o of tok.mo.hProps) o.position.y += dy; tok.mo.pY = token.position.y; } }   /* what he holds stays in his hand when his body settles onto his feet or his seat (it was left behind at the old height) */
   /* feet never go through the ground: sitting or squatting low outdoors, a sole that would end up under the ground is planted on it instead and the knee folds up and out to make room (cross-legged when he sits, knees high when he squats) */
-  if (!asleep && !tok.walking && !isInside(tok.x, tok.z) && P.ShinL && P.ShinR && CH[WHO].soleL){ const ik2 = ikRig(); if (ik2){ token.updateMatrixWorld(true);
+  if (tok.walking){ P.lapUp = 0; P.lapShow = 0; }
+  if (!asleep && !tok.walking && !isInside(tok.x, tok.z) && P.ShinL && P.ShinR && CH[WHO].soleL){ const ik2 = ikRig(); if (ik2){ token.updateMatrixWorld(true); let gsit = false;
     { const seatedNow = !!tok.seatH && (WHO !== 'gage' || tok.seatH !== 0.34 || Math.hypot(tok.x - GSPOT.crate.x, tok.z - GSPOT.crate.z) < 0.3);
-      if (!seatedNow && (tok.pose === 'sit' || tok.pose === 'read')){ /* sitting on the ground: both legs straight out in front in a comfortable V, heels on the ground */
+      if (!seatedNow && (tok.pose === 'sit' || tok.pose === 'read')){ gsit = true; /* sitting on the ground: both legs straight out in front in a comfortable V, heels on the ground */
         const f = new THREE.Vector3(Math.sin(tok.yaw), 0, Math.cos(tok.yaw)), xw = new THREE.Vector3(1, 0, 0).transformDirection(P.Torso.matrixWorld).setY(0).normalize();
         for (const sd of ['L', 'R']){ const shn = P['Shin' + sd], lg = P['Leg' + sd], rg = ik2.leg[sd], hip = lg.getWorldPosition(new THREE.Vector3()), s = sd === 'L' ? 1 : -1;
           const dir = f.clone().multiplyScalar(Math.cos(0.3)).addScaledVector(xw, s*Math.sin(0.3)), Ln = (rg.a + rg.b)*ik2.rs*0.985, h = hip.y - (G(hip.x, hip.z) + 0.035), r = Math.sqrt(Math.max(Ln*Ln - h*h, 0.25*Ln*Ln));
@@ -3498,7 +3499,7 @@ function animateToken(dt, t){
       fb.setFromObject(shn, true); const fc = fb.getCenter(new THREE.Vector3()), need = Math.max(G(w.x, w.z) + 0.006 - w.y, G(fc.x, fc.z) + 0.004 - fb.min.y);   /* the whole foot, not just the middle of its sole: with his legs out in front his feet stand upright, and it was the heel edge of the boot that sank */
       const rg = ik2.leg[sd]; rg.plant = need > 0.004 || (rg.plant && need > -0.015);   /* once a foot is being held on the ground it stays held until it is clearly above it: no switching on and off at the surface */
       if (rg.plant){ w.y += Math.max(need, 0); const Tl = P.Torso.worldToLocal(w), kn = P.Torso.worldToLocal(shn.getWorldPosition(new THREE.Vector3())).sub(lg.position);   /* the knee stays on the side the motion put it: only the foot is lifted, so the leg never jumps to another pose */
-        if (kn.lengthSq() < 1e-8) kn.set(sd === 'L' ? 0.5 : -0.5, 0.2, 1); const q0 = lg.quaternion.clone(); rg.snap = true; solveLimb(lg, shn, rg, lg.position, Tl, kn.normalize()); rg.snap = false; (window.__plantDbg ||= []).push([sd, +need.toFixed(4), +(q0.angleTo(lg.quaternion)).toFixed(3)]); if (window.__plantDbg.length > 400) window.__plantDbg.splice(0, 200); } } } }   /* (this correction lands in full every frame: it is not eased like an ordinary limb move, or the pose it corrects would win) */
+        if (kn.lengthSq() < 1e-8) kn.set(sd === 'L' ? 0.5 : -0.5, 0.2, 1); if (gsit) kn.set(sd === 'L' ? 0.15 : -0.15, 1, 0.3);   /* legs out on the ground: the knee points up. Lifting the foot swings the hip-to-ankle line above where the knee was, so 'the side it was on' is then underneath, and the knees bent backward */ const q0 = lg.quaternion.clone(); rg.snap = true; solveLimb(lg, shn, rg, lg.position, Tl, kn.normalize()); rg.snap = false; (window.__plantDbg ||= []).push([sd, +need.toFixed(4), +(q0.angleTo(lg.quaternion)).toFixed(3)]); if (window.__plantDbg.length > 400) window.__plantDbg.splice(0, 200); } } } }   /* (this correction lands in full every frame: it is not eased like an ordinary limb move, or the pose it corrects would win) */
   { const h = CH[WHO].hold, k = asleep ? '' : (tok.holding || '');
     if (h && h.kind !== k){ if (h.mesh) h.anchor.remove(h.mesh); h.mesh = null; h.kind = k;
       if (k){ const m = makeTreasure(k); if (k === 'slate' && m.children[2]) m.remove(m.children[2]); // no shelf stand in the hand
@@ -3558,6 +3559,34 @@ function paintGlassEnv(day, moon){ const c = GLASS_ENV.userData.canvas, g = c.ge
 paintGlassEnv(1, 0);
 /* Token's colors: muted turtle. Sage-olive hide, an olive-brown shell, a sandy belly plate (he was plain clay white all over). His body is softly mottled, corner by corner of the mesh, so the color
    is not one flat fill; his head is left one even tone (his eyelids are cut from the same skin and have to match it exactly). No textures: nothing extra to load or draw. */
+/* Gage's collar. The model's own was a rolled ring round the neck with two flat diamonds stuck on the chest, all loose pieces inside the shirt mesh. They are taken out, and a shirt collar is built in their place: a band standing round the neck, and one leaf folded over it that runs round the back and comes down to a point each side of the opening at the front. */
+function gageCollar(root){ let M = null; root.traverse(o => { if (o.isMesh && o.userData.srcMat === 'Shirt' && o.parent && o.parent.name === 'Torso') M = o; }); if (!M || !M.geometry.index || M.userData.collared) return; M.userData.collared = true;
+  const g = M.geometry, Pp = g.attributes.position, I = g.index.array, n = Pp.count, seen = new Map(), rp = new Int32Array(n), par = new Int32Array(n);
+  for (let i = 0; i < n; i++){ const k = Math.round(Pp.getX(i)*20000) + ',' + Math.round(Pp.getY(i)*20000) + ',' + Math.round(Pp.getZ(i)*20000); if (!seen.has(k)) seen.set(k, i); rp[i] = seen.get(k); par[i] = i; }
+  const find = x => { while (par[x] !== x){ par[x] = par[par[x]]; x = par[x]; } return x; };
+  for (let t = 0; t < I.length; t += 3){ const a = find(rp[I[t]]); par[find(rp[I[t + 1]])] = a; par[find(rp[I[t + 2]])] = a; }
+  const size = {}; for (let i = 0; i < n; i++){ const r = find(rp[i]); size[r] = (size[r] || 0) + 1; } let big = -1; for (const r in size) if (big < 0 || size[r] > size[big]) big = +r;
+  const keep = []; for (let t = 0; t < I.length; t += 3) if (find(rp[I[t]]) === big) keep.push(I[t], I[t + 1], I[t + 2]); if (keep.length === I.length || keep.length < I.length*0.6) return;   // not the mesh this was written for: leave it alone
+  g.setIndex(new THREE.BufferAttribute(new I.constructor(keep), 1));
+  let rCh = 0; for (let i = 0; i < n; i++) if (find(rp[i]) === big){ const x = Pp.getX(i), y = Pp.getY(i), z = Pp.getZ(i); if (Math.abs(y - 0.21) < 0.012 && z > 0.02 && Math.abs(x) < 0.045) rCh = Math.max(rCh, Math.hypot(x, z - 0.004)); } const rTip = Math.min(0.066, Math.max(0.05, rCh + 0.0045));   // how far out his chest is where the points come down: they lie on it
+  const zc = 0.004, yT = 0.263, yB = 0.232, r0 = 0.029, rB = 0.035, a0 = 0.13, N = 44, VN = 5, th = 0.0035, pos = [], uv = [], idx = [], V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const grid = []; for (let i = 0; i <= N; i++){ const a = a0 + (Math.PI*2 - 2*a0)*i/N, sd = Math.abs(Math.PI - a)/(Math.PI - a0), sg = a < Math.PI ? 1 : -1, ao = a + sg*0.3*sd*sd, Ro = 0.047 + (rTip - 0.047)*sd*sd, am = (a + ao)/2, rb = r0 + (Ro - r0)*(0.78 + 0.2*sd);
+    const A = V3(r0*Math.sin(a), yT, zc + r0*Math.cos(a)), B = V3(rb*Math.sin(am), yT + 0.005, zc + rb*Math.cos(am)), C = V3(Ro*Math.sin(ao), 0.243 - 0.033*Math.pow(sd, 1.6), zc + Ro*Math.cos(ao)), row = [];
+    for (let j = 0; j <= VN; j++){ const v = j/VN; row.push(A.clone().multiplyScalar((1 - v)*(1 - v)).addScaledVector(B, 2*v*(1 - v)).addScaledVector(C, v*v)); } grid.push(row); }
+  const nrm = (i, j) => { const du = grid[Math.min(N, i + 1)][j].clone().sub(grid[Math.max(0, i - 1)][j]), dv = grid[i][Math.min(VN, j + 1)].clone().sub(grid[i][Math.max(0, j - 1)]), q = du.cross(dv).normalize(), p0 = grid[i][j]; if (q.x*p0.x + q.z*(p0.z - zc) + q.y*0.05 < 0) q.negate(); return q; };
+  const T = (i, j) => i*(VN + 1) + j, B0 = (N + 1)*(VN + 1), Bt = (i, j) => B0 + T(i, j);
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= VN; j++){ const q = grid[i][j]; pos.push(q.x, q.y, q.z); uv.push(i/N*5, j/VN); }
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= VN; j++){ const q = grid[i][j].clone().addScaledVector(nrm(i, j), -th); pos.push(q.x, q.y, q.z); uv.push(i/N*5, j/VN); }
+  const tri = (a, b, c, out) => { const pa = V3(pos[a*3], pos[a*3 + 1], pos[a*3 + 2]), fn = V3(pos[b*3], pos[b*3 + 1], pos[b*3 + 2]).sub(pa).cross(V3(pos[c*3], pos[c*3 + 1], pos[c*3 + 2]).sub(pa)); if (fn.dot(out) >= 0) idx.push(a, b, c); else idx.push(a, c, b); };
+  for (let i = 0; i < N; i++) for (let j = 0; j < VN; j++){ const o = nrm(i, j), oi = o.clone().negate(); tri(T(i, j), T(i + 1, j), T(i + 1, j + 1), o); tri(T(i, j), T(i + 1, j + 1), T(i, j + 1), o); tri(Bt(i, j), Bt(i + 1, j), Bt(i + 1, j + 1), oi); tri(Bt(i, j), Bt(i + 1, j + 1), Bt(i, j + 1), oi); }
+  const both = (a, b, c, d) => idx.push(a, b, c, a, c, d, a, c, b, a, d, c);   // the thin edge of the cloth, seen from either side
+  for (let i = 0; i < N; i++) both(T(i, VN), T(i + 1, VN), Bt(i + 1, VN), Bt(i, VN));
+  for (let j = 0; j < VN; j++){ both(T(0, j), T(0, j + 1), Bt(0, j + 1), Bt(0, j)); both(T(N, j), T(N, j + 1), Bt(N, j + 1), Bt(N, j)); }
+  const S0 = pos.length/3, SN = 28; for (let i = 0; i <= SN; i++){ const a = Math.PI*2*i/SN; pos.push(rB*Math.sin(a), yB, zc + rB*Math.cos(a), r0*Math.sin(a), yT, zc + r0*Math.cos(a)); uv.push(i/SN*5, 0, i/SN*5, 0.3); }
+  for (let i = 0; i < SN; i++){ const a = Math.PI*2*(i + 0.5)/SN, o = V3(Math.sin(a), 0.2, Math.cos(a)), k = S0 + i*2; tri(k, k + 2, k + 3, o); tri(k, k + 3, k + 1, o); }
+  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); cg.setIndex(idx); cg.computeVertexNormals();
+  for (const k in g.attributes) if (!cg.attributes[k]){ const at = g.attributes[k], arr = new Float32Array(pos.length/3*at.itemSize); if (k === 'color') arr.fill(1); cg.setAttribute(k, new THREE.BufferAttribute(arr, at.itemSize)); }
+  const col = new THREE.Mesh(cg, M.material); col.name = 'Collar'; col.userData.srcMat = 'Shirt'; col.castShadow = M.castShadow; col.receiveShadow = M.receiveShadow; col.layers.mask = M.layers.mask; col.position.copy(M.position); col.quaternion.copy(M.quaternion); col.scale.copy(M.scale); M.parent.add(col); }
 function tokenColors(root){ const COL = {Skin:0xa4b195, Shell:0x8a8361, Plastron:0xd3c69b, Blush:0xbfa494}, done = new Set();
   root.traverse(o => { if (!o.isMesh) return; const nm = o.userData.srcMat, c = COL[nm]; if (c === undefined) return;
     for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m.color) m.color.setHex(c);
@@ -4110,7 +4139,7 @@ function loadChar(id, b64, names){
               : new THREE.MeshLambertMaterial({color:o.material.color, emissive:0x000000});
       if (!isEye){ m.userData.wetU = (WET[id] ||= {y:{value:-99}, k:{value:0}}); patchRim(m, TOKEN_MUL); } else { m.side = THREE.DoubleSide; m.userData.keep = true; }
       o.material = m; } } });
-    if (id === 'token') tokenColors(root);
+    if (id === 'token') tokenColors(root); if (id === 'gage') gageCollar(root);
     if (id === 'gage'){ growGageHair(root); carveClogs(root); root.traverse(o => { if (o.isMesh && o.material && /^(Shirt|Pants|Canvas)$/.test(o.userData.srcMat || '')) { const pt = o.userData.srcMat === 'Canvas' ? 0.0046 : o.userData.srcMat === 'Pants' ? 0.0038 : 0.003; o.material.userData.weave = pt; o.material.userData.sheenK = 1.3; o.material.userData.sheenP = 2.1; fabricWeave(o.material, pt); } }); }
     CH[id].group.add(root);
     if (id === 'gage'){ try { fitGageBelt(root); gageMouth(root); } catch (e) { console.warn('gage fit', e); } }
@@ -6451,7 +6480,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-04 g';
+const BUILD = '2026-12-05 a';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null};
 renderer.info.autoReset = false;
 function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
