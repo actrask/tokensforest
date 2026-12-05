@@ -212,7 +212,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=26"></script>
+<script src="world-loader.js?v=27"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6303,7 +6303,7 @@ function frame(){
   post.uniforms.aoScale.value = (renderer.domElement.height) / (2*Math.tan(camera.fov*Math.PI/360));
   stageLights(t, 1 - dayAmt); fliesStep(t, 1 - dayAmt);
   deskLampFrame(t, 1 - dayAmt);
-  quiltFrame(t); fabricSweep(t); nbFrame(t);
+  if (!window.__arDraw){ quiltFrame(t); fabricSweep(t); nbFrame(t); }   // (not while a headset shows the forest on a table: the blanket solver alone stalls a headset for a sixth of a second every time it runs)
   haloLights(1 - dayAmt);
   if ((window.__pbrT = (window.__pbrT || 0) + dt) > 4 && PROPS_READY){
     if (!window.__pbrDone && !(window.__pbrWait > 2)){ window.__pbrWait = (window.__pbrWait || 0) + 1; document.getElementById('busy').style.display = 'flex'; }   // the first texture pass stalls the picture for a moment: say so two frames ahead, so it never just looks frozen
@@ -6428,7 +6428,7 @@ function frame(){
     seeUpd();
     clockEl.textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + ' in the forest' + (WXS.label ? ' · ' + Math.round(WXS.tempF) + '°F, ' + WXS.label : '');
   }
-  if (!window.__arKit) window.__arKit = {THREE, renderer, scene, camera, controls, frame, post, sun, sunDir, hemi, FREE, DIR, RP, PEEK, G, fence, CH, OCC, CAVE, patchRim, WORLD_MUL, resize};   // the AR table view (ar.js, public site only) works through this
+  if (!window.__arKit) window.__arKit = {THREE, renderer, scene, camera, controls, frame, post, sun, sunDir, hemi, FREE, DIR, RP, PEEK, G, fence, CH, OCC, CAVE, patchRim, WORLD_MUL, resize, WX_LEAVES};   // the AR table view (ar.js, public site only) works through this
   if (window.__arDraw && window.__arDraw(dt, t, dayAmt)) return;   // while a headset is showing the forest, ar.js draws the frame itself and calls for the next one
   // pass 1 color+depth, pass 2 normals, pass 3 pencil
   if ((window.__folT = (window.__folT || 0) + 1) % 120 === 1) scene.traverse(o => { if (o.isMesh && (o.material === mats.bush || o.material === mats.cap || o.material === mats.capB || o.material === mats.stem)) o.layers.set(1); });

@@ -27,7 +27,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', VER = 4;   // (VER is shown on the button and the card, to tell which build a headset has loaded)
+  var KEY = 'forestAR', VER = 5;   // (VER is shown on the button and the card, to tell which build a headset has loaded)
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
   var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
   var TIERS = [{rMin:0.0012, grass:1, shadowEvery:0.5}, {rMin:0.0025, grass:0.6, shadowEvery:2}, {rMin:0.004, grass:0.4, shadowEvery:1e9}];
@@ -90,7 +90,7 @@
       // the page's last pass (exposure, and the yellow-orange of sunlit ground pulled back) never runs in the headset: the same grade is done inside every material instead, as the renderer's "custom tone mapping"
       A.save.chunk = T.ShaderChunk.tonemapping_pars_fragment;
       T.ShaderChunk.tonemapping_pars_fragment = A.save.chunk.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
-        'vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; float L = dot(color, vec3(0.299, 0.587, 0.114)); float warm = clamp((color.r - color.b)*2.4, 0.0, 1.0)*smoothstep(0.3, 0.75, L); color = mix(color, vec3(L), 0.14 + 0.34*warm); vec3 hi = max(color - 0.78, 0.0); color = min(color, vec3(0.78)) + hi/(1.0 + 3.5*hi); return clamp(color, 0.0, 1.0); }');
+        'vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; float L = dot(color, vec3(0.299, 0.587, 0.114)); float warm = clamp((color.r - color.b)*2.4, 0.0, 1.0)*smoothstep(0.3, 0.75, L); color = mix(color, vec3(L), 0.14 + 0.34*warm); float gex = max(color.g - max(color.r, color.b), 0.0); color = mix(color, vec3(L)*vec3(0.92, 1.0, 0.86), clamp(gex*3.0, 0.0, 0.55)); color *= 1.0 - 0.25*clamp(gex*3.0, 0.0, 1.0); vec3 hi = max(color - 0.78, 0.0); color = min(color, vec3(0.78)) + hi/(1.0 + 3.5*hi); return clamp(color, 0.0, 1.0); }');
       r.outputColorSpace = T.LinearSRGBColorSpace; r.toneMapping = T.CustomToneMapping;   // the page shows its picture ungraded-linear with an exposure; so does the table
       r.xr.setReferenceSpaceType('local-floor'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(0.75); } catch (e) {}   // (three quarters of the headset's full resolution: a phone-class chip)
       session.addEventListener('end', stop);
@@ -98,13 +98,14 @@
         K.FREE.on = true; K.DIR.on = false; K.PEEK.on = false;
         K.camera.near = 0.05; K.camera.far = 30;   // real meters, for the headset
         var sc = K.sun.shadow.camera; sc.left = -62; sc.right = 62; sc.top = 62; sc.bottom = -62; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = 0.11; K.sun.shadow.autoUpdate = false;
+        if (K.WX_LEAVES && K.WX_LEAVES.mesh){ A.save.leaves = [K.WX_LEAVES.mesh, K.WX_LEAVES.mesh.layers.mask]; K.WX_LEAVES.mesh.layers.set(31); }   // no falling leaves on the table
         K.sun.castShadow = false;   // no shadows on the table (the soft-shadow lookup is the dearest thing in every pixel)
         K.scene.traverse(function(o){
           if (o.isLight && o !== K.sun && !o.isHemisphereLight && !o.isAmbientLight){ A.save.lit.push([o, o.visible]); o.visible = false; }   // one sun (or moon) and the sky light the table; the twenty small lights are left out
           if (o.isMesh && !o.isInstancedMesh && o.material && o.material.userData && o.material.userData.proc && o.geometry){ var gg = o.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius > 20){ A.save.ground.push([o, o.layers.mask]); o.layers.set(31); } }   // the wide ground (240,000 triangles, a costly coat) is left out: a light sheet of the same shape stands in for it
           if (o.isLight && o !== K.sun && o.castShadow && o.shadow){ A.save.lights.push([o, o.shadow.autoUpdate]); o.shadow.autoUpdate = false; }   // only the sun (or moon) throws shadows on the table
           if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.tDiffuse){ A.save.mirrors.push([o, o.onBeforeRender]); o.onBeforeRender = function(){}; }   // the water keeps its last reflection: no mirror passes in the headset
-          if (o.isInstancedMesh && o.count > 100){ A.save.grass.push([o, o.count]); }
+          if (o.isInstancedMesh && o.count > 100 && !(K.WX_LEAVES && o === K.WX_LEAVES.mesh)){ A.save.grass.push([o, o.count]); }
           if (o.isMesh && o.material && o.material.isShaderMaterial && !o.userData.arOwn && o.geometry && !o.material.userData.arCut){   // a wide custom-shader surface (the creek's water) ignores the renderer's clip planes: cut it to the square in its own shader
             var gm = o.geometry; if (!gm.boundingSphere) gm.computeBoundingSphere(); var mm = o.material, re = /void\s+main\s*\(\s*\)\s*\{/;
             if (gm.boundingSphere.radius > 20 && re.test(mm.vertexShader) && re.test(mm.fragmentShader)){ A.save.cuts.push([mm, mm.vertexShader, mm.fragmentShader]); mm.userData.arCut = true; mm.uniforms.arB = A.cutU;
@@ -133,6 +134,7 @@
       K.camera.near = s.near; K.camera.far = s.far; window.__hour = s.hour;
       var sc = K.sun.shadow.camera; sc.left = s.sun.l; sc.right = s.sun.r; sc.top = s.sun.t; sc.bottom = s.sun.b; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = s.sun.nb; K.sun.shadow.autoUpdate = s.sun.au; K.sun.shadow.needsUpdate = true;
       s.lights.forEach(function(p){ p[0].shadow.autoUpdate = p[1]; }); s.mirrors.forEach(function(p){ p[0].onBeforeRender = p[1]; }); s.grass.forEach(function(p){ if (p[2]){ p[0].instanceMatrix.array.set(p[2]); p[0].instanceMatrix.needsUpdate = true; if (p[3] && p[0].instanceColor){ p[0].instanceColor.array.set(p[3]); p[0].instanceColor.needsUpdate = true; } } p[0].count = p[1]; });
+      if (s.leaves) s.leaves[0].layers.mask = s.leaves[1];
       K.sun.castShadow = s.sunCast; s.lit.forEach(function(p){ p[0].visible = p[1]; }); s.ground.forEach(function(p){ p[0].layers.mask = p[1]; });
       s.cuts.forEach(function(p){ p[0].vertexShader = p[1]; p[0].fragmentShader = p[2]; delete p[0].uniforms.arB; delete p[0].userData.arCut; p[0].needsUpdate = true; });
     }
@@ -240,7 +242,7 @@
       var tiny = !isLive && !o.isInstancedMesh && r < rMin;
       if (!off && !isLive && !o.isInstancedMesh && r >= 20){ if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox).applyMatrix4(o.matrixWorld); off = box.max.x < B0.x0 || box.min.x > B0.x1 || box.max.z < B0.z0 || box.min.z > B0.z1; }   // (a wide thing wholly off the square: the sea, the cliff)
       if (off || veiled || tiny){ hidden.set(o, o.layers.mask); skipped++; return; }
-      if (o.isInstancedMesh || o.isSkinnedMesh || isLive || A.demoted.has(o) || r >= 20) return;
+      if (o.isInstancedMesh || o.isSkinnedMesh || isLive || A.demoted.has(o) || r >= 60) return;   // (the tall trunks, some 23 across, are fused too: left out, they kept the page's bark texture)
       var m = o.material; if (!m || Array.isArray(m)) return;
       if (!(m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial)) return;
       if (m.map || m.transparent || m.opacity < 1 || m.alphaTest > 0 || m.side === T.BackSide) return;
