@@ -7,7 +7,9 @@
   var ORD = ['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth','thirteenth','fourteenth','fifteenth','sixteenth','seventeenth','eighteenth','nineteenth','twentieth'];
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
   function CH(){ return window.__CH && window.__CH.token; }
-  function who(){ try { return window.__forest ? window.__forest.who() : 'token'; } catch (e) { return 'token'; } }
+  /* whose view is on screen: read off the Token / Gage switch at the top of the page itself (it is always there), and only then from the page's own hook */
+  function who(){ try { var b = document.querySelector('#who button.on'); if (b && b.dataset && b.dataset.w) return b.dataset.w; } catch (e) {}
+    try { var w = window.__forest && window.__forest.who && window.__forest.who(); if (w) return w; } catch (e) {} return 'token'; }
   function chiDay(t){ return new Intl.DateTimeFormat('en-CA', {timeZone:'America/Chicago', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date(t)); }
   function daysSince(){ var out = [], d = new Date(START + 'T12:00:00Z'), end = chiDay(Date.now()); while (true){ var k = d.toISOString().slice(0, 10); out.push(k); if (k >= end || out.length > 400) break; d.setUTCDate(d.getUTCDate() + 1); } return out; }
 
