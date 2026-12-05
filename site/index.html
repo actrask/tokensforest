@@ -3626,7 +3626,7 @@ function growGageHair(root){
         const n = new THREE.Vector3(Math.sin(th)*Math.sin(a), Math.cos(th), Math.sin(th)*Math.cos(a)), front = Math.max(0, Math.cos(a)), edge = Math.max(0, 1 - (lim - th)/0.45);   // edge: 1 at the hairline
         const jit = new THREE.Vector3(rr() - 0.5, rr() - 0.5, rr() - 0.5).multiplyScalar(0.3);
         const dir = n.clone().addScaledVector(up, 0.3 + 0.45*front*edge).add(new THREE.Vector3(0, 0, -0.1)).add(jit).normalize();   // out from the scalp and a little up; the front locks sweep up off the forehead
-        const topK = Math.max(0, 1 - th/1.25), len = (0.115 + 0.115*topK + 0.03*front*edge)*(0.82 + rr()*0.4)*(1 - 0.28*edge*(1 - front))*0.85, rad = (0.019 + len/0.85*0.13 + rr()*0.006)*1.59;   /* shorter and fewer again, each wider to keep the scalp covered */
+        const topK = Math.max(0, 1 - th/1.25), len = (0.115 + 0.115*topK + 0.03*front*edge)*(0.82 + rr()*0.4)*(1 - 0.28*edge*(1 - front))*0.7225, rad = (0.019 + len/0.7225*0.13 + rr()*0.006)*1.35;   /* shorter and fewer again, each wider to keep the scalp covered */
         const tang = new THREE.Vector3().crossVectors(n, up); if (tang.lengthSq() > 1e-4) tang.normalize();
         const bend = up.clone().multiplyScalar(0.1 + rr()*0.1).addScaledVector(tang, (rr() - 0.5)*0.22), base = C.clone().addScaledVector(n, R*0.93), uo = rr();
         lock(base, n, dir, len, rad, bend, uo, 0.72);
