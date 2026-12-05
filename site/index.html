@@ -189,7 +189,7 @@
   <button class="btn" id="storyBtn">▶ Watch his day</button>
   <button class="btn light" id="openDiary">Details</button>
   <button class="btn light" id="openNote">Leave a note</button>
-  <button class="btn light" id="exploreBtn">Explore</button>
+  <button class="btn light" id="exploreBtn">Free roam</button>
   <button class="btn light" id="peekBtn">Peek inside</button>
   <button class="btn light" id="soundBtn">Sound: off</button>
 </div>
@@ -5106,7 +5106,7 @@ function setActive(id, quiet){
   document.getElementById('thingsTab').textContent = id === 'gage' ? 'projects' : 'his things';
   peekBtn.style.display = id === 'gage' ? 'none' : '';
   { const rd = document.getElementById('nbReader'); if (rd && rd.style.display !== 'none'){ if (NB.open) nbOpen(false); gnbOpen(false); } }   /* each has a notebook of his own: switching closes the one that was open, so nobody's pages are read under the other's name */
-  if (FREE.on) exploreBtn.onclick(); else exploreBtn.textContent = 'Explore';
+  if (FREE.on) exploreBtn.onclick(); else exploreBtn.textContent = 'Free roam';
   PEEK.on = false; PEEK.focus = null; hideTip(); lastStatus = '';
   if (!quiet) try { localStorage.setItem('forestWho', id); } catch {}
   renderPane();
@@ -5493,12 +5493,29 @@ const exploreBtn = document.getElementById('exploreBtn');
 exploreBtn.onclick = () => {
   FREE.on = !FREE.on; FREE.glide = null; FREE.keys.clear(); hideTip();
   if (FREE.on && PEEK.on) PEEK.on = false;
-  exploreBtn.textContent = FREE.on ? 'Follow ' + CH[ACTIVE].name : 'Explore';
-  if (FREE.on && !FREE.hinted){ FREE.hinted = true; showBanner(matchMedia('(pointer:coarse)').matches ? 'Exploring: drag to look, two fingers to move, double-tap to jump somewhere' : 'Exploring: drag to look, WASD or arrows to move (Shift = faster), right-drag to slide, double-click to jump', 'hint'); setTimeout(() => { if (banner.dataset.kind === 'hint') showBanner(''); }, 7000); }
+  exploreBtn.textContent = FREE.on ? 'Follow ' + CH[ACTIVE].name : 'Free roam'; stickEnd();
+  if (FREE.on && !FREE.hinted){ FREE.hinted = true; showBanner(matchMedia('(pointer:coarse)').matches ? 'Free roam: left thumb moves, right thumb looks, pinch to zoom, double-tap to glide there' : 'Free roam: drag to look, WASD or arrows to move (Shift = faster), right-drag to slide, double-click to jump', 'hint'); setTimeout(() => { if (banner.dataset.kind === 'hint') showBanner(''); }, 7000); }
 };
 addEventListener('keydown', e => { if (!FREE.on || /INPUT|TEXTAREA/.test(document.activeElement?.tagName||'')) return; const key = e.key.toLowerCase(); if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(key)){ FREE.keys.add(key); if (key.startsWith('arrow')) e.preventDefault(); } });
 addEventListener('keyup', e => FREE.keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => FREE.keys.clear());
+/* Free roam on a touch screen, held in two hands: the left thumb is a move stick that appears wherever it lands (push further to go faster), the right thumb looks around, a pinch zooms from walking
+   height out to overhead, a double-tap glides to that spot. The stick's touch is taken before the look controls see it, so moving and looking work at the same time. */
+const STICK = {id:null, x0:0, y0:0, dx:0, dy:0, R:64, el:null, knob:null};
+function stickEnd(){ STICK.id = null; STICK.dx = STICK.dy = 0; if (STICK.el) STICK.el.style.display = 'none'; }
+{ const el = document.createElement('div'), kn = document.createElement('div'); STICK.el = el; STICK.knob = kn;
+  el.style.cssText = 'position:fixed;z-index:9;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(20,16,12,.18);pointer-events:none;display:none;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)';
+  kn.style.cssText = 'position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 10px rgba(0,0,0,.35)';
+  el.appendChild(kn); document.body.appendChild(el);
+  const mine = e => STICK.id !== null && e.pointerId === STICK.id;
+  addEventListener('pointerdown', e => { if (!FREE.on || RP.on || PEEK.on || e.pointerType !== 'touch' || e.target !== canvas || STICK.id !== null) return;
+    if (e.clientX > innerWidth*0.45 || e.clientY < innerHeight*0.22) return;   // the left side, below the top bar
+    STICK.id = e.pointerId; STICK.x0 = e.clientX; STICK.y0 = e.clientY; STICK.dx = STICK.dy = 0; el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px'; el.style.display = 'block'; kn.style.transform = '';
+    FREE.glide = null; e.stopPropagation(); e.preventDefault(); }, {capture:true, passive:false});
+  addEventListener('pointermove', e => { if (!mine(e)) return; let dx = e.clientX - STICK.x0, dy = e.clientY - STICK.y0; const d = Math.hypot(dx, dy); if (d > STICK.R){ dx *= STICK.R/d; dy *= STICK.R/d; }
+    STICK.dx = dx/STICK.R; STICK.dy = dy/STICK.R; kn.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; e.stopPropagation(); }, {capture:true, passive:true});
+  const up = e => { if (!mine(e)) return; stickEnd(); e.stopPropagation(); };
+  addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true); addEventListener('blur', stickEnd); }
 { // double-click / double-tap on the ground: glide there
   const plane = new THREE.Plane(new THREE.Vector3(0,1,0), 0), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
   let last = {t:0, x:0, y:0};
@@ -6200,15 +6217,16 @@ function frame(){
   }
   if (RP.on && wantRoom && !tokIn){ RP.ang += dt*0.18; const d = wantRoom ? 1.05 : 4.2; camera.position.set(controls.target.x + Math.sin(RP.ang)*d, controls.target.y + (wantRoom ? 0.45 : 1.5), controls.target.z + Math.cos(RP.ang)*d); }
   controls.enablePan = roam && !wantRoom; controls.screenSpacePanning = false;
-  if (!wantRoom) controls.maxDistance = roam ? 60 : 44;
+  if (!wantRoom){ controls.maxDistance = roam ? 60 : 44; controls.minDistance = roam ? 0.9 : 2.5; }   /* roaming, a pinch can come right down to walking height */
   if (roam && !wantRoom){
     const k = FREE.keys, f = new THREE.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize();
     const r = new THREE.Vector3(-f.z, 0, f.x), mv = new THREE.Vector3();
     if (k.has('w') || k.has('arrowup')) mv.add(f); if (k.has('s') || k.has('arrowdown')) mv.sub(f);
     if (k.has('d') || k.has('arrowright')) mv.add(r); if (k.has('a') || k.has('arrowleft')) mv.sub(r);
     const shift = k.has('shift');
-    const step = new THREE.Vector3();
-    if (mv.lengthSq()){ step.copy(mv.normalize().multiplyScalar(dt * (shift ? 14 : 6))); FREE.glide = null; }
+    const step = new THREE.Vector3(); let amt = 1;
+    if (STICK.id !== null){ const m = Math.hypot(STICK.dx, STICK.dy); if (m > 0.12){ mv.addScaledVector(f, -STICK.dy).addScaledVector(r, STICK.dx); amt = Math.min(1, (m - 0.12)/0.78); amt = amt*amt*(m > 0.95 ? 1.6 : 1.1); } }   // a light push strolls, a full push runs
+    if (mv.lengthSq()){ step.copy(mv.normalize().multiplyScalar(dt * (shift ? 14 : 6) * amt * Math.max(0.6, Math.min(2.5, camera.position.distanceTo(controls.target)/5)))); FREE.glide = null; }   /* (and from high up the same push covers more ground) */
     else if (FREE.glide){ const d = FREE.glide.clone().sub(controls.target); d.y = 0; if (d.length() < 0.03) FREE.glide = null; else step.copy(d.multiplyScalar(Math.min(1, dt*2.5))); }
     let nx = Math.max(-52, Math.min(52, controls.target.x + step.x)), nz = Math.max(-52, Math.min(52, controls.target.z + step.z));
     ({x:nx, z:nz} = fence(nx, nz));
