@@ -27,7 +27,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', VER = '5.1';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
+  var KEY = 'forestAR', VER = '5.2';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
   var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
   var TESTS = ['everything', 'no small plants', 'no plants, no fused forest', 'only your room (passthrough)'];   // the test switch (thumbstick click): what each step leaves out, to see in the headset which part costs the frames
@@ -115,6 +115,8 @@
         });
         A.crop = null; A.demoted = new WeakSet(); A.drifts = new WeakMap(); A.lastNow = 0; A.tier = 1; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.slow = 0; A.bake = null; A.shadowT = -99; A.chainDead = false; A.placed = false; A.grab = null; A.anchor = null; A.day = false; A.tops = false; A.test = 0;
         A.t0 = performance.now(); loadPlace(); makeCard();
+        A.secs = {}; A.secN = 0; A.secShow = []; A.markT = 0;
+        window.__arMark = function(label){ var n = performance.now(); if (label && A.markT) A.secs[label] = (A.secs[label] || 0) + n - A.markT; A.markT = n; };   // the page's sections, timed (see frame() in index.html)
         A.on = true; window.__arDraw = draw;
         r.setAnimationLoop(tick);
       });
@@ -122,7 +124,7 @@
   }
   function stop(){
     var K = A.K; if (!K) return; var r = K.renderer, s = A.save;
-    A.on = false; window.__arDraw = null;
+    A.on = false; window.__arDraw = null; window.__arMark = null;
     try { r.setAnimationLoop(null); } catch (e) {}
     unbake();
     if (A.card){ K.scene.remove(A.card.mesh); A.card.tex.dispose(); A.card.mesh.geometry.dispose(); A.card.mesh.material.dispose(); A.card = null; }
@@ -149,6 +151,7 @@
     if (!A.on || !xrFrame) return;
     A.inXR = true; A.frame = xrFrame; A.rt = A.K.renderer.getRenderTarget(); var tk0 = performance.now(); A.tDraw = 0;
     try { A.K.frame(); } catch (e) { if (!A.err){ A.err = 1; console.error('[ar] frame', e); } } finally { A.inXR = false; A.frame = null; }
+    A.secN++; if (A.secN >= 60){ var ks = Object.keys(A.secs).map(function(k){ return [k, A.secs[k]/A.secN]; }).sort(function(a, b){ return b[1] - a[1]; }); A.secShow = ks.slice(0, 3); A.secs = {}; A.secN = 0; }
     var all = performance.now() - tk0; A.msAll = (A.msAll || all)*0.95 + all*0.05; A.msDraw = (A.msDraw || A.tDraw)*0.95 + A.tDraw*0.05;
   }
 
@@ -322,12 +325,12 @@
 
   /* ------------------------------------------------------------------ the card (controls + frame rate) */
   function makeCard(){
-    var K = A.K, T = K.THREE, c = document.createElement('canvas'); c.width = 768; c.height = 432;
+    var K = A.K, T = K.THREE, c = document.createElement('canvas'); c.width = 768; c.height = 520;
     var tex = new T.CanvasTexture(c); tex.colorSpace = T.NoColorSpace; tex.generateMipmaps = true; tex.minFilter = T.LinearMipmapLinearFilter;
     var mat = new T.ShaderMaterial({uniforms:{map:{value:tex}}, transparent:true, depthWrite:false, side:T.DoubleSide,
       vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }',
       fragmentShader:'uniform sampler2D map; varying vec2 vUv; void main(){ gl_FragColor = texture2D(map, vUv); }'});
-    var mesh = new T.Mesh(new T.PlaneGeometry(1, 432/768), mat); mesh.userData.arOwn = true; mesh.frustumCulled = false; mesh.renderOrder = 999; mesh.name = 'ARCard'; K.scene.add(mesh);
+    var mesh = new T.Mesh(new T.PlaneGeometry(1, 520/768), mat); mesh.userData.arOwn = true; mesh.frustumCulled = false; mesh.renderOrder = 999; mesh.name = 'ARCard'; K.scene.add(mesh);
     A.card = {c:c, tex:tex, mesh:mesh, at:0}; drawCard();
   }
   function drawCard(){
@@ -341,6 +344,8 @@
     g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (P ? Math.round(P.size*39.37) + ' in across' : '') + (B ? '' : ' · preparing the forest…'), 34, H - 58);
     g.fillText('graphics chip: ' + (A.gpuExt ? (A.gpuMs ? A.gpuMs.toFixed(1) + ' ms' : 'measuring') : 'no timer on this device') + ' \u00b7 processor ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms', 34, H - 26);
     g.fillStyle = '#e9b866'; g.fillText('Test (right stick click): ' + TESTS[A.test || 0], 34, H - 92);
+    g.fillStyle = 'rgba(239,230,214,0.75)'; var sh = A.secShow && A.secShow.length ? A.secShow : null; g.fillText('The page\u2019s slowest parts, each frame:' + (sh ? '' : ' measuring'), 34, H - 200);
+    if (sh) sh.forEach(function(x, i){ g.fillText(x[1].toFixed(1) + ' ms  ' + x[0], 54, H - 170 + i*26); });
     C.tex.needsUpdate = true;
   }
 
@@ -388,7 +393,7 @@
     xc.matrixWorld.decompose(K.camera.position, K.camera.quaternion, K.camera.scale); K.camera.updateMatrixWorld(true);
     // the card stands at the far edge of the map, facing the viewer
     if (A.card){ var m = A.card.mesh; m.visible = A.cardOn; if (A.cardOn){ var w = 0.42*S, back = P.size*0.5 + 0.06;
-        m.position.set(B0.cx, YB + (0.22 + 0.42*432/768/2)*S, B0.cz - back*S); m.scale.set(w, w, w);
+        m.position.set(B0.cx, YB + (0.22 + 0.42*520/768/2)*S, B0.cz - back*S); m.scale.set(w, w, w);
         m.rotation.set(0, Math.atan2(K.camera.position.x - m.position.x, K.camera.position.z - m.position.z), 0); } }
     var tl = A.test || 0;
     A.save.grass.forEach(function(p){ if (tl >= 1){ if (p[0].count){ p[4] = p[0].count; p[0].count = 0; } } else if (p[4] != null){ p[0].count = p[4]; p[4] = null; } });

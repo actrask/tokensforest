@@ -212,7 +212,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=28"></script>
+<script src="world-loader.js?v=29"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6265,6 +6265,7 @@ function placeContact(){
     B.body.position.set(cx, gy + 0.028, cz); B.body.scale.set(rb, rb*0.85, 1); B.body.rotation.z = -(tk.yaw || 0); B.body.material.opacity = B.body.userData.op*k; B.body.visible = k > 0.02; } }
 function frame(){
   statFrame();
+  const arLean = !!window.__arDraw, arMk = arLean ? window.__arMark : null; if (arMk) arMk();   // (while a headset shows the forest: work it never shows is skipped, and each section below is timed for its help card)
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime, now = Date.now();
   RP_T = RP.on ? replayClock() : null;
   const T = RP_T ?? now;
@@ -6273,6 +6274,7 @@ function frame(){
   for (const id in CH) if (id !== ACTIVE){ use(id); tickWorld(T, RP.on); animateToken(dt, t); }
   use(ACTIVE);
   const status = (RP.on ? '<span style="color:var(--accent);font-weight:800">Replay · </span>' : '') + tickWorld(T, RP.on);
+  if (arMk) arMk('their days, and the other one moving');
   // fire state
   const fs = fireAll(T);
   if (fs.next != null){ const until = fs.next - T, step = RP.on ? RP.actionMs/RP.ACTION_SEC*1000 : 1000;
@@ -6282,8 +6284,10 @@ function frame(){
   if (window.__embers){ window.__embers.visible = fs.embers > 0.01; window.__embers.material.color.setRGB(0.25 + 0.75*fs.embers, 0.12 + 0.3*fs.embers, 0.05); }
   stepPFX(dt);
   updateTreasureVisibility(T);
+  if (arMk) arMk('fires, smoke, treasures');
   window.__fireAmt = fs.flame;
   animateToken(dt, t);
+  if (arMk) arMk('moving the one in view');
   gageFace(T, t); tokenFace(T, t); wxLeaves(dt, T);
   placeContact(); idleLid(RP_T ?? now); fatLamps(); GROUND_U.uLeaf.value = seasonLeaves(RP_T ?? now); if ((window.__swT = (window.__swT || 0) + dt) > 1){ window.__swT = 0; syncSwept(RP_T ?? now); }
   if (window.__fireLight) window.__fireLight.intensity = (fs.flame + 0.15*fs.embers) * (0.4 + 1.3*(1-dayAmt)) * (0.85 + 0.15*Math.sin(t*13) * Math.sin(t*7.7));
@@ -6301,11 +6305,13 @@ function frame(){
   document.body.classList.toggle('cine', RP.on);
   post.uniforms.cine.value = Math.max(cineAmt, 0.42*(1 - dayAmt)*(DIR.on ? 1 : 0.6));
   post.uniforms.aoScale.value = (renderer.domElement.height) / (2*Math.tan(camera.fov*Math.PI/360));
-  stageLights(t, 1 - dayAmt); fliesStep(t, 1 - dayAmt);
-  deskLampFrame(t, 1 - dayAmt);
+  if (arMk) arMk('faces, eyes, fires, lamps');
+  if (!arLean) stageLights(t, 1 - dayAmt); fliesStep(t, 1 - dayAmt);
+  if (!arLean) deskLampFrame(t, 1 - dayAmt);
   if (!window.__arDraw){ quiltFrame(t); fabricSweep(t); nbFrame(t); }   // (not while a headset shows the forest on a table: the blanket solver alone stalls a headset for a sixth of a second every time it runs)
-  haloLights(1 - dayAmt);
-  if ((window.__pbrT = (window.__pbrT || 0) + dt) > 4 && PROPS_READY){
+  if (!arLean) haloLights(1 - dayAmt);
+  if (arMk) arMk('fireflies');
+  if (!arLean && (window.__pbrT = (window.__pbrT || 0) + dt) > 4 && PROPS_READY){
     if (!window.__pbrDone && !(window.__pbrWait > 2)){ window.__pbrWait = (window.__pbrWait || 0) + 1; document.getElementById('busy').style.display = 'flex'; }   // the first texture pass stalls the picture for a moment: say so two frames ahead, so it never just looks frozen
     else { window.__pbrT = 0; upgradeSurfaces(); if (!scene.environment){ scene.environment = GLASS_ENV; scene.environmentIntensity = 0.55; }
       if (!window.__pbrDone){ window.__pbrDone = 1; setTimeout(() => { document.getElementById('busy').style.display = 'none'; }, 700); } } }
@@ -6331,9 +6337,10 @@ function frame(){
     const ld = sunDir.clone().transformDirection(camera.matrixWorldInverse);
     RIMW.rimDir.value.copy(ld.lerp(new THREE.Vector3(0, 0.35, -1).normalize(), Math.max(cineAmt, 0.6*nightK, DIR.on ? 0.35 : 0))).normalize();
     if ((window.__envT = (window.__envT||0) + dt) > 2){ window.__envT = 0; const mv = post.uniforms.moonVis.value*nightK, ek = Math.round(dayAmt*50) + '|' + Math.round(mv*25);   /* the reflection pictures are repainted (and re-filtered, which is costly) only when the light has actually changed: doing it every two seconds regardless made a regular hitch */
-      if (ek !== window.__envKey){ window.__envKey = ek; paintGlassEnv(dayAmt, mv); if (window.paintCorneaEnv) window.paintCorneaEnv(dayAmt, mv); } }
+      if (ek !== window.__envKey && !arLean){ window.__envKey = ek; paintGlassEnv(dayAmt, mv); if (window.paintCorneaEnv) window.paintCorneaEnv(dayAmt, mv); } }
     if (window.__hemiBase != null){ hemi.intensity = window.__hemiBase*(1 - 0.45*cineAmt) + 2.5*WXS.flash; sun.intensity = window.__sunBase*(1 - 0.25*cineAmt); }
   }
+  if (arMk) arMk('haze, light and sky settings');
   // ---- room mode: camera goes inside the burrow when Token is in there (or when peeking)
   const tokIn = isInside(tok.x, tok.z) && !(tok.walking && tok.z > -3.4);
   const roam = FREE.on && !RP.on;
@@ -6422,12 +6429,15 @@ function frame(){
     if (on){ MOON_DOOR.intensity = 17*moonK*roomAmt*(1 - 0.5*film); const u = MOON_SHAFT.mesh.material.uniforms; u.str.value = 0.08*moonK*roomAmt; u.time.value = t;
       const pu = MOON_SHAFT.pts.material.uniforms; pu.str.value = 0.28*moonK*roomAmt; pu.time.value = t; pu.scale.value = DPR; }
   }
-  if (now - lastUI > 500){
+  if (arMk) arMk('camera and rooms');
+  if (arLean && now - lastUI > 500){ lastUI = now; Sound.update(hourNow(), tok.x, tok.z, window.__fireAmt||0); }   // (in the headset only the sound: the page's own panels are not seen)
+  else if (now - lastUI > 500){
     lastUI = now; applyTheme(hourNow()); drawNeeds(lerpNeeds(now)); drawMini(); Sound.update(hourNow(), tok.x, tok.z, window.__fireAmt||0);
     if (status !== lastStatus){ statusTxt.innerHTML = status; lastStatus = status; }
     seeUpd();
     clockEl.textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + ' in the forest' + (WXS.label ? ' · ' + Math.round(WXS.tempF) + '°F, ' + WXS.label : '');
   }
+  if (arMk) arMk('the page panels and sound');
   if (!window.__arKit) window.__arKit = {THREE, renderer, scene, camera, controls, frame, post, sun, sunDir, hemi, FREE, DIR, RP, PEEK, G, fence, CH, OCC, CAVE, patchRim, WORLD_MUL, resize, WX_LEAVES};   // the AR table view (ar.js, public site only) works through this
   if (window.__arDraw && window.__arDraw(dt, t, dayAmt)) return;   // while a headset is showing the forest, ar.js draws the frame itself and calls for the next one
   // pass 1 color+depth, pass 2 normals, pass 3 pencil
