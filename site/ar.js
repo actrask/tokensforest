@@ -20,14 +20,14 @@
 */
 (function(){
   'use strict';
-  var FORCE = /(?:^#|&)ar\b/.test(location.hash || ''), FIX = /(?:^#|&)arfix\b/.test(location.hash || '');   // #ar shows the button outside a headset (for testing); #arfix holds the detail level
+  var FORCE = /(?:^#|&)ar\b/.test(location.hash || ''), FIX = /(?:^#|&)arfix\b/.test(location.hash || ''), HEADSET = /OculusBrowser|Quest/.test(navigator.userAgent) || /(?:^#|&)headset\b/.test(location.hash || '');   // #ar shows the button outside a headset (for testing); #arfix holds the detail level
   if (!navigator.xr || !(FORCE || /OculusBrowser|Quest/.test(navigator.userAgent))) return;
 
   var A = {on:false, session:null, K:null, inXR:false, frame:null, chainDead:false, save:null,
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', VER = '5.2';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
+  var KEY = 'forestAR', VER = '5.3';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
   var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
   var TESTS = ['everything', 'no small plants', 'no plants, no fused forest', 'only your room (passthrough)'];   // the test switch (thumbstick click): what each step leaves out, to see in the headset which part costs the frames
@@ -72,13 +72,36 @@
     document.body.appendChild(bar);
   }
   function say(t){ if (btn){ btn.innerHTML = t; } }
+  /* ------------------------------------------------------------------ the headset's own front screen
+     In a headset browser the page loads the forest but never draws its full picture (the pencil passes alone bring a headset to a crawl).
+     Behind this screen the world is kept current once a second, without drawing; "Open the full page anyway" brings the page back as on any other device. */
+  var land = null, idle = {on:false, timer:0};
+  function idleDraw(){ if (A.on) return false; if (!idle.on) return false; clearTimeout(idle.timer); idle.timer = setTimeout(function(){ if (idle.on && !A.on && window.__arKit) requestAnimationFrame(window.__arKit.frame); }, 1000); return true; }   // the world's logic ran (frame() up to the headset hook); nothing is drawn; the next pass in a second
+  function idleOn(){ idle.on = true; window.__arDraw = idleDraw; var b = document.getElementById('boot'); if (b) b.remove(); if (land){ land.style.display = 'flex'; if (bar && bar.parentNode !== land.box) land.box.insertBefore(bar, land.full); } document.body.classList.add('arLanding');
+    if (window.__arKit) requestAnimationFrame(window.__arKit.frame); }
+  function idleOff(){ idle.on = false; clearTimeout(idle.timer); if (window.__arDraw === idleDraw) window.__arDraw = null; if (land) land.style.display = 'none'; if (bar){ document.body.appendChild(bar); } document.body.classList.remove('arLanding'); if (window.__arKit) requestAnimationFrame(window.__arKit.frame); }
+  function makeLanding(){
+    var css = document.createElement('style');
+    css.textContent = '#arLand{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:#1b1612 url(hero.jpg) center/cover no-repeat}#arLand:before{content:"";position:absolute;inset:0;background:rgba(20,16,12,.55)}#arLand .box{position:relative;text-align:center;color:#efe6d6;font:500 18px/1.4 system-ui,sans-serif;max-width:720px;padding:24px}#arLand h1{font:700 44px/1.1 Georgia,serif;margin:0 0 6px}#arLand p{margin:0 0 22px;opacity:.85}#arLand #arBar{position:static;transform:none;margin:0 auto 22px}#arLand .full{background:none;border:1px solid rgba(239,230,214,.5);color:#efe6d6;border-radius:999px;padding:8px 18px;font:500 14px system-ui,sans-serif;cursor:pointer}#arBack{position:fixed;z-index:60;right:12px;top:12px;padding:8px 16px;border:0;border-radius:999px;background:rgba(30,25,22,.82);color:#efe6d6;font:600 13px system-ui,sans-serif;cursor:pointer;display:none}body.arFull #arBack{display:block}#arLand,#arLand *,#arBack{visibility:visible!important}';   // (the title card hides every other button on the page; these stay)
+    document.head.appendChild(css);
+    land = document.createElement('div'); land.id = 'arLand'; land.style.setProperty('visibility', 'visible', 'important');
+    land.innerHTML = '<div class="box"><h1>Token\u2019s Forest</h1><p>Headset view. Put the forest on a table in your room; the full page is made for screens and runs slowly here.</p><button class="full" type="button">Open the full page anyway (slow in a headset)</button></div>';
+    land.box = land.firstChild; land.full = land.box.querySelector('.full');
+    land.full.addEventListener('click', function(e){ e.stopPropagation(); document.body.classList.add('arFull'); idleOff(); });
+    document.body.appendChild(land);
+    var back = document.createElement('button'); back.id = 'arBack'; back.type = 'button'; back.textContent = 'Headset screen';
+    back.style.setProperty('visibility', 'visible', 'important'); back.style.setProperty('z-index', '10000', 'important');
+    back.addEventListener('click', function(e){ e.stopPropagation(); document.body.classList.remove('arFull'); idleOn(); });
+    document.body.appendChild(back);
+  }
   function whenBody(f){ if (document.body) f(); else document.addEventListener('DOMContentLoaded', f); }
-  navigator.xr.isSessionSupported('immersive-ar').then(function(ok){ whenBody(function(){ showButton(!!ok); }); }).catch(function(){ whenBody(function(){ showButton(false); }); });
+  navigator.xr.isSessionSupported('immersive-ar').then(function(ok){ whenBody(function(){ showButton(!!ok); if (HEADSET){ makeLanding(); idleOn(); } }); }).catch(function(){ whenBody(function(){ showButton(false); if (HEADSET){ makeLanding(); idleOn(); } }); });
 
   /* ------------------------------------------------------------------ start / stop */
   function start(){
     var K = window.__arKit; if (!K || A.on || A.session) return;
     if (btn) btn.disabled = true;
+    clearTimeout(idle.timer);
     A.K = K; try { snapshot(); } catch (e) { A.snap = null; }   // a first look at what is where, so the still things can be fused on the very first headset frame
     navigator.xr.requestSession('immersive-ar', {requiredFeatures:['local-floor'], optionalFeatures:['anchors']}).then(function(session){
       A.K = K; A.session = session; var r = K.renderer, T = K.THREE;
@@ -145,7 +168,8 @@
     try { K.resize(); } catch (e) {}
     A.session = null; A.save = null; A.anchor = null; A.snap = null; A.err = 0;
     if (btn){ btn.disabled = false; say('Put the forest on your table<small>experimental (AR) \u00b7 build ' + VER + '</small>'); }
-    if (A.chainDead){ A.chainDead = false; requestAnimationFrame(K.frame); }   // the page's own loop stopped while the headset had the picture: start it again
+    if (idle.on){ A.chainDead = false; window.__arDraw = idleDraw; requestAnimationFrame(K.frame); }   // back to the headset's front screen: the world kept current, nothing drawn
+    else if (A.chainDead){ A.chainDead = false; requestAnimationFrame(K.frame); }   // the page's own loop stopped while the headset had the picture: start it again
   }
   function tick(time, xrFrame){
     if (!A.on || !xrFrame) return;
@@ -405,5 +429,6 @@
     return true;
   }
   A.toggleDay = toggleDay; A.toggleTops = toggleTops; A.setTest = function(n){ A.test = n; };
+  A.idle = idle; A.idleOn = idleOn; A.idleOff = idleOff;
   window.__ar = A;   // (for looking at it from the console)
 })();
