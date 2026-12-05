@@ -16,6 +16,7 @@
     'body.present #pres.show{display:flex} #pres.vis{opacity:1}',
     '#pres .in{max-width:640px;padding:28px 26px;text-align:center}',
     '#pres h1{font-weight:400;font-size:clamp(34px,6vw,58px);letter-spacing:.04em;margin:0 0 8px}',
+    '#pres h2{font-weight:400;font-style:italic;font-size:clamp(17px,2.6vw,23px);letter-spacing:.03em;opacity:.85;margin:0 0 22px}',
     '#pres .ptag{font-style:italic;opacity:.8;margin:0 0 22px;font-size:clamp(15px,2.2vw,19px)}',
     '#pres p.st{font-size:clamp(15px,2.1vw,18px);line-height:1.55;opacity:.92;margin:0 auto 12px;max-width:560px}',
     '#pres .row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:26px 0 6px}',
@@ -62,18 +63,11 @@
 
   function title(){ var t = READY.token[0], g = READY.gage[0];
     function btn(x, w){ return x ? '<button class="go" data-w="' + w + '" data-d="' + x.day + '">Watch ' + NAMES[w] + '’s day<small>' + esc(fmtDay(x.day)) + '</small></button>' : '<button class="go" disabled>' + NAMES[w] + '’s day<small>being recorded tonight</small></button>'; }
-    pres.innerHTML = '<div class="in"><h1>Token’s Forest</h1><div class="ptag">a small world that runs on its own</div>' +
-      '<p class="st">Two small creatures live in this forest, and nobody is steering them. Every hour each one wakes, decides what to do, and does it: fishing the creek, building, whittling, looking things up on a slate.</p>' +
-      '<p class="st">Token was here first. Gage keeps his own camp across the water. Each night a narrator tells the story of their day.</p>' +
-      '<div class="row">' + btn(t, 'token') + btn(g, 'gage') + '</div>' +
-      '<div class="more"><a data-a="paint">Token’s paintings</a>·<a data-a="pho-token">Token’s pictures</a>·<a data-a="pho-gage">Gage’s pictures</a></div>' +
-      '<div class="more"><a data-a="earlier">Earlier days</a>·<a data-a="dev">Explore the forest (dev view)</a></div><div class="list"></div></div>';
+    pres.innerHTML = '<div class="in"><h1>Token’s Forest</h1><h2>Chapter I. The forest awakens</h2>' +
+      '<p class="st">Gage and Token start their day as usual. They’re both travelers and this story starts with them camping near one another. The weather in their world mimics Dallas, TX current conditions.</p>' +
+      '<div class="row">' + btn(g, 'gage') + btn(t, 'token') + '<button class="go" data-a="dev">Explore the forest</button></div>' +
+      '<div class="more"><a data-a="earlier">Earlier days</a></div><div class="list"></div></div>';
     pres.querySelectorAll('button.go[data-w]').forEach(function(b){ b.onclick = function(){ play(b.dataset.w, b.dataset.d); }; });
-    /* what they have made, straight from the title card: the same windows the menu opens in the dev view */
-    var openMade = function(who, id){ var f = window.__forest; try { if (f && f.who() !== who) f.setWho(who); } catch (e) {} var n = 0, t = setInterval(function(){ var bt = document.getElementById(id); if (bt && (!f || f.who() === who)){ clearInterval(t); bt.click(); } else if (++n > 40) clearInterval(t); }, 150); };
-    pres.querySelector('[data-a=paint]').onclick = function(){ openMade('token', 'pntBtn'); };
-    pres.querySelector('[data-a=pho-token]').onclick = function(){ openMade('token', 'phoBtn'); };
-    pres.querySelector('[data-a=pho-gage]').onclick = function(){ openMade('gage', 'phoBtn'); };
     pres.querySelector('[data-a=dev]').onclick = function(){ setMode('dev'); };
     pres.querySelector('[data-a=earlier]').onclick = function(){ var L = pres.querySelector('.list'); L.classList.toggle('open');
       L.innerHTML = ['token', 'gage'].map(function(w){ return READY[w].map(function(x){ return '<button data-w="' + w + '" data-d="' + x.day + '">' + NAMES[w] + ' · ' + esc(fmtDay(x.day)) + '</button>'; }).join(''); }).join('') || '<p class="st">No recorded days yet.</p>';
@@ -81,7 +75,7 @@
   function endCard(who, day){ var other = who === 'token' ? 'gage' : 'token', o = READY[other][0];
     pres.innerHTML = '<div class="in"><div class="ptag">That was ' + NAMES[who] + '’s ' + esc(fmtDay(day).split(',')[0]) + '.</div>' +
       '<div class="row">' + (o ? '<button class="go" data-w="' + other + '" data-d="' + o.day + '">Watch ' + NAMES[other] + '’s day<small>' + esc(fmtDay(o.day)) + '</small></button>' : '') +
-      '<button class="go" data-a="home">Back to the start</button></div><div class="more"><a data-a="dev">Explore the forest (dev view)</a></div></div>';
+      '<button class="go" data-a="home">Back to the start</button></div><div class="more"><a data-a="dev">Explore the forest</a></div></div>';
     pres.querySelectorAll('button.go[data-w]').forEach(function(b){ b.onclick = function(){ play(b.dataset.w, b.dataset.d); }; });
     pres.querySelector('[data-a=home]').onclick = function(){ title(); }; pres.querySelector('[data-a=dev]').onclick = function(){ setMode('dev'); }; showCard(); }
   function showCard(){ pres.classList.add('show'); requestAnimationFrame(function(){ pres.classList.add('vis'); }); }
