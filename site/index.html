@@ -3554,6 +3554,19 @@ function paintGlassEnv(day, moon){ const c = GLASS_ENV.userData.canvas, g = c.ge
   if (moon > 0.05){ g.fillStyle = `rgba(230,238,255,${Math.min(1, moon)})`; g.beginPath(); g.arc(170, 30, 4, 0, 6.3); g.fill(); }
   GLASS_ENV.needsUpdate = true; }
 paintGlassEnv(1, 0);
+/* Token's colors: muted turtle. Sage-olive hide, an olive-brown shell, a sandy belly plate (he was plain clay white all over). His body is softly mottled, corner by corner of the mesh, so the color
+   is not one flat fill; his head is left one even tone (his eyelids are cut from the same skin and have to match it exactly). No textures: nothing extra to load or draw. */
+function tokenColors(root){ const COL = {Skin:0xa4b195, Shell:0x8a8361, Plastron:0xd3c69b, Blush:0xbfa494}, done = new Set();
+  root.traverse(o => { if (!o.isMesh) return; const nm = o.userData.srcMat, c = COL[nm]; if (c === undefined) return;
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m.color) m.color.setHex(c);
+    if (nm === 'Blush' || (o.parent && o.parent.name === 'Head') || Array.isArray(o.material) || !o.geometry.attributes.position) return;
+    if (!done.has(o.geometry)){ done.add(o.geometry); const p = o.geometry.attributes.position, col = new Float32Array(p.count*3);
+      for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const big = 0.5 + 0.5*Math.sin(x*23 + 1.3)*Math.sin(y*19 + 0.7)*Math.sin(z*21 + 2.1), mid = 0.5 + 0.5*Math.sin(x*61 + y*47 + 0.4)*Math.sin(z*53 - y*39 + 1.9), fine = (Math.sin(x*913.7 + y*721.3 + z*533.9)*43758.5453) % 1;
+        const k = (nm === 'Shell' ? 0.84 : 0.9) + (nm === 'Shell' ? 0.24 : 0.15)*big + 0.07*mid + 0.03*Math.abs(fine);
+        col[i*3] = k*(1 + 0.04*(big - 0.5)); col[i*3 + 1] = k; col[i*3 + 2] = k*(1 - 0.06*(big - 0.5)); }
+      o.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+    o.material.vertexColors = true; o.material.needsUpdate = true; }); }
 /* Gage's hair: the spikes used to stick straight out of a bare scalp. Grow a real head of hair under them:
    a tufted cap that follows the skull down to the goggle strap (a ragged fringe at the front, longer at the nape),
    plus clumps that rise into the spikes so they read as gelled hair, not pins. Same look, just grown in. */
@@ -4091,6 +4104,7 @@ function loadChar(id, b64, names){
               : new THREE.MeshLambertMaterial({color:o.material.color, emissive:0x000000});
       if (!isEye){ m.userData.wetU = (WET[id] ||= {y:{value:-99}, k:{value:0}}); patchRim(m, TOKEN_MUL); } else { m.side = THREE.DoubleSide; m.userData.keep = true; }
       o.material = m; } } });
+    if (id === 'token') tokenColors(root);
     if (id === 'gage'){ growGageHair(root); carveClogs(root); root.traverse(o => { if (o.isMesh && o.material && /^(Shirt|Pants|Canvas)$/.test(o.userData.srcMat || '')) { const pt = o.userData.srcMat === 'Canvas' ? 0.0046 : o.userData.srcMat === 'Pants' ? 0.0038 : 0.003; o.material.userData.weave = pt; o.material.userData.sheenK = 1.3; o.material.userData.sheenP = 2.1; fabricWeave(o.material, pt); } }); }
     CH[id].group.add(root);
     if (id === 'gage'){ try { fitGageBelt(root); gageMouth(root); } catch (e) { console.warn('gage fit', e); } }
@@ -4470,10 +4484,10 @@ function lerpNeeds(T){
   return o;
 }
 
-const HOLD_WORDS = [[/pinhole|\bcamera\b/, 'camera'], [/\baxe\b|hatchet/, 'axe'], [/handsaw|with the saw|\bsaw(s|ing) (the|a|an|through|off|up|down)\b/, 'saw'], [/\bhammer\b/, 'hammer'], [/carving kni(fe|ves)|knife roll|knife set/, 'knives'], [/keg of nails|nail keg/, 'nailkeg'], [/tool ?chest/, 'toolchest'], [/carry(ing)? (a |the |one )?(plank|board|two-by-four)/, 'plank'], [/notebook|journal/, 'notebook'], [/tablet/, 'tablet'], [/slate/, 'slate'], [/needle/, 'needle'], [/lamp oil|oil ?can|can of oil|\boil\b/, 'oilcan'], [/\bbundle\b|\bbread\b|\bloaf\b|cheese|jerky|dried apple|provisions/, 'bundle'], [/rose ?hips?|\bhaws?\b|berr|\bnuts?\b|\bseeds?\b|apple|fruit|\bplums?\b/, 'berries'], [/glass dome|\bdome\b/, 'dome'], [/net sack|net bag|second net|new net/, 'net'], [/map sheet|sheet of paper|roll of paper/, 'paper'], [/\blid\b|\bdish\b|\btin\b/, 'lid'], [/berr/, 'berries'], [/mushroom|chanterelle|morel/, 'mushroom'],
+const HOLD_WORDS = [[/lamp ?stone|stone lamp|grease lamp|fat lamp/, 'lampstone'], [/pinhole|\bcamera\b/, 'camera'], [/\baxe\b|hatchet/, 'axe'], [/handsaw|with the saw|\bsaw(s|ing) (the|a|an|through|off|up|down)\b/, 'saw'], [/\bhammer\b/, 'hammer'], [/carving kni(fe|ves)|knife roll|knife set/, 'knives'], [/keg of nails|nail keg/, 'nailkeg'], [/tool ?chest/, 'toolchest'], [/carry(ing)? (a |the |one )?(plank|board|two-by-four)/, 'plank'], [/notebook|journal/, 'notebook'], [/tablet/, 'tablet'], [/slate/, 'slate'], [/needle/, 'needle'], [/lamp oil|oil ?can|can of oil|\boil\b/, 'oilcan'], [/\bbundle\b|\bbread\b|\bloaf\b|cheese|jerky|dried apple|provisions/, 'bundle'], [/rose ?hips?|\bhaws?\b|berr|\bnuts?\b|\bseeds?\b|apple|fruit|\bplums?\b/, 'berries'], [/glass dome|\bdome\b/, 'dome'], [/net sack|net bag|second net|new net/, 'net'], [/map sheet|sheet of paper|roll of paper/, 'paper'], [/\blid\b|\bdish\b|\btin\b/, 'lid'], [/berr/, 'berries'], [/mushroom|chanterelle|morel/, 'mushroom'],
   [/feather/, 'feather'], [/bark|birch|strips?\b/, 'bark'], [/pinecone|pine cone/, 'pinecone'], [/acorn/, 'acorn'], [/shell/, 'shell'], [/\bjar\b/, 'jar'], [/carving|whittl/, 'carving'],
   [/\bnote\b|letter|paper/, 'note'], [/\bleaf\b|leaves/, 'leaf'], [/\bkey\b/, 'key'], [/flower|blossom/, 'flower'], [/\bmap\b/, 'map'], [/bottle|vial/, 'bottle'],
-  [/\bspar|\brib\b|\bribs\b|stick|\bpole\b|\bwood\b|kindling/, 'stick'], [/fib(er|re)s?|cord|rope|twine|string|thread|sinew|ply\b/, 'cord'], [/canvas|cloth|fabric/, 'canvas'], [/\bgear|\bring\b|\bcog/, 'gear'], [/stone|pebble/, 'stone'], [/pencil/, 'pencil']];
+  [/\bspar|\brib\b|\bribs\b|stick|\bpole\b|\bwood\b|kindling/, 'stick'], [/fib(er|re)s?|cord|rope|twine|string|thread|sinew|ply\b/, 'cord'], [/canvas|cloth|fabric/, 'canvas'], [/\bgear|\bcog|\b(brass|iron|tin|metal|steel|small|little|a|the gear) ring\b(?! (of )?stones?\b)/, 'gear'],   /* (a bare "ring" used to count: "the warm ring stones" of his fire put a gear in his hand) */ [/\b(a|the|one|two|this|that|his|flat|creek|small|smooth|gr[ae]y|round|wet) (stone|pebble)s?\b(?! to dry)|\bpebbles?\b/, 'stone'],   /* (a stone he is handling, not the ring stones of his fire, the landing stone, the lookout rock) */ [/pencil/, 'pencil']];
 const HOLD_KINDS = new Set(HOLD_WORDS.map(w => w[1])); HOLD_KINDS.add('lantern');
 const ACT_WORDS = [['feed', /feed(ing)? (the |his )?fire|feed(ing)? .{0,45}?\b(fire|coals|embers|pit|flames)\b|add(ing|s)? (wood|sticks?|kindling|a log)|stok(e|ing)|tend(ing)? the (fire|coals)/], ['light', /light(ing)? (the |a )?fire|strik(e|ing)|spark/],
   ['eat', /\beat(s|ing)?\b|nibbl|munch|chew|snack|breakfast|lunch|supper|dinner|\bmeal\b|tast(e|ing)/], ['drink', /drink|sip(s|ping)?\b|gulp|\bwater from/],
@@ -4614,6 +4628,8 @@ function makeTreasure(kind, color){
     case 'carving': put(SphG(0.03,10,8), c ? 'main' : 0xc79c6a, 0,0.03,0); put(SphG(0.04,10,8), c ? 'main' : 0xc79c6a, 0,0.085,0, 0,0,0, 1,1.1,1); break;
     case 'note': put(new THREE.BoxGeometry(0.1,0.002,0.07), c ? 'main' : 0xf3eee2, -0.022,0.025,0, 0,0,0.9); put(new THREE.BoxGeometry(0.1,0.002,0.07), c ? 'main' : 0xece4d2, 0.022,0.025,0, 0,0,-0.9); break;
     case 'leaf': put(SphG(0.05,10,6), c ? 'main' : 0xc8662e, 0,0.005,0, 0,0.6,0, 1,0.06,0.55); break;
+    case 'lampstone': { // his lamp stone: a fist-sized gray creek stone with a smooth dip on top, the dip holding set white fat and a short nettle wick
+      put(SphG(0.042, 14, 10), c ? 'main' : 0x8d9196, 0, 0.028, 0, 0, 0, 0, 1.18, 0.66, 1); put(CylG(0.022, 0.019, 0.006, 16), 0xf1ead2, 0, 0.0545, 0); put(CylG(0.0022, 0.0022, 0.022, 5), 0x7a6a44, 0.01, 0.062, 0, 0, 0, -0.9); break; }
     case 'mushroom': put(CylG(0.01,0.014,0.06,8), 0xeee4cf, 0,0.03,0); put(SphG(0.035,12,6,0,6.3,0,1.6), c ? 'main' : 0xc0644a, 0,0.055,0, 0,0,0, 1,0.7,1); break;
     case 'watch': { // a wristwatch standing on its closed bracelet: a stainless steel band, a polished steel case with a crown, and a deep blue dial under the glass
       put(TorG(0.026, 0.0045, 8, 28), 0xc2c7cc, 0, 0.03, 0, 0, 0, 0, 1, 1, 2.6);

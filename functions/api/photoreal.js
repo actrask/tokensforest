@@ -121,19 +121,22 @@ const GAGE_NOTE = {
     'and big hand-carved wooden clogs with visible grain. ',
 };
 const TOKEN_NOTE =
-  'Token is a small, slender forest wanderer of his own kind. His approved look is the reference photo of him, and it wins over these words. ' +
-  'His head is a large, smooth, rounded dome like a weathered off-white ceramic helmet or eggshell, scuffed, faintly stained and chipped at the edges, ' +
-  'with two large dark teardrop-shaped eye openings set into it like visors: each a rounded triangle of dark glossy smoked glass with soft reflections (in profile only one shows). ' +
-  'Under the rim of the dome is a small, soft gray-tan face and chin with a calm closed mouth; no ears, no hair, no nose. A thin neck. ' +
+  'Token is a small, slender forest wanderer of his own kind, something like a little upright turtle. His build and his things come from the reference photo of him; for his FACE and his COLORS the words below win over the photo. ' +
+  'HIS HEAD IS ONE SOLID THING: a large, smooth, rounded dome of the same hide as the rest of him, a pale grayed sage-olive, faintly scuffed and weathered. It is his actual head, NOT a helmet, mask or hood worn over a face, and there is nothing underneath it or inside it. ' +
+  'HE HAS EXACTLY TWO EYES, and they are the two large dark teardrop shapes set into the dome itself: each a rounded triangle, glossy and dark like wet smoked glass, with soft reflections (in profile only one shows). Those are his real eyes. ' +
+  'There are NO other eyes anywhere on him. Below the eyes the head simply narrows to a small, smooth, plain chin: at most a short, calm, closed mouth line. No second face, no extra eye or eye socket or eyelid under the dome, no brow ridge, ' +
+  'no nose or nostrils, no cheekbones, no wrinkled alien face peering out from below; the lower part of his head is blank smooth hide. No ears, no hair. A thin neck. His face is gentle and appealing, never creepy, never grotesque. ' +
   'His slight body is wrapped in worn, frayed strips of undyed cloth and narrow leather straps, bandage-like around the chest, arms and thighs, with ragged ends hanging at the waist. ' +
-  'On his back is a rounded shell the color of old bone, sitting like a small pack between his shoulders. Long thin limbs; where skin shows it is dry, wrinkled gray-tan hide; ' +
+  'On his back is a rounded shell, sitting like a small pack between his shoulders. Long thin limbs. HIS COLORS ARE MUTED TURTLE COLORS: his hide (head, neck, limbs, feet) is a soft, grayed sage-olive green, dry and finely wrinkled; ' +
+  'his shell is a muted olive-brown with paler seams; his belly plate is a muted sandy tan. Never bright green, never gray like a movie alien, never bone white all over. ' +
+  'He has ' +
   'very large heavy feet, each with three thick blunt claws. He usually carries a long, crooked, bare wooden staff, and in his other hand a short stick from which hangs a round globe bound in a net of rope. ' +
   'THAT GLOBE IS HIS LAMP, not a sack: a sphere that glows from within with a warm amber light, the glow showing between the ropes of the net and the net standing dark against it. ' +
-  'Whenever he has it, it is lit and it lights him: warm light on his hand and wrist, his cloth wrappings, his legs, the underside of his helmet-like head, and a soft pool on the ground, moss and roots around him, ' +
+  'Whenever he has it, it is lit and it lights him: warm light on his hand and wrist, his cloth wrappings, his legs, the underside of his domed head, and a soft pool on the ground, moss and roots around him, ' +
   'falling off within a few steps. By day it is a gentle glow; at dusk, at night and in deep shade it is the brightest thing near him and the main warm light on him. ' +
   'Everything about him is weathered, handmade and real: ceramic, cloth, rope, wood and hide. He is quiet and thoughtful, a ponderer: unhurried, head a little tilted, looking at the thing he is thinking about. ' +
   'Never cute, never a cartoon mascot, never a shiny robot, never a bare-skulled gray movie alien, never a plain turtle or a bear. ' +
-  'When he is in bed, only his pale domed head shows above the blankets; asleep, the eye openings are closed lids that keep the same teardrop outline. ' +
+  'When he is in bed, only his pale domed head shows above the blankets; asleep, his two eyes are closed, smooth lids that keep the same teardrop outline. ' +
   'Take only his design from the reference photo; his pose, what he holds, the place and the light come from the frame.';
 
 function clean(t) { return String(t || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160); }
