@@ -387,6 +387,11 @@ scene.add(sun, sun.target);
 const rtC = new THREE.WebGLRenderTarget(1, 1, {depthTexture: new THREE.DepthTexture()});
 const rtN = new THREE.WebGLRenderTarget(1, 1);
 const normalMat = new THREE.MeshNormalMaterial();
+/* hair tufts (layer 4 as well as 2): drawn into the outline pass as if they were the surface of the head they grow from (their direction out from the skull's middle, not their own facets). So they cover the
+   lines of what is behind them (the edge of the skull, the goggle strap) and move the head's contour out to the edge of the hair, without each tuft getting a hard pencil line of its own. */
+const HAIR_OCC = [], HAIR_N = new THREE.ShaderMaterial({uniforms:{center:{value:new THREE.Vector3()}}, side:THREE.DoubleSide,
+  vertexShader:'uniform vec3 center; varying vec3 vN; void main(){ vec4 wp = modelMatrix*vec4(position, 1.0); vN = (viewMatrix*vec4(wp.xyz - center, 0.0)).xyz; gl_Position = projectionMatrix*viewMatrix*wp; }',
+  fragmentShader:'varying vec3 vN; void main(){ gl_FragColor = vec4(normalize(vN)*0.5 + 0.5, 1.0); }'});
 // see-through cloth (layer 3): drawn in the picture but not in the outline pass, so the lines of what lies under it still show; this marks its pixels there (alpha 0, the normals untouched) so those lines can be softened into a glow
 const THRU_MASK = new THREE.MeshBasicMaterial({side:THREE.DoubleSide, transparent:true, depthWrite:false, blending:THREE.CustomBlending, blendEquation:THREE.AddEquation, blendSrc:THREE.ZeroFactor, blendDst:THREE.OneFactor, blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.ZeroFactor});
 // foliage is clipped where it sits between the lens and the subject: a corridor (intersection of 5 planes) along the view axis
@@ -3538,8 +3543,9 @@ function growGageHair(root){
     const len = 0.05 + rr()*0.06 + (th < 0.5 ? 0.04 : 0), rad = 0.022 + rr()*0.012;
     const g = new THREE.ConeGeometry(rad, len, 7, 1); g.translate(0, len/2, 0);
     const m = new THREE.Mesh(g, hair.material); m.quaternion.setFromUnitVectors(up, dir);
-    m.position.copy(C).addScaledVector(n, R*0.98); m.scale.set(1, 1, 0.55 + rr()*0.3); m.castShadow = true; m.userData.hair = true; m.layers.set(2);
+    m.position.copy(C).addScaledVector(n, R*0.98); m.scale.set(1, 1, 0.55 + rr()*0.3); m.castShadow = true; m.userData.hair = true; m.layers.set(2); m.layers.enable(4);
     capM.add(m); m.position.sub(C).add(C); }
+  HAIR_OCC.push({o:capM, C:C.clone()});
 }
 /* Gage's shoes are wooden clogs, each carved from one block: a thick sole with a low heel, a high rounded instep, a toe that comes to an upturned point and turns a little inward, and an open well at the back that the foot drops into. One shape, modeled once; the right is the left mirrored. */
 const CLOG = {};
@@ -6277,7 +6283,9 @@ function frame(){
   if (pool) pool.visible = false; if (window.CREEK_WATER) CREEK_WATER.visible = false; FISH.mesh.visible = false;
   scene.overrideMaterial = normalMat; const bg = scene.background; scene.background = new THREE.Color(0x8080ff);
   { const lm = camera.layers.mask; camera.layers.set(0); renderer.setRenderTarget(rtN); renderer.render(scene, camera);
-    camera.layers.set(1); scene.overrideMaterial = normalMatClip; const ac = renderer.autoClear, bk = scene.background; scene.background = null; renderer.autoClear = false; renderer.render(scene, camera); renderer.autoClear = ac; scene.background = bk; scene.overrideMaterial = normalMat; camera.layers.mask = lm; }
+    camera.layers.set(1); scene.overrideMaterial = normalMatClip; const ac = renderer.autoClear, bk = scene.background; scene.background = null; renderer.autoClear = false; renderer.render(scene, camera);
+    for (const h of HAIR_OCC){ if (!h.o.parent) continue; camera.layers.set(4); scene.overrideMaterial = HAIR_N; HAIR_N.uniforms.center.value.copy(h.o.localToWorld(h.C.clone())); renderer.render(scene, camera); }
+    renderer.autoClear = ac; scene.background = bk; scene.overrideMaterial = normalMat; camera.layers.mask = lm; }
   scene.overrideMaterial = null; scene.background = bg; if (window.CREEK_WATER) CREEK_WATER.visible = true; if (pool){ pool.visible = true; pool.material.uniforms.time.value = t; } updateCreekWater(t); emitRipples(t); wetStep(dt); FISH.mesh.visible = true; fishStep(t, dt);
   post.uniforms.invProj.value.copy(camera.projectionMatrixInverse); post.uniforms.camWorld.value.copy(camera.matrixWorld); post.uniforms.viewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); post.uniforms.time.value = t;
   { const K = new Set([...(CH.token.STATE?.known || []), ...(CH.gage.STATE?.known || [])]), v = post.uniforms.veil.value;
