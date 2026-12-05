@@ -27,9 +27,10 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', VER = 5;   // (VER is shown on the button and the card, to tell which build a headset has loaded)
+  var KEY = 'forestAR', VER = '5.1';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
   var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
+  var TESTS = ['everything', 'no small plants', 'no plants, no fused forest', 'only your room (passthrough)'];   // the test switch (thumbstick click): what each step leaves out, to see in the headset which part costs the frames
   var TIERS = [{rMin:0.0012, grass:1, shadowEvery:0.5}, {rMin:0.0025, grass:0.6, shadowEvery:2}, {rMin:0.004, grass:0.4, shadowEvery:1e9}];
 
   function known(){ var K = A.K, s = {}; ['token', 'gage'].forEach(function(id){ var k = K.CH[id] && K.CH[id].STATE && K.CH[id].STATE.known; (k || []).forEach(function(n){ s[n] = 1; }); }); return s; }
@@ -112,7 +113,7 @@
               mm.vertexShader = 'varying vec3 arW;\n' + mm.vertexShader.replace(re, function(x){ return x + ' arW = (modelMatrix*vec4(position, 1.0)).xyz;'; });
               mm.fragmentShader = 'varying vec3 arW; uniform vec4 arB;\n' + mm.fragmentShader.replace(re, function(x){ return x + ' if (arW.x < arB.x || arW.x > arB.y || arW.z < arB.z || arW.z > arB.w) discard;'; }); mm.needsUpdate = true; } }
         });
-        A.crop = null; A.demoted = new WeakSet(); A.drifts = new WeakMap(); A.lastNow = 0; A.tier = 1; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.slow = 0; A.bake = null; A.shadowT = -99; A.chainDead = false; A.placed = false; A.grab = null; A.anchor = null; A.day = false; A.tops = false;
+        A.crop = null; A.demoted = new WeakSet(); A.drifts = new WeakMap(); A.lastNow = 0; A.tier = 1; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.slow = 0; A.bake = null; A.shadowT = -99; A.chainDead = false; A.placed = false; A.grab = null; A.anchor = null; A.day = false; A.tops = false; A.test = 0;
         A.t0 = performance.now(); loadPlace(); makeCard();
         A.on = true; window.__arDraw = draw;
         r.setAnimationLoop(tick);
@@ -183,7 +184,8 @@
       var h = {id:src.handedness, grip:!!(b[1] && b[1].pressed), pos:pose ? pose.transform.position : null, yaw:pose ? yawOf(pose.transform.orientation) : 0};
       if (ax.length >= 4){ if (Math.abs(ax[2]) > 0.25) st.rx += ax[2]; if (Math.abs(ax[3]) > 0.25) st.ry += ax[3]; }
       var k4 = 'a' + src.handedness, k5 = 'b' + src.handedness, p4 = !!(b[4] && b[4].pressed), p5 = !!(b[5] && b[5].pressed);
-      var k0 = 't' + src.handedness, p0 = !!(b[0] && b[0].pressed);
+      var k0 = 't' + src.handedness, p0 = !!(b[0] && b[0].pressed), k3 = 's' + src.handedness, p3 = !!(b[3] && b[3].pressed);
+      if (p3 && !A.btn[k3]){ A.test = ((A.test || 0) + 1) % TESTS.length; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.lastNow = 0; A.gpuMs = 0; } A.btn[k3] = p3;
       if (p4 && !A.btn[k4]) toggleDay(); if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; } if (p0 && !A.btn[k0]) toggleTops(); A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
       hands.push(h); }
     var held = hands.filter(function(h){ return h.grip && h.pos; });
@@ -333,14 +335,21 @@
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
     g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText("Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER, W - 120, 56); g.fillStyle = '#efe6d6';
     g.font = '500 25px system-ui, sans-serif'; var L = [['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Thumbstick', 'turn, raise or lower'], ['A or X', A.day ? 'back to the real hour' : 'daylight preview'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
-    L.forEach(function(l, i){ var y = 106 + i*42; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
+    L.forEach(function(l, i){ var y = 100 + i*38; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
     g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (P ? Math.round(P.size*39.37) + ' in across' : '') + (B ? '' : ' · preparing the forest…'), 34, H - 58);
-    g.fillText('work each frame: ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms (drawing ' + (A.msDraw ? A.msDraw.toFixed(1) : '?') + ', the page ' + (A.msAll ? Math.max(0, A.msAll - A.msDraw).toFixed(1) : '?') + ')', 34, H - 26);
+    g.fillText('graphics chip: ' + (A.gpuExt ? (A.gpuMs ? A.gpuMs.toFixed(1) + ' ms' : 'measuring') : 'no timer on this device') + ' \u00b7 processor ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms', 34, H - 26);
+    g.fillStyle = '#e9b866'; g.fillText('Test (right stick click): ' + TESTS[A.test || 0], 34, H - 92);
     C.tex.needsUpdate = true;
   }
 
+  /* the graphics chip's own time for each frame, where the browser offers a timer for it (the processor-side numbers cannot see it) */
+  function gpuBegin(r){ var gl = r.getContext(); if (A.gpuExt === undefined){ try { A.gpuExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') || null; } catch (e) { A.gpuExt = null; } A.gpuQ = []; }
+    if (!A.gpuExt || A.gpuQ.length > 3) return null; var q = gl.createQuery(); gl.beginQuery(A.gpuExt.TIME_ELAPSED_EXT, q); return q; }
+  function gpuEnd(r, q){ var gl = r.getContext(), X = A.gpuExt; if (!X) return; if (q){ gl.endQuery(X.TIME_ELAPSED_EXT); A.gpuQ.push(q); }
+    while (A.gpuQ.length){ var h = A.gpuQ[0]; if (!gl.getQueryParameter(h, gl.QUERY_RESULT_AVAILABLE)) break; A.gpuQ.shift();
+      if (!gl.getParameter(X.GPU_DISJOINT_EXT)){ var ms = gl.getQueryParameter(h, gl.QUERY_RESULT)/1e6; A.gpuMs = A.gpuMs ? A.gpuMs*0.9 + ms*0.1 : ms; } gl.deleteQuery(h); } }
   /* ------------------------------------------------------------------ each frame */
   var planes = null, _p = null, _q = null, _s = null, _qy = null, _Y = null;
   function draw(dt, t, dayAmt){
@@ -381,10 +390,15 @@
     if (A.card){ var m = A.card.mesh; m.visible = A.cardOn; if (A.cardOn){ var w = 0.42*S, back = P.size*0.5 + 0.06;
         m.position.set(B0.cx, YB + (0.22 + 0.42*432/768/2)*S, B0.cz - back*S); m.scale.set(w, w, w);
         m.rotation.set(0, Math.atan2(K.camera.position.x - m.position.x, K.camera.position.z - m.position.z), 0); } }
-    var td0 = performance.now(); try { r.render(K.scene, K.camera); } finally { r.xr.enabled = false; } A.tDraw = performance.now() - td0;
+    var tl = A.test || 0;
+    A.save.grass.forEach(function(p){ if (tl >= 1){ if (p[0].count){ p[4] = p[0].count; p[0].count = 0; } } else if (p[4] != null){ p[0].count = p[4]; p[4] = null; } });
+    if (A.bake) A.bake.meshes.forEach(function(m){ m.visible = tl < 2; });
+    var gq = gpuBegin(r), td0 = performance.now();
+    try { if (tl >= 3){ A.empty = A.empty || new T.Scene(); if (A.card) A.empty.add(A.card.mesh); r.render(A.empty, K.camera); K.scene.add(A.card.mesh); } else r.render(K.scene, K.camera); } finally { r.xr.enabled = false; }
+    gpuEnd(r, gq); A.tDraw = performance.now() - td0;
     A.info = {calls:r.info.render.calls, tris:r.info.render.triangles};
     return true;
   }
-  A.toggleDay = toggleDay; A.toggleTops = toggleTops;
+  A.toggleDay = toggleDay; A.toggleTops = toggleTops; A.setTest = function(n){ A.test = n; };
   window.__ar = A;   // (for looking at it from the console)
 })();
