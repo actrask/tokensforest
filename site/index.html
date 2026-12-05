@@ -1619,7 +1619,9 @@ function gageFire(T){ const from = window.__gfFrom ?? GFIRE.from; if (T < from) 
   return {show:true, flame:Math.max(e.flame || 0, mf), embers:Math.max(e.embers || 0, me)}; }
 /* his fire, read off his own days: lighting it or feeding it sets it burning for a while, then it is coals for hours; and whenever his own words have him at his fire
    (cooking on the pit, working by firelight, asleep with it burning low) it is burning, whether or not that step was marked as a feeding */
-const GF_AT = /\b(his|the|own) (fire|fire ?pit|pit|coals|embers|flames)\b|\bfirelight\b|\bby the fire\b|\bfire ?pit\b|\b(fire|ring) stones\b/, GF_NOT = /\bcold\b|\bdead\b|\bgr[ae]y\b|unlit|\bash(es)?\b|no fire|across|far (bank|side|fire)|past the (water|creek)|other (side|bank)|stone ring|small one/;
+const GF_AT = /\b(his|the|own) (fire|fire ?pit|pit|coals|embers|flames)\b|\bfirelight\b|\bby the fire\b|\bfire ?pit\b|\b(fire|ring) stones\b/, GF_NOT = /\bcold\b|\bdead\b|\bgr[ae]y\b|unlit|\bash(es)?\b|no fire/, GF_OTHER = /(fire|smoke|glow|light|flames?|coals)('s)? (burning |going |rising |showing |still )?(across|on the far|over the water|on the other|past the (water|creek)|over there)|across (the )?(water|creek|stream)[^,.;]{0,28}\b(fire|smoke|glow|flames?)|\b(far|other) (bank|side|shore)('s)? (fire|smoke|glow)|\bfar fire\b|stone ring[^,.;]{0,20}|small one[^,.;]{0,20}|\b(token|turtle|old one)'?s (fire|smoke)/g;
+/* "by his fire, looking across the water" is his own fire: only a fire that is itself across the water ("the fire across the creek", "smoke on the far bank") is someone else's. Those phrases are taken out first, and what is left is read for his own. */
+function ownFire(d, AT, NOT, OTHER){ return !NOT.test(d) && AT.test(d.replace(OTHER, ' ')); }
 const GF_MEMO = {k:'', T:-1e15, v:null};
 function gFireAt(T){ const tl = timeline(), key = TLkey + '|' + tl.length; if (GF_MEMO.k === key && Math.abs(T - GF_MEMO.T) < 1200) return GF_MEMO.v;
   const BURN = 100*60000, COAL = 4*3600e3; let lit = null, out = null, coal = 0, low = 0;
@@ -1627,7 +1629,7 @@ function gFireAt(T){ const tl = timeline(), key = TLkey + '|' + tl.length; if (G
   for (let i = 0; i < tl.length; i++){ const it = tl[i]; if (it.s > T) break; const d = (it.doing || '').toLowerCase();
     if (it.event === 'light_fire' || it.event === 'feed_fire'){ const et = eventTime(tl, i); if (et <= T) go(et, et + BURN); else if (it.event === 'feed_fire') coal = 1; }   // until the sticks go on, he is feeding coals
     else if (it.event === 'bank_fire'){ const et = eventTime(tl, i); if (et <= T && lit != null) out = Math.min(out, et); }
-    else if ((!it.place || it.place === 'workshop') && GF_AT.test(d) && !GF_NOT.test(d)){ go(it.s - 60000, Math.min(it.e, T) + 25*60000); if (T < it.e) low = /burning low|low fire|banked|down to coals|\bcoals\b|embers/.test(d) ? 1 : 0; } }
+    else if ((!it.place || it.place === 'workshop') && ownFire(d, GF_AT, GF_NOT, GF_OTHER)){ go(it.s - 60000, Math.min(it.e, T) + 25*60000); if (T < it.e) low = /burning low|low fire|banked|down to coals|\bcoals\b|embers/.test(d) ? 1 : 0; } }
   const flame = lit == null ? 0 : (T < out ? Math.min(1, (T - lit)/90000) : Math.max(0, 1 - (T - out)/600000)*0.25);
   let embers = lit == null ? 0 : (T < out ? 1 : Math.max(0, 1 - (T - out)/COAL)); if (coal) embers = Math.max(embers, 0.75);
   const v = {flame:flame*(low ? 0.42 : 1), embers}; GF_MEMO.k = key; GF_MEMO.T = T; GF_MEMO.v = v; return v; }
@@ -4260,12 +4262,12 @@ function itemAt(T){
 /* fire: lit by a light_fire event, burns 150 min unless fed, bank_fire puts it out at the end of that step */
 const FIRE_MS = 150*60000;
 function eventTime(tl, i){ const w = walkMsOf(tl, i).ms; const it = tl[i]; return it.s + w + (it.e - it.s - w) * (it.event === 'bank_fire' ? 0.06 : 0.35); }
-const TF_AT = /\b(his|the|own) (fed |low |small |young |morning |evening )?(fire|coals|embers|flames?)\b|\bfirelight\b|\bby the fire\b|\bat the ring\b|\bover the (fire|coals|flames?)\b|\broast(s|ing|ed)?\b/, TF_NOT = /\bcold\b|\bdead\b|\bgr[ae]y\b|unlit|no fire|gone out|across|far (bank|side|fire)|past the (water|creek)|other (side|bank)|stranger'?s|long one'?s/;
+const TF_AT = /\b(his|the|own) (fed |low |small |young |morning |evening )?(fire|coals|embers|flames?)\b|\bfirelight\b|\bby the fire\b|\bat the ring\b|\bover the (fire|coals|flames?)\b|\broast(s|ing|ed)?\b/, TF_NOT = /\bcold\b|\bdead\b|\bgr[ae]y\b|unlit|no fire|gone out/, TF_OTHER = /(fire|smoke|glow|light|flames?|coals)('s)? (burning |going |rising |showing |still )?(across|on the far|over the water|on the other|past the (water|creek)|over there)|across (the )?(water|creek|stream)[^,.;]{0,28}\b(fire|smoke|glow|flames?)|\b(far|other) (bank|side|shore)('s)? (fire|smoke|glow)|\bfar fire\b|\b(stranger|long one|gage)'?s (own )?(fire|smoke|coals|flames?|fire ?pit)/g;
 function fireAt(T){
   const tl = timeline(); let lit = null, out = null;
   tl.forEach((it, i) => {
     if (!it.event){   /* whenever his own words have him at his fire (reading by it, roasting over it, warming his hands) it is burning, whether or not a step before it was marked as the lighting */
-      if (it.s <= T && (!it.place || it.place === 'campfire')){ const d = (it.doing || '').toLowerCase(); if (TF_AT.test(d) && !TF_NOT.test(d)){ const t0 = it.s - 60000, until = Math.min(it.e, T) + 25*60000; if (lit == null || t0 > out) lit = t0; out = Math.max(out == null ? 0 : out, until); } }
+      if (it.s <= T && (!it.place || it.place === 'campfire')){ const d = (it.doing || '').toLowerCase(); if (ownFire(d, TF_AT, TF_NOT, TF_OTHER)){ const t0 = it.s - 60000, until = Math.min(it.e, T) + 25*60000; if (lit == null || t0 > out) lit = t0; out = Math.max(out == null ? 0 : out, until); } }
       return; }
     const et = eventTime(tl, i); if (et > T) return;
     if (it.event === 'light_fire'){ lit = et; out = et + FIRE_MS; }
