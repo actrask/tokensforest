@@ -29,8 +29,8 @@
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
   var KEY = 'forestAR';
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
-  var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9;   // (YTOP: where the trees are cut when the treetops are off)
-  var TIERS = [{rMin:0.0012, grass:1, shadowEvery:0.5}, {rMin:0.0025, grass:1, shadowEvery:2}, {rMin:0.004, grass:0.4, shadowEvery:1e9}];
+  var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
+  var TIERS = [{rMin:0.0012, grass:1, shadowEvery:0.5}, {rMin:0.0025, grass:0.6, shadowEvery:2}, {rMin:0.004, grass:0.4, shadowEvery:1e9}];
 
   function known(){ var K = A.K, s = {}; ['token', 'gage'].forEach(function(id){ var k = K.CH[id] && K.CH[id].STATE && K.CH[id].STATE.known; (k || []).forEach(function(n){ s[n] = 1; }); }); return s; }
   function full(){ var k = known(); var x0 = k.cliff ? -47 : -36; return {x0:x0, x1:X1, z0:Z0, z1:Z1, cx:(x0 + X1)/2, cz:0, span:Math.max(X1 - x0, Z1 - Z0), cave:!k.cave}; }
@@ -87,7 +87,11 @@
                 sun:{l:K.sun.shadow.camera.left, r:K.sun.shadow.camera.right, t:K.sun.shadow.camera.top, b:K.sun.shadow.camera.bottom, nb:K.sun.shadow.normalBias, au:K.sun.shadow.autoUpdate},
                 lights:[], mirrors:[], grass:[], cuts:[], lit:[], ground:[], sunCast:K.sun.castShadow};
       A.cutU = {value:new T.Vector4(-1e9, 1e9, -1e9, 1e9)};
-      r.outputColorSpace = T.LinearSRGBColorSpace; r.toneMapping = T.LinearToneMapping;   // the page shows its picture ungraded-linear with an exposure; so does the table
+      // the page's last pass (exposure, and the yellow-orange of sunlit ground pulled back) never runs in the headset: the same grade is done inside every material instead, as the renderer's "custom tone mapping"
+      A.save.chunk = T.ShaderChunk.tonemapping_pars_fragment;
+      T.ShaderChunk.tonemapping_pars_fragment = A.save.chunk.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
+        'vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; float L = dot(color, vec3(0.299, 0.587, 0.114)); float warm = clamp((color.r - color.b)*2.4, 0.0, 1.0)*smoothstep(0.3, 0.75, L); color = mix(color, vec3(L), 0.14 + 0.34*warm); vec3 hi = max(color - 0.78, 0.0); color = min(color, vec3(0.78)) + hi/(1.0 + 3.5*hi); return clamp(color, 0.0, 1.0); }');
+      r.outputColorSpace = T.LinearSRGBColorSpace; r.toneMapping = T.CustomToneMapping;   // the page shows its picture ungraded-linear with an exposure; so does the table
       r.xr.setReferenceSpaceType('local-floor'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(0.75); } catch (e) {}   // (three quarters of the headset's full resolution: a phone-class chip)
       session.addEventListener('end', stop);
       return r.xr.setSession(session).then(function(){
@@ -97,7 +101,7 @@
         K.sun.castShadow = false;   // no shadows on the table (the soft-shadow lookup is the dearest thing in every pixel)
         K.scene.traverse(function(o){
           if (o.isLight && o !== K.sun && !o.isHemisphereLight && !o.isAmbientLight){ A.save.lit.push([o, o.visible]); o.visible = false; }   // one sun (or moon) and the sky light the table; the twenty small lights are left out
-          if (o.isMesh && !o.isInstancedMesh && o.material && o.material.isMeshStandardMaterial && o.geometry){ var gg = o.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius > 20){ A.save.ground.push([o, o.material]); o.material = new T.MeshLambertMaterial({color:o.material.color.clone().multiply(new T.Color().setRGB(0.70, 0.52, 0.28)), side:o.material.side}); } }   // the wide ground wears a plain coat here (its textured one costs many lookups a pixel)
+          if (o.isMesh && !o.isInstancedMesh && o.material && o.material.userData && o.material.userData.proc && o.geometry){ var gg = o.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius > 20){ A.save.ground.push([o, o.layers.mask]); o.layers.set(31); } }   // the wide ground (240,000 triangles, a costly coat) is left out: a light sheet of the same shape stands in for it
           if (o.isLight && o !== K.sun && o.castShadow && o.shadow){ A.save.lights.push([o, o.shadow.autoUpdate]); o.shadow.autoUpdate = false; }   // only the sun (or moon) throws shadows on the table
           if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.tDiffuse){ A.save.mirrors.push([o, o.onBeforeRender]); o.onBeforeRender = function(){}; }   // the water keeps its last reflection: no mirror passes in the headset
           if (o.isInstancedMesh && o.count > 100){ A.save.grass.push([o, o.count]); }
@@ -121,13 +125,15 @@
     unbake();
     if (A.card){ K.scene.remove(A.card.mesh); A.card.tex.dispose(); A.card.mesh.geometry.dispose(); A.card.mesh.material.dispose(); A.card = null; }
     if (A.skirt){ K.scene.remove(A.skirt); A.skirt.geometry.dispose(); A.skirt.material.dispose(); A.skirt = null; }
+    if (A.sheet){ K.scene.remove(A.sheet); A.sheet.geometry.dispose(); A.sheet.material.dispose(); A.sheet = null; }
     if (s){
+      if (s.chunk) K.THREE.ShaderChunk.tonemapping_pars_fragment = s.chunk;
       K.FREE.on = s.free; K.DIR.on = s.dir; K.PEEK.on = s.peek; K.scene.background = s.bg;
       r.outputColorSpace = s.cs; r.toneMapping = s.tm; r.toneMappingExposure = s.ex; r.clippingPlanes = s.clip; r.xr.cameraAutoUpdate = s.auto; r.xr.enabled = false;
       K.camera.near = s.near; K.camera.far = s.far; window.__hour = s.hour;
       var sc = K.sun.shadow.camera; sc.left = s.sun.l; sc.right = s.sun.r; sc.top = s.sun.t; sc.bottom = s.sun.b; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = s.sun.nb; K.sun.shadow.autoUpdate = s.sun.au; K.sun.shadow.needsUpdate = true;
       s.lights.forEach(function(p){ p[0].shadow.autoUpdate = p[1]; }); s.mirrors.forEach(function(p){ p[0].onBeforeRender = p[1]; }); s.grass.forEach(function(p){ if (p[2]){ p[0].instanceMatrix.array.set(p[2]); p[0].instanceMatrix.needsUpdate = true; if (p[3] && p[0].instanceColor){ p[0].instanceColor.array.set(p[3]); p[0].instanceColor.needsUpdate = true; } } p[0].count = p[1]; });
-      K.sun.castShadow = s.sunCast; s.lit.forEach(function(p){ p[0].visible = p[1]; }); s.ground.forEach(function(p){ p[0].material.dispose(); p[0].material = p[1]; });
+      K.sun.castShadow = s.sunCast; s.lit.forEach(function(p){ p[0].visible = p[1]; }); s.ground.forEach(function(p){ p[0].layers.mask = p[1]; });
       s.cuts.forEach(function(p){ p[0].vertexShader = p[1]; p[0].fragmentShader = p[2]; delete p[0].uniforms.arB; delete p[0].userData.arCut; p[0].needsUpdate = true; });
     }
     K.camera.position.set(2.5, 1.9, -0.6); K.camera.quaternion.identity(); K.camera.scale.set(1, 1, 1); K.controls.target.set(0.15, 0.6, -5.2);
@@ -138,8 +144,9 @@
   }
   function tick(time, xrFrame){
     if (!A.on || !xrFrame) return;
-    A.inXR = true; A.frame = xrFrame; A.rt = A.K.renderer.getRenderTarget();
+    A.inXR = true; A.frame = xrFrame; A.rt = A.K.renderer.getRenderTarget(); var tk0 = performance.now(); A.tDraw = 0;
     try { A.K.frame(); } catch (e) { if (!A.err){ A.err = 1; console.error('[ar] frame', e); } } finally { A.inXR = false; A.frame = null; }
+    var all = performance.now() - tk0; A.msAll = (A.msAll || all)*0.95 + all*0.05; A.msDraw = (A.msDraw || A.tDraw)*0.95 + A.tDraw*0.05;
   }
 
   /* ------------------------------------------------------------------ where the table is */
@@ -249,6 +256,7 @@
     src.forEach(function(o){
       var g = o.geometry, m = o.material, k = m.side === T.DoubleSide ? 1 : 0, b = bk[k], P = g.attributes.position, N = g.attributes.normal, C = m.vertexColors ? g.attributes.color : null, e = o.matrixWorld;
       nm.getNormalMatrix(e); var flip = e.determinant() < 0, cr = m.color.r, cg = m.color.g, cb = m.color.b, base = b.v, cnt = P.count;
+      if (m.userData && m.userData.proc){ cr *= PATH[0]; cg *= PATH[1]; cb *= PATH[2]; }   // (paths and pads: their true color is made in the page's ground shader, their base color is near white)
       for (var i = 0; i < cnt; i++){
         v.fromBufferAttribute(P, i).applyMatrix4(e); n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); var j = (base + i)*3;
         b.pos[j] = v.x; b.pos[j + 1] = v.y; b.pos[j + 2] = v.z; b.nor[j] = n.x*32767; b.nor[j + 1] = n.y*32767; b.nor[j + 2] = n.z*32767;
@@ -275,12 +283,23 @@
       im.needsUpdate = true; if (ic) ic.needsUpdate = true; o.count = Math.max(0, Math.round(keep*tier.grass)); });   // plants in clumps (instanced): only those standing on the square
     A.bake = {meshes:meshes, hidden:hidden, mats:mats, n:src.length, tris:Math.round(tris), skipped:skipped, ms:Math.round(performance.now() - t0)};
     A.bakedSize = A.place.size; A.lastBake = performance.now(); A.rebake = false; A.shadowT = -99; A.fpsN = 0; A.fpsT = 0; A.lastNow = 0;
-    sides(); buildSkirt(B0);
+    sides(); buildSkirt(B0); buildSheet(B0);
   }
   function drift(){   // has anything we fused since moved, appeared or gone? then it becomes live and the rest is fused again
     var B = A.bake, K = A.K, bad = 0; if (!B) return;
     B.mats.forEach(function(e, o){ if (!effVisible(o, K.scene) || !same(e, o.matrixWorld.elements)){ var n = (A.drifts.get(o) || 0) + 1; A.drifts.set(o, n); if (n >= 3) A.demoted.add(o); bad++; if (A.dbg) A.dbg.push([o.name, o.parent && o.parent.name, o.layers.mask, effVisible(o, K.scene), o.userData.srcName || '', (function(){ var d = 0; for (var i = 0; i < 16; i++) d = Math.max(d, Math.abs(e[i] - o.matrixWorld.elements[i])); return +d.toFixed(4); })(), o.geometry.boundingSphere ? +o.geometry.boundingSphere.radius.toFixed(2) : 0, +o.matrixWorld.elements[12].toFixed(1), +o.matrixWorld.elements[14].toFixed(1)]); } });
     if (bad){ A.rebake = true; }
+  }
+  /* the ground itself: a light sheet over the square, shaped by the page's own height function, a little darker and cooler down in the creek bed */
+  function buildSheet(B0){
+    var K = A.K, T = K.THREE; if (A.sheet){ K.scene.remove(A.sheet); A.sheet.geometry.dispose(); A.sheet.material.dispose(); A.sheet = null; }
+    var n = Math.max(40, Math.min(150, Math.round(B0.span/0.32))), pos = new Float32Array((n + 1)*(n + 1)*3), col = new Float32Array((n + 1)*(n + 1)*3), idx = new Uint32Array(n*n*6), k = 0, q = 0;
+    for (var j = 0; j <= n; j++) for (var i = 0; i <= n; i++){ var x = B0.x0 + (B0.x1 - B0.x0)*i/n, z = B0.z0 + (B0.z1 - B0.z0)*j/n, y = K.G(x, z);
+      var h = Math.sin(x*12.9898 + z*78.233)*43758.5453; h = h - Math.floor(h); var v = 0.9 + 0.2*h, wet = Math.max(0, Math.min(1, (-0.35 - y)/0.5));
+      pos[k] = x; pos[k + 1] = y; pos[k + 2] = z; col[k] = EARTH[0]*v*(1 - 0.45*wet); col[k + 1] = EARTH[1]*v*(1 - 0.38*wet); col[k + 2] = EARTH[2]*v*(1 - 0.25*wet); k += 3; }
+    for (var j2 = 0; j2 < n; j2++) for (var i2 = 0; i2 < n; i2++){ var a = j2*(n + 1) + i2, b = a + 1, c = a + n + 1, d = c + 1; idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; }
+    var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals();
+    var m = new T.Mesh(g, new T.MeshLambertMaterial({vertexColors:true})); m.userData.arOwn = true; m.frustumCulled = false; m.name = 'ARGround'; K.scene.add(m); A.sheet = m;
   }
   /* the cut edge of the ground: a low wall of earth around the square, so the model reads as a slab and not as a floating sheet */
   function buildSkirt(B0){
@@ -314,7 +333,7 @@
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
     g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (P ? Math.round(P.size*39.37) + ' in across' : '') + (B ? '' : ' · preparing the forest…'), 34, H - 58);
-    g.fillText('No pencil lines, shadows, haze or sky in this view yet.', 34, H - 26);
+    g.fillText('work each frame: ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms (drawing ' + (A.msDraw ? A.msDraw.toFixed(1) : '?') + ', the page ' + (A.msAll ? Math.max(0, A.msAll - A.msDraw).toFixed(1) : '?') + ')', 34, H - 26);
     C.tex.needsUpdate = true;
   }
 
@@ -358,7 +377,7 @@
     if (A.card){ var m = A.card.mesh; m.visible = A.cardOn; if (A.cardOn){ var w = 0.42*S, back = P.size*0.5 + 0.06;
         m.position.set(B0.cx, YB + (0.22 + 0.42*432/768/2)*S, B0.cz - back*S); m.scale.set(w, w, w);
         m.rotation.set(0, Math.atan2(K.camera.position.x - m.position.x, K.camera.position.z - m.position.z), 0); } }
-    try { r.render(K.scene, K.camera); } finally { r.xr.enabled = false; }
+    var td0 = performance.now(); try { r.render(K.scene, K.camera); } finally { r.xr.enabled = false; } A.tDraw = performance.now() - td0;
     A.info = {calls:r.info.render.calls, tris:r.info.render.triangles};
     return true;
   }
