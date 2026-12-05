@@ -5012,6 +5012,7 @@ window.__GM = {CREEK, EDGE, CH, readCard, esc, GHAND, get ACTIVE(){ return ACTIV
 const PHO = {img:{}, q:[], cur:null, real:{}, show:{}};
 const DEV_PUBLIC = /(^|\.)tokensforest\.(com|pages\.dev)$/.test(location.hostname), DEV_BASE = DEV_PUBLIC ? '' : 'https://tokensforest.com';
 function devReal(key, who, p, data, w, h){ // look for the photograph of this picture; if there is none yet and this is the public site, have it made from the developed sheet
+  PHO.real[key] = 'none'; return;   /* switched off: his pictures are shown as the page develops them, the same on the site as in the Claude version; no generated photograph is fetched or made */
   if (PHO.real[key]) return; PHO.real[key] = 'wait'; const k = (who + '-' + String(p.id)).toLowerCase().replace(/[^a-z0-9-]/g, '-'), url = DEV_BASE + '/api/develop/' + k + '.jpg';
   const done = u => { PHO.real[key] = u || 'none'; photoPaint(); };
   const im = new Image(); im.onload = () => done(url);
@@ -6450,7 +6451,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-04 e';
+const BUILD = '2026-12-04 f';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null};
 renderer.info.autoReset = false;
 function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
