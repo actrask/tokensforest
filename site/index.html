@@ -570,11 +570,13 @@ const post = new THREE.ShaderMaterial({
     float ne = length(nL-nR)+length(nU-nD);
     float de = (abs(dL-dR)+abs(dU-dD))/max(d0,0.5);
     float edge = max(smoothstep(0.45,1.0,ne), smoothstep(0.035,0.09,de));
-    { float thru = 1. - texture2D(tNormal, vUv).a;   // under see-through cloth the lines of what it covers are not drawn crisp: they are spread into a soft glow that gives the cloth its shape
+    float nA = texture2D(tNormal, vUv).a, flameK = nA > 0.4 ? clamp((1. - nA)*2., 0., 1.) : 0.;   /* (alpha 1: ordinary; 0.5..1: a flame is in front, by how dense; 0: see-through cloth) */
+    { float thru = nA > 0.4 ? 0. : 1. - nA;   // under see-through cloth the lines of what it covers are not drawn crisp: they are spread into a soft glow that gives the cloth its shape
       if (thru > 0.01){ float acc = smoothstep(0.3, 1.0, ne);
         for (int i = 0; i < 10; i++){ float a = float(i)*0.6283 + 0.3; vec2 o = vec2(cos(a), sin(a))*t*(i < 5 ? 2.4 : 5.2);
           acc += smoothstep(0.3, 1.0, length(texture2D(tNormal, vUv + o - vec2(t.x,0)).rgb - texture2D(tNormal, vUv + o + vec2(t.x,0)).rgb) + length(texture2D(tNormal, vUv + o + vec2(0,t.y)).rgb - texture2D(tNormal, vUv + o - vec2(0,t.y)).rgb)); }
         edge = mix(edge, max(acc/11.*1.25, smoothstep(0.035,0.09,de)), thru); } }
+    edge *= 1. - flameK;   // nothing is outlined through fire
     edge *= mix(0.55,1.0,noise(px*0.2/k));
     edge *= 1. - coc*0.9;
     edge *= 1. - 0.8*smoothstep(4., 26., d0);   // far lines fade: the eye reads depth
@@ -1480,7 +1482,17 @@ FIREKIT.flameMat = new THREE.ShaderMaterial({uniforms:{uT:{value:0}}, transparen
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`}); FIREKIT.flameMat.userData.keep = true;
-function kitFlame(x, y, z, w, h){ const f = add(FIREKIT.flame, FIREKIT.flameMat, x, y, z, {cast:false}); f.receiveShadow = false; f.layers.set(2); f.renderOrder = 4; f.userData.b = [w, h]; return f; }   /* layer 2: drawn, but no pencil outline round a flame */
+/* the same flame again for the outline pass (layer 5): it draws nothing there but a mark in the alpha channel, strongest where the flame is densest, and the line shader lets no pencil line through that mark.
+   Without it the lines of the logs behind a fire were drawn straight across its flames. */
+const FLAME_MASK = new THREE.ShaderMaterial({uniforms:{uT:FIREKIT.flameMat.uniforms.uT}, transparent:true, depthWrite:false, blending:THREE.CustomBlending, blendEquation:THREE.AddEquation, blendSrc:THREE.ZeroFactor, blendDst:THREE.OneFactor, blendEquationAlpha:THREE.MinEquation, blendSrcAlpha:THREE.OneFactor, blendDstAlpha:THREE.OneFactor,
+  vertexShader:`uniform float uT; varying float vH; varying vec3 vN, vV;
+    void main(){ vH = position.y; vec4 o = modelMatrix[3]; float ph = o.x*7.3 + o.z*5.1; vec3 p = position; float k = pow(vH, 1.6);
+      p.x += (sin(uT*6.3 + ph + vH*5.0)*0.22 + sin(uT*11.7 + ph*1.7 + vH*9.0)*0.09)*k; p.z += (cos(uT*5.1 + ph*1.3 + vH*4.0)*0.2 + sin(uT*13.1 + ph + vH*8.0)*0.08)*k;
+      vec4 mv = modelViewMatrix*vec4(p, 1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
+  fragmentShader:`varying float vH; varying vec3 vN, vV;
+    void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float s = smoothstep(0.03, 0.45, f)*(1. - pow(vH, 3.0))*smoothstep(0.0, 0.07, vH + 0.03); gl_FragColor = vec4(0., 0., 0., 1. - 0.5*clamp(s*1.8, 0., 1.)); }`});
+FLAME_MASK.userData.keep = true;
+function kitFlame(x, y, z, w, h){ const f = add(FIREKIT.flame, FIREKIT.flameMat, x, y, z, {cast:false}); f.receiveShadow = false; f.layers.set(2); f.layers.enable(5); f.renderOrder = 4; f.userData.b = [w, h]; return f; }   /* layer 2: drawn, but no pencil outline round a flame */
 /* fireRing lays a ring of kit stones round (cx, cz) with their shadows, and the crossed logs. The shadows are painted straight onto the ground (drawn right after it, before everything else), so they can never be buried under the leaf carpet and never show over anything standing on the ground. */
 function fireRing(o){ let q = o.seed; const r2 = () => (q = (q*16807) % 2147483647)/2147483647, parts = [], {cx, cz, y} = o;
   const shMat = new THREE.MeshBasicMaterial({color:0x0b0806, alphaMap:FIREKIT.shTex, transparent:false, opacity:0, depthWrite:false, depthTest:false, blending:THREE.CustomBlending, blendSrc:THREE.SrcAlphaFactor, blendDst:THREE.OneMinusSrcAlphaFactor}); shMat.userData.keep = true;
@@ -1608,7 +1620,7 @@ const LEANTO = {px:CAMP.x + 1.1, pz:CAMP.z - 0.7};   // the lean-to's near front
 const VISE_Y = 0.612, VISE_Z = 1.312;   // the gap between the vise jaws on the bench model: height above the ground under the bench, and z from the camp center
 // Gage's own fire pit, in the open ground in front of his lean-to: the eleven fist-sized stones he pried out of the creek for it, laid in a ring round the tin pan he hammered flat to keep a fire off the leaves.
 // His maker carried the stones up and lit it on the cold wet night of November 14 while he slept, built up to last until morning; after that it burns when he lights and feeds it (the same fire events Token uses, read from Gage's own plan).
-const GFIRE = {from:Date.parse('2026-11-15T07:05:00Z'), burn:7.4*3600e3, parts:[], flames:[], x:CAMP.x + 1.95, z:CAMP.z + 0.5, y:0};
+window.__GFIRE = null; const GFIRE = window.__GFIRE = {from:Date.parse('2026-11-15T07:05:00Z'), burn:7.4*3600e3, parts:[], flames:[], x:CAMP.x + 1.95, z:CAMP.z + 0.5, y:0};
 { const cx = GFIRE.x, cz = GFIRE.z, y = GFIRE.y = Hm(cx, cz); let q = 4242; const r2 = () => (q = (q*16807) % 2147483647)/2147483647, keep = m => { GFIRE.parts.push(m); return m; };
   keep(add(CylG(0.31, 0.26, 0.03, 20), M(0x7d8388), cx, y + 0.018, cz));
   { const R = fireRing({cx, cz, y, n:11, ring:0.36, ringVar:0.03, aVar:0.2, sz:0.07, szVar:0.028, shLen:0.5, logY:0.125, logRy:0.4, logS:0.61, logL:0.556, seed:4242}); GFIRE.shMat = R.shMat; for (const m of R.parts) GFIRE.parts.push(m); }   /* the same kit as the maker's campfire, smaller */
@@ -6350,6 +6362,7 @@ function frame(){
   { const lm = camera.layers.mask; camera.layers.set(0); renderer.setRenderTarget(rtN); renderer.render(scene, camera);
     camera.layers.set(1); scene.overrideMaterial = normalMatClip; const ac = renderer.autoClear, bk = scene.background; scene.background = null; renderer.autoClear = false; renderer.render(scene, camera);
     for (const h of HAIR_OCC){ if (!h.o.parent) continue; camera.layers.set(4); scene.overrideMaterial = HAIR_N; HAIR_N.uniforms.center.value.copy(h.o.localToWorld(h.C.clone())); renderer.render(scene, camera); }
+    camera.layers.set(5); scene.overrideMaterial = FLAME_MASK; renderer.render(scene, camera);   // flames mark where no line may be drawn
     renderer.autoClear = ac; scene.background = bk; scene.overrideMaterial = normalMat; camera.layers.mask = lm; }
   scene.overrideMaterial = null; scene.background = bg; if (window.CREEK_WATER) CREEK_WATER.visible = true; if (pool){ pool.visible = true; pool.material.uniforms.time.value = t; } updateCreekWater(t); emitRipples(t); wetStep(dt); FISH.mesh.visible = true; fishStep(t, dt);
   post.uniforms.invProj.value.copy(camera.projectionMatrixInverse); post.uniforms.camWorld.value.copy(camera.matrixWorld); post.uniforms.viewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); post.uniforms.time.value = t;
