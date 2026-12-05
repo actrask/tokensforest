@@ -429,9 +429,10 @@ function patchOccFade(m){
   m.needsUpdate = true; return m; }
 patchOccFade(normalMatClip);
 const post = new THREE.ShaderMaterial({
-  uniforms:{tColor:{value:rtC.texture}, tDepth:{value:rtC.depthTexture}, tNormal:{value:rtN.texture}, tBloom:{value:null}, tPart:{value:null}, cine:{value:0}, dusk:{value:0}, res:{value:new THREE.Vector2()}, near:{value:camera.near}, far:{value:camera.far}, k:{value:1}, night:{value:0}, sunAmt:{value:1}, invProj:{value:new THREE.Matrix4()}, camWorld:{value:new THREE.Matrix4()}, viewProj:{value:new THREE.Matrix4()}, galM:{value:new THREE.Matrix3()}, tStars:{value:null}, sunW:{value:new THREE.Vector3(0,1,0)}, moonW:{value:new THREE.Vector3(0,0.4,-1)}, moonVis:{value:0}, time:{value:0}, veil:{value:new THREE.Vector2(1,1)}, cavePos:{value:new THREE.Vector2(-37,-24.6)}, dofAmt:{value:0}, focusD:{value:5}, aoScale:{value:500}, aoAmt:{value:0.6}, hazeCol:{value:new THREE.Color(0.06,0.075,0.12)}, duskAir:{value:0}, hazeDen:{value:0.07}, hazeStart:{value:3}, hazeFloor:{value:0}, expo:{value:1.3}},
+  uniforms:{tColor:{value:rtC.texture}, tDepth:{value:rtC.depthTexture}, tNormal:{value:rtN.texture}, tBloom:{value:null}, tPart:{value:null}, cine:{value:0}, dusk:{value:0}, res:{value:new THREE.Vector2()}, near:{value:camera.near}, far:{value:camera.far}, k:{value:1}, night:{value:0}, sunAmt:{value:1}, invProj:{value:new THREE.Matrix4()}, camWorld:{value:new THREE.Matrix4()}, viewProj:{value:new THREE.Matrix4()}, galM:{value:new THREE.Matrix3()}, tStars:{value:null}, sunW:{value:new THREE.Vector3(0,1,0)}, moonW:{value:new THREE.Vector3(0,0.4,-1)}, moonVis:{value:0}, time:{value:0}, veil:{value:new THREE.Vector2(1,1)}, cavePos:{value:new THREE.Vector2(-37,-24.6)}, dofAmt:{value:0}, focusD:{value:5}, aoScale:{value:500}, aoAmt:{value:0.6}, hazeCol:{value:new THREE.Color(0.06,0.075,0.12)}, duskAir:{value:0}, todK:{value:0}, todC:{value:new THREE.Color(1,1,1)}, todS:{value:new THREE.Color(1,1,1)}, hazeDen:{value:0.07}, hazeStart:{value:3}, hazeFloor:{value:0}, expo:{value:1.3}},
   vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
   fragmentShader:`
+  uniform float todK; uniform vec3 todC, todS;
   uniform sampler2D tColor, tDepth, tNormal, tBloom, tPart; uniform vec2 res; uniform float near, far, k, night, sunAmt, moonVis, time, cine, dusk; uniform mat4 invProj, camWorld; uniform vec2 veil, cavePos; uniform float dofAmt, focusD, aoScale, aoAmt, hazeDen, hazeStart, hazeFloor, expo, duskAir; uniform float wxCloud, wxRain, wxSnow, wxFlash, wxWet, wxFrost, wxCover, wxWind; uniform mat4 viewProj; uniform vec3 hazeCol; uniform mat3 galM; uniform sampler2D tStars; uniform vec3 sunW, moonW; varying vec2 vUv;
   vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0., 1.); }
   float lin(float d){ float z=d*2.-1.; return (2.*near*far)/(far+near-z*(far-near)); }
@@ -606,6 +607,7 @@ const post = new THREE.ShaderMaterial({
     vec3 shadeTint = mix(vec3(0.9,0.82,0.72), vec3(1.), smoothstep(0.25,0.8,lum));
     vec3 warm = mix(vec3(1.), vec3(1.0,0.9,0.72), sunAmt*smoothstep(0.62,0.95,lum)*(1.-fogf)*0.8);
     vec3 c = paper*wash*tone*warm*mix(vec3(1.),shadeTint,1.-fogf);
+    if (todK > 0.001) c *= mix(vec3(1.), mix(todS, todC, smoothstep(0.3, 0.8, lum)), todK*(1. - 0.6*fogf));   // low sun, morning or afternoon: the lit side takes the sun's color and the shade goes the other way
     c *= mix(vec3(1.), vec3(0.6,0.72,1.0)*(0.66+0.34*lum), night*(1.-smoothstep(0.62,0.95,lum)));
     if (night > 0.01){ // night is graded like a night exterior on film, not like a pale drawing: the darks go properly dark and moon-blue, and wherever lamp or fire light falls the paper turns a saturated amber, so the warm pool and the cool night play against each other
       float wm2 = clamp((col.r - col.b)/max(mx, 1e-3)*1.7, 0., 1.) * smoothstep(0.16, 0.5, lum);
@@ -6167,27 +6169,31 @@ function lightForHour(){
   const h = hourNow();
   const sm = (a,b,x)=>{ const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); };
   astro(skyDate());
-  dayAmt = sm(-0.10, 0.12, SUNW.y);
+  dayAmt = sm(-0.15, 0.03, SUNW.y);   // night comes on through twilight, after the sun is down, not before
   const moonUp = sm(-0.02, 0.06, MOONW.y);
   post.uniforms.sunW.value.copy(SUNW); post.uniforms.moonW.value.copy(MOONW);
   post.uniforms.moonVis.value = moonUp * (0.2 + 0.8*MOON_FRAC) * (1 - dayAmt*(1 - Math.min(1, MOON_FRAC*3)));   // a thin moon by day is invisible, not a dark disc
   post.uniforms.galM.value.copy(W2GAL);
   starMat.uniforms.vis.value = (1 - sm(-0.2, -0.03, SUNW.y)) * (1 - 0.5*moonUp*MOON_FRAC);
-  if (dayAmt > 0.01){ sunDir.copy(SUNW); sunDir.y = Math.max(sunDir.y, 0.07); }
+  if (dayAmt > 0.01){ sunDir.copy(SUNW); sunDir.y = Math.max(sunDir.y, 0.13); }
   else if (MOONW.y > 0.02){ sunDir.copy(MOONW); sunDir.y = Math.max(sunDir.y, 0.12); }
   else sunDir.set(0.25, 0.9, -0.35);
   sunDir.normalize();
   const el = Math.asin(sunDir.y);
   const nightKey = MOONW.y > 0.02 ? 0.55 + 1.35*MOON_FRAC : 0.45;
-  const low = 1 - Math.sin(el);
-  const warm = new THREE.Color(1, 0.93 - 0.12*low, 0.78 - 0.25*low);
+  /* The light follows the sun through the day, not just day or night. kLow is how near the horizon the sun stands (0 high, 1 at the horizon) and which side of the sky it is on says morning or afternoon:
+     dawn is a weak peach-pink sun with cool lavender shade; it climbs to the white, strong light of midday; late afternoon is an amber sun, lower and softer, with bluer shade; then the dusk and night that were already here. */
+  const kLow = 1 - sm(0.16, 0.54, SUNW.y), east = SUNW.x > 0, kk = Math.pow(kLow, 0.8), clr = 1 - 0.7*Math.max(WXS.cloud, WXS.fog);
+  const warm = new THREE.Color(1, 0.97, 0.90).lerp(east ? new THREE.Color(1.0, 0.80, 0.70) : new THREE.Color(1.0, 0.70, 0.36), kk);
+  { const u = post.uniforms; u.todK.value = kk*dayAmt*clr; if (east){ u.todC.value.setRGB(1.04, 0.90, 0.86); u.todS.value.setRGB(0.80, 0.84, 1.04); } else { u.todC.value.setRGB(1.08, 0.88, 0.60); u.todS.value.setRGB(0.84, 0.88, 1.02); } }
+  window.__todK = {kLow:+kLow.toFixed(2), east, day:+dayAmt.toFixed(2)};
   const moonCol = new THREE.Color(0.5, 0.66, 1.0);
   sun.color.copy(warm).lerp(moonCol, 1 - dayAmt);
-  window.__sunBase = (nightKey*(1-dayAmt) + 2.6*dayAmt)*(1 - 0.8*WXS.cloud)*(1 - 0.5*WXS.fog); sun.intensity = window.__sunBase;
+  window.__sunBase = (nightKey*(1-dayAmt) + 2.6*dayAmt*(1 - (east ? 0.22 : 0.10)*kk)*(0.3 + 0.7*sm(-0.07, 0.05, SUNW.y)))*(1 - 0.8*WXS.cloud)*(1 - 0.5*WXS.fog); sun.intensity = window.__sunBase;
   { const nk = 1 - dayAmt; sun.shadow.radius = nk > 0.3 ? 200 + 10 + 40*(nk - 0.3)/0.7 : 1; }   // moonlit nights: soft (PCSS) shadows
-  window.__hemiBase = (0.46 + 0.49*dayAmt)*(1 - 0.15*WXS.cloud); hemi.intensity = window.__hemiBase;
-  hemi.color.setRGB(1, 1, 1).lerp(new THREE.Color(0.35,0.47,0.9), 1-dayAmt);
-  hemi.groundColor.setRGB(0.6,0.56,0.5).lerp(new THREE.Color(0.12,0.13,0.2), 1-dayAmt);
+  window.__hemiBase = (0.46 + 0.49*dayAmt)*(1 - 0.15*WXS.cloud)*(1 - 0.24*kk*dayAmt)*(1 + 0.85*(1 - sm(0.03, 0.24, SUNW.y))*dayAmt); hemi.intensity   /* with the sun on the horizon the whole sky is the lamp */ = window.__hemiBase;
+  hemi.color.setRGB(1, 1, 1).lerp(east ? new THREE.Color(0.80, 0.80, 1.0) : new THREE.Color(0.76, 0.85, 1.0), kk).lerp(new THREE.Color(0.35,0.47,0.9), 1-dayAmt);
+  hemi.groundColor.setRGB(0.6,0.56,0.5).lerp(east ? new THREE.Color(0.50, 0.49, 0.56) : new THREE.Color(0.70, 0.52, 0.38), kk).lerp(new THREE.Color(0.12,0.13,0.2), 1-dayAmt);
   sun.position.set(tok.x + sunDir.x*70, sunDir.y*70, tok.z + sunDir.z*70); sun.target.position.set(tok.x, 0, tok.z);
   post.uniforms.night.value = 1 - dayAmt; post.uniforms.sunAmt.value = dayAmt;
   POOL_SKY.setRGB(0.45, 0.6, 0.82).lerp(new THREE.Color(0.03, 0.05, 0.12), 1 - dayAmt);
@@ -6269,10 +6275,11 @@ function frame(){
       if (!window.__pbrDone){ window.__pbrDone = 1; setTimeout(() => { document.getElementById('busy').style.display = 'none'; }, 700); } } }
   { const nk = 1 - dayAmt, mv = post.uniforms.moonVis.value, u = post.uniforms;
     u.hazeCol.value.setRGB(0.78, 0.84, 0.92).lerp(new THREE.Color(0.042, 0.058, 0.1).multiplyScalar(0.7 + 0.5*mv), nk);
-    u.hazeDen.value = 0.85*(0.012 + 0.042*nk + 0.16*WXS.fog + 0.035*WXS.rain + 0.05*WXS.snow + 0.006*WXS.cloud); u.hazeStart.value = (10 - 5.5*nk)*(1 - 0.8*Math.max(WXS.fog, 0.5*WXS.rain, 0.6*WXS.snow));
+    { const lo = (1 - sm01((SUNW.y - 0.16)/0.38))*dayAmt*(1 - 0.7*Math.max(WXS.cloud, WXS.fog)), am = SUNW.x > 0; u.hazeCol.value.lerp(am ? new THREE.Color(0.92, 0.82, 0.86) : new THREE.Color(0.98, 0.80, 0.58), 0.6*lo); window.__lowHz = am ? 0.02*lo : 0.008*lo; }   // low sun colors the air; a morning carries a little mist
+    u.hazeDen.value = 0.85*(0.012 + (window.__lowHz || 0) + 0.042*nk + 0.16*WXS.fog + 0.035*WXS.rain + 0.05*WXS.snow + 0.006*WXS.cloud); u.hazeStart.value = (10 - 5.5*nk)*(1 - 0.8*Math.max(WXS.fog, 0.5*WXS.rain, 0.6*WXS.snow));
     u.hazeCol.value.lerp(new THREE.Color(0.7, 0.73, 0.76).multiplyScalar(0.12 + 0.88*dayAmt), Math.max(WXS.fog, 0.6*WXS.rain, 0.5*WXS.cloud)*0.8); u.hazeFloor.value = G(camera.position.x, camera.position.z); u.expo.value = 1.35 + 0.12*nk*(1 - 0.85*roomAmt); }   // night exteriors are exposed up for the film cameras: moonlit, not black
   { const y = SUNW.y, s1 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a)/(b - a))); return t*t*(3 - 2*t); };   // dusk: the sun within a few degrees of the horizon, either side
-    const dA = s1(0.3, 0.06, y)*s1(-0.2, -0.05, y)*(1 - 0.5*WXS.fog); post.uniforms.duskAir.value = dA; post.uniforms.dusk.value = 0; }   // dusk light for every shot (the full sundown grade stays for the sunset shots below)
+    const dA = s1(0.13, 0.0, y)*s1(-0.2, -0.05, y)*(1 - 0.5*WXS.fog); post.uniforms.duskAir.value = dA; post.uniforms.dusk.value = 0; }   // dusk light for every shot (the full sundown grade stays for the sunset shots below)
   if (DIR.on && DIR.shot && /^bed-/.test(DIR.shot.kind || '')) post.uniforms.expo.value *= 1 + 0.32*(1 - dayAmt);   // asleep outdoors at night there is no fire and no lamp: expose for the moonlit figure
   if (DIR.on && DIR.shot && /^sea-/.test(DIR.shot.kind || '')){ const u = post.uniforms; u.veil.value.x *= 0.22; u.hazeDen.value *= 0.3; u.expo.value *= 0.9; }   // looking out to sea by day: thin the haze so the water, the horizon and the sky read
   if (DIR.on && DIR.shot && /^sun-/.test(DIR.shot.kind || '')){ const u = post.uniforms; u.dusk.value = 1; u.veil.value.x *= 0.5; u.expo.value = /face|profile/.test(DIR.shot.kind) ? 1.14 : 1.02; u.hazeDen.value *= 0.22; u.hazeCol.value.setRGB(1.0, 0.6, 0.36).multiplyScalar(0.5); }   // sundown grade: exposed for the sky so he goes to silhouette, thin warm haze so the sea and horizon read
