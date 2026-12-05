@@ -44,3 +44,15 @@ Not verified on screen: several new camera shots (bed close-up, over-shoulder, f
 - The world module exposes `window.__forest` (play, stop, on, time, audio, sents, moment, days, fnv) for present.js.
 - Stills: `tools/film/film.py` (frames → pick → develop), output `site/film/<who>-<day>-<n>.jpg` + `<who>-<day>.json` `{h, shots:[{n, src}]}`. The narration sentence must NOT be sent to /api/photoreal as `scene` (the model paints the words in). The endpoint needs the site's Origin header.
 - Nightly scheduled task "Nightly day films (Token's Forest)" (trig_015PnQsD4KjH5sbnLp5H5sb2, 1:41 AM Chicago) follows `tools/film/NIGHTLY.md`. Costs about $1.50 per night (10 photos).
+
+## The forest on a table: AR "table mode" (2026-12-04)
+- `site/ar.js` (loaded by `world-loader.js`, public site only). It shows a button, "Put the forest on your table", only in a headset browser (user agent has `OculusBrowser` or `Quest`; `#ar` forces it for testing, `#arfix` holds the detail level). It opens a WebXR `immersive-ar` session and draws the whole map as a model on a real table.
+- Two hooks in the page make it possible, and they must stay in BOTH copies of `index.html` (artifact and `site/`):
+  1. the renderer line: `antialias:/OculusBrowser|Quest/.test(navigator.userAgent)` (edge smoothing on headsets only);
+  2. two lines in `frame()` just before `// pass 1 color+depth, pass 2 normals, pass 3 pencil`: they set `window.__arKit` and call `window.__arDraw`. If a name in the kit is renamed in the page, update the kit line or the page stops drawing.
+- How it draws: the world is not scaled; each eye's position is multiplied by S (world units per real meter) and the view stays rigid. No pencil pass in the headset (no ink lines, haze, sky, stars, bloom, particles). The picture is linear with the page's exposure, as on the page.
+- Speed: the page is about 1.5 million triangles in 1,700 objects. When AR starts, still objects are fused into two merged meshes ("bake"), which takes a frame from about 3,000 draw calls to about 350. Characters, fires, water and anything that moves stay live. Detail steps down by itself if the frame rate stays under 30.
+- The square shown is x -47..52, z -52..52 (cut at the cliff's lip; at the fence, x -36, until the cliff is known). The cave stays hidden until it is known. Trees are cut at y = 8 unless the treetops are switched on.
+- The table's place is kept with a persistent anchor where the headset offers one; the size is kept in localStorage `forestAR`.
+- Tested only in an emulator (IWER, Quest 2 profile, software rendering). NOT yet tested on a real headset: frame rate, the persistent anchor and page load time in the Quest browser are unknown.
+- Not built yet: stepping into the map at life size, the sea and cliff face, hand tracking.
