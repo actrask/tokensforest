@@ -3561,12 +3561,16 @@ paintGlassEnv(1, 0);
 function tokenColors(root){ const COL = {Skin:0xa4b195, Shell:0x8a8361, Plastron:0xd3c69b, Blush:0xbfa494}, done = new Set();
   root.traverse(o => { if (!o.isMesh) return; const nm = o.userData.srcMat, c = COL[nm]; if (c === undefined) return;
     for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m.color) m.color.setHex(c);
+    if (nm === 'Blush'){ o.visible = false; return; }   /* the cheek patches are loose discs that poke through the cheeks: they only passed when they were nearly the skin's own color */
     if (nm === 'Blush' || (o.parent && o.parent.name === 'Head') || Array.isArray(o.material) || !o.geometry.attributes.position) return;
     if (!done.has(o.geometry)){ done.add(o.geometry); const p = o.geometry.attributes.position, col = new Float32Array(p.count*3);
       for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
         const big = 0.5 + 0.5*Math.sin(x*23 + 1.3)*Math.sin(y*19 + 0.7)*Math.sin(z*21 + 2.1), mid = 0.5 + 0.5*Math.sin(x*61 + y*47 + 0.4)*Math.sin(z*53 - y*39 + 1.9), fine = (Math.sin(x*913.7 + y*721.3 + z*533.9)*43758.5453) % 1;
         const k = (nm === 'Shell' ? 0.84 : 0.9) + (nm === 'Shell' ? 0.24 : 0.15)*big + 0.07*mid + 0.03*Math.abs(fine);
-        col[i*3] = k*(1 + 0.04*(big - 0.5)); col[i*3 + 1] = k; col[i*3 + 2] = k*(1 - 0.06*(big - 0.5)); }
+        col[i*3] = k*(1 + 0.04*(big - 0.5)); col[i*3 + 1] = k; col[i*3 + 2] = k*(1 - 0.06*(big - 0.5));
+        if (nm === 'Plastron'){ /* the belly plate is a separate shell laid over the body, and where the two cross the border is stepped, triangle by triangle. So its color fades to exactly the shell's own before it gets there: the plate reads as a soft oval and the stepped border has nothing to show. */
+          const rx = x/0.099, ry = (y - 0.1205)/0.1315, r = Math.sqrt(rx*rx + ry*ry), e = Math.min(1, Math.max(0, (r - 0.42)/0.36)), f = e*e*(3 - 2*e), ks = 0.84 + 0.24*big + 0.07*mid + 0.03*Math.abs(fine);
+          const S = [0x8a/0xd3*ks*(1 + 0.04*(big - 0.5)), 0x83/0xc6*ks, 0x61/0x9b*ks*(1 - 0.06*(big - 0.5))]; for (let j = 0; j < 3; j++) col[i*3 + j] += (S[j] - col[i*3 + j])*f; } }
       o.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
     o.material.vertexColors = true; o.material.needsUpdate = true; }); }
 /* Gage's hair: the spikes used to stick straight out of a bare scalp. Grow a real head of hair under them:
@@ -3901,7 +3905,7 @@ function tokenEyes(root){
     #include <opaque_fragment>`); }; cm.customProgramCacheKey = () => 'tokenCorneaEyeLight';
   cm.userData.keep = true; const cornea = new THREE.Mesh(gc, cm); cornea.name = 'Cornea'; cornea.renderOrder = 3; cornea.castShadow = false; cornea.userData.keep = true; cornea.layers.set(2); eye.parent.add(cornea);
   { const rm = new THREE.MeshStandardMaterial({color:0x2e2824, roughness:1, metalness:0}); rm.userData.keep = true;   // one soft dark pencil line around each eye, a little heavier along the top like a lash line
-    const rim = new THREE.Mesh(build(1, EYE_UP + 0.0023, 0.035, [0.955, 1.015, 0]), rm); rim.name = 'EyeRim'; rim.visible = false;   /* no dark geometry round the eye at all: open, it is just the eyeball; shut, just the dome */   /* a thin, even line all the way round: just the edge of a round eye, no heavy lid swept over the top */ rim.castShadow = false; rim.userData.keep = true; rim.layers.set(2); eye.parent.add(rim); }   // (layer 2: drawn, but no pencil outlines around the glassy layers: one clean outline is the eye's own edge)
+    const rim = new THREE.Mesh(build(1, EYE_UP + 0.0023, 0.035, [0.955, 1.015, 0]), rm); rim.name = 'EyeRim'; { const hs = eye.parent.children.find(o => o.isMesh && o.userData.srcMat === 'Skin'); if (hs) rim.material = hs.material; else rim.visible = false; }   /* no dark geometry round the eye at all. The rim stays, in the head's own skin: it is the lip of the socket, and it covers the stepped seam where the eyeball meets the head */   /* a thin, even line all the way round: just the edge of a round eye, no heavy lid swept over the top */ rim.castShadow = false; rim.userData.keep = true; rim.layers.set(2); eye.parent.add(rim); }   // (layer 2: drawn, but no pencil outlines around the glassy layers: one clean outline is the eye's own edge)
   { // a black fresnel layer under the clear cornea: the eye reads black, and the colored iris only shows looking straight into it (the glints stay on top)
     const tm = new THREE.ShaderMaterial({transparent:true, depthWrite:false,
       vertexShader:'varying vec3 vN, vV; void main(){ vec4 mv = modelViewMatrix*vec4(position, 1.); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }',
@@ -6446,7 +6450,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-04 d';
+const BUILD = '2026-12-04 e';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null};
 renderer.info.autoReset = false;
 function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
