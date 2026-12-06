@@ -27,7 +27,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', VER = '5.4';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
+  var KEY = 'forestAR', VER = '5.5';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
   var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
   var TESTS = ['everything', 'no small plants', 'no plants, no fused forest', 'only your room (passthrough)'];   // the test switch (thumbstick click): what each step leaves out, to see in the headset which part costs the frames
@@ -76,7 +76,7 @@
      In a headset browser the page loads the forest but never draws its full picture (the pencil passes alone bring a headset to a crawl).
      Behind this screen the world is kept current once a second, without drawing; "Open the full page anyway" brings the page back as on any other device. */
   var land = null, idle = {on:false, timer:0};
-  function idleDraw(){ if (A.on) return false; if (!idle.on) return false; clearTimeout(idle.timer); idle.timer = setTimeout(function(){ if (idle.on && !A.on && window.__arKit) requestAnimationFrame(window.__arKit.frame); }, 1000); return true; }   // the world's logic ran (frame() up to the headset hook); nothing is drawn; the next pass in a second
+  function idleDraw(){ if (A.on) return false; if (!idle.on) return false; clearTimeout(idle.timer); idle.timer = setTimeout(function(){ if (idle.on && !A.on && window.__arKit){ window.__arSlowTick = true; requestAnimationFrame(window.__arKit.frame); } }, 1000); return true; }   // the world's logic ran (frame() up to the headset hook); nothing is drawn; the next pass in a second
   function idleOn(){ idle.on = true; window.__arDraw = idleDraw; var b = document.getElementById('boot'); if (b) b.remove(); if (land){ land.style.display = 'flex'; if (bar && bar.parentNode !== land.box) land.box.insertBefore(bar, land.full); } document.body.classList.add('arLanding');
     if (window.__arKit) requestAnimationFrame(window.__arKit.frame); }
   function idleOff(){ idle.on = false; clearTimeout(idle.timer); if (window.__arDraw === idleDraw) window.__arDraw = null; if (land) land.style.display = 'none'; if (bar){ document.body.appendChild(bar); } document.body.classList.remove('arLanding'); if (window.__arKit) requestAnimationFrame(window.__arKit.frame); }
@@ -123,7 +123,7 @@
         K.camera.near = 0.05; K.camera.far = 30;   // real meters, for the headset
         var sc = K.sun.shadow.camera; sc.left = -62; sc.right = 62; sc.top = 62; sc.bottom = -62; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = 0.11; K.sun.shadow.autoUpdate = false;
         if (K.WX_LEAVES && K.WX_LEAVES.mesh){ A.save.leaves = [K.WX_LEAVES.mesh, K.WX_LEAVES.mesh.layers.mask]; K.WX_LEAVES.mesh.layers.set(31); }   // no falling leaves on the table
-        A.save.sunRadius = K.sun.shadow.radius; K.sun.shadow.radius = 1.5; K.sun.castShadow = true;   // the sun (or moon) throws shadows on the table with the engine's standard soft filter: the page's own soft shadows look up the shadow map 48 times a pixel, far too dear for a headset
+        K.sun.castShadow = false;   // no shadow map in the headset (redrawing it cost the headset its smoothness in build 5.4): sun and shadow are worked out once for each point of the fused forest instead, see relight()   // the sun (or moon) throws shadows on the table with the engine's standard soft filter: the page's own soft shadows look up the shadow map 48 times a pixel, far too dear for a headset
         K.scene.traverse(function(o){
           if (o.isLight && o !== K.sun && !o.isHemisphereLight && !o.isAmbientLight){ A.save.lit.push([o, o.visible]); o.visible = false; }   // one sun (or moon) and the sky light the table; the twenty small lights are left out
           if (o.isMesh && !o.isInstancedMesh && o.material && o.material.userData && o.material.userData.proc && o.geometry){ var gg = o.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius > 20){ A.save.ground.push([o, o.layers.mask]); o.layers.set(31); } }   // the wide ground (240,000 triangles, a costly coat) is left out: a light sheet of the same shape stands in for it
@@ -153,7 +153,7 @@
     if (A.card){ K.scene.remove(A.card.mesh); A.card.tex.dispose(); A.card.mesh.geometry.dispose(); A.card.mesh.material.dispose(); A.card = null; }
     if (A.skirt){ K.scene.remove(A.skirt); A.skirt.geometry.dispose(); A.skirt.material.dispose(); A.skirt = null; }
     if (A.sheet){ K.scene.remove(A.sheet); A.sheet.geometry.dispose(); A.sheet.material.dispose(); A.sheet = null; }
-    K.scene.fog = null; A.fog = null;
+    K.scene.fog = null; A.fog = null; if (A.dome){ if (A.dome.parent) A.dome.parent.remove(A.dome); A.dome.geometry.dispose(); A.dome.material.dispose(); A.dome = null; }
     if (s){
       if (s.chunk) K.THREE.ShaderChunk.tonemapping_pars_fragment = s.chunk;
       K.FREE.on = s.free; K.DIR.on = s.dir; K.PEEK.on = s.peek; K.scene.background = s.bg;
@@ -174,6 +174,7 @@
   }
   function tick(time, xrFrame){
     if (!A.on || !xrFrame) return;
+    var nT = performance.now(); window.__arSlowTick = nT - (A.slowAt || 0) > 1000; if (window.__arSlowTick) A.slowAt = nT;   // (the page sets its lamps' brightness for the hour once a second while the headset draws)
     A.inXR = true; A.frame = xrFrame; A.rt = A.K.renderer.getRenderTarget(); var tk0 = performance.now(); A.tDraw = 0;
     try { A.K.frame(); } catch (e) { if (!A.err){ A.err = 1; console.error('[ar] frame', e); } } finally { A.inXR = false; A.frame = null; }
     A.secN++; if (A.secN >= 60){ var ks = Object.keys(A.secs).map(function(k){ return [k, A.secs[k]/A.secN]; }).sort(function(a, b){ return b[1] - a[1]; }); A.secShow = ks.slice(0, 3); A.secs = {}; A.secN = 0; }
@@ -206,11 +207,11 @@
     // first frame with a head pose: set the map down in front of the viewer, at coffee-table height, until told otherwise
     if (!A.placed){ var vp = f.getViewerPose(ref); if (vp){ var o = vp.transform.orientation, hy = yawOf(o), hp = vp.transform.position;
         P.x = hp.x - Math.sin(hy)*0.9; P.z = hp.z - Math.cos(hy)*0.9; P.y = Math.max(0.3, Math.min(0.45, hp.y - 0.5)); P.yaw = hy; A.placed = true; restoreAnchor(); } }
-    var hands = [], st = {rx:0, ry:0};
+    var hands = [], st = {rx:0, ry:0, lx:0, ly:0};
     for (var i = 0; i < s.inputSources.length; i++){ var src = s.inputSources[i], gp = src.gamepad; if (!gp || !src.gripSpace) continue;
       var pose = f.getPose(src.gripSpace, ref); var b = gp.buttons, ax = gp.axes;
       var h = {id:src.handedness, grip:!!(b[1] && b[1].pressed), pos:pose ? pose.transform.position : null, yaw:pose ? yawOf(pose.transform.orientation) : 0};
-      if (ax.length >= 4){ if (Math.abs(ax[2]) > 0.25) st.rx += ax[2]; if (Math.abs(ax[3]) > 0.25) st.ry += ax[3]; }
+      if (ax.length >= 4){ var sx = Math.abs(ax[2]) > 0.2 ? ax[2] : 0, sy = Math.abs(ax[3]) > 0.2 ? ax[3] : 0; if (src.handedness === 'left'){ st.lx += sx; st.ly += sy; } else { st.rx += sx; st.ry += sy; } }
       var k4 = 'a' + src.handedness, k5 = 'b' + src.handedness, p4 = !!(b[4] && b[4].pressed), p5 = !!(b[5] && b[5].pressed);
       var k0 = 't' + src.handedness, p0 = !!(b[0] && b[0].pressed), k3 = 's' + src.handedness, p3 = !!(b[3] && b[3].pressed);
       if (p3 && !A.btn[k3]){ A.test = ((A.test || 0) + 1) % TESTS.length; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.lastNow = 0; A.gpuMs = 0; } A.btn[k3] = p3;
@@ -232,7 +233,15 @@
       P.x = mx + ox2*c2 + oz2*s2; P.z = mz - ox2*s2 + oz2*c2; P.y = my + (g.P0.y - g.m0.y)*sc; P.yaw = g.P0.yaw + d2; P.size = size; }
     else {
       if (A.anchor && A.anchor.anchorSpace){ var ap = null; try { ap = f.getPose(A.anchor.anchorSpace, ref); } catch (e) {} if (ap){ P.x = ap.transform.position.x; P.y = ap.transform.position.y; P.z = ap.transform.position.z; P.yaw = yawOf(ap.transform.orientation); } }
-      if (st.rx || st.ry){ P.yaw -= st.rx*dt*1.2; P.y = Math.max(0, Math.min(2.2, P.y - st.ry*dt*0.3)); A.anchor = null; A.anchorWant++; A.nudge = performance.now(); }
+      if (st.rx || st.ry || st.lx || st.ly){
+        var vp3 = f.getViewerPose(ref), hp3 = vp3 ? vp3.transform.position : {x:P.x, z:P.z}, hy3 = vp3 ? yawOf(vp3.transform.orientation) : 0;
+        if (st.lx || st.ly){   // left stick: you move over the forest the way you are looking (the forest slides the other way), faster when it is large
+          var sp = Math.max(0.15, 0.3*P.size)*dt, fw = -st.ly*sp, rt = st.lx*sp;
+          P.x += Math.sin(hy3)*fw - Math.cos(hy3)*rt; P.z += Math.cos(hy3)*fw + Math.sin(hy3)*rt; }
+        if (st.rx){ var d3 = -st.rx*dt*1.1, c3 = Math.cos(d3), s3 = Math.sin(d3), ox3 = P.x - hp3.x, oz3 = P.z - hp3.z;   // right stick, sideways: you turn where you stand
+          P.x = hp3.x + ox3*c3 + oz3*s3; P.z = hp3.z - ox3*s3 + oz3*c3; P.yaw += d3; }
+        if (st.ry) P.y = Math.max(-1.5, Math.min(2.2, P.y - st.ry*dt*0.4));   // right stick, up and down: the forest rises or sinks
+        A.anchor = null; A.anchorWant++; A.nudge = performance.now(); }
       else if (A.nudge && performance.now() - A.nudge > 600){ A.nudge = 0; savePlace(); dropAnchor(); }
     }
   }
@@ -300,11 +309,11 @@
         b.idx[b.i++] = base + a; b.idx[b.i++] = base + (flip ? c2 : bq); b.idx[b.i++] = base + (flip ? bq : c2); }
       b.v += cnt; hidden.set(o, o.layers.mask); mats.set(o, Float64Array.from(e.elements));
     });
-    var tAO = performance.now(); heightMap(B0, bk.reduce(function(a, b){ return b ? (a.length ? concatF(a, b.pos) : b.pos) : a; }, new Float32Array(0)));
+    var tAO = performance.now(); heightMap(B0, bk);
     var meshes = [], tris = 0;
     bk.forEach(function(b, k){ if (!b || !b.i) return;
       var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(b.pos, 3)); g.setAttribute('normal', new T.BufferAttribute(b.nor, 3, true)); g.setAttribute('color', new T.BufferAttribute(b.col, 3, true));
-      g.setIndex(new T.BufferAttribute(b.i === b.idx.length ? b.idx : b.idx.subarray(0, b.i), 1)); g.setAttribute('skyVis', new T.BufferAttribute(skyVisFor(b.pos), 1));
+      g.setIndex(new T.BufferAttribute(b.i === b.idx.length ? b.idx : b.idx.subarray(0, b.i), 1)); g.setAttribute('skyVis', new T.BufferAttribute(skyVisFor(b.pos), 1)); addLit(g);
       var mt = new T.MeshLambertMaterial({vertexColors:true, side:k ? T.DoubleSide : T.FrontSide}); try { K.patchRim(mt, K.WORLD_MUL); } catch (e) {} skyVisMat(mt);
       var me = new T.Mesh(g, mt); me.frustumCulled = false; me.castShadow = me.receiveShadow = true; me.userData.arOwn = true; me.userData.side = mt.side; me.name = 'ARBake' + k; K.scene.add(me); meshes.push(me); tris += b.i/3; });
     hidden.forEach(function(mask, o){ o.layers.set(31); });   // out of every camera's sight, without touching .visible (the page switches that itself)
@@ -316,16 +325,54 @@
         if (keep !== i){ a.copyWithin(keep*16, j, j + 16); if (ic) ic.array.copyWithin(keep*ci, i*ci, i*ci + ci); } keep++; }
       im.needsUpdate = true; if (ic) ic.needsUpdate = true; o.count = Math.max(0, Math.round(keep*tier.grass)); });   // plants in clumps (instanced): only those standing on the square
     A.bake = {meshes:meshes, hidden:hidden, mats:mats, n:src.length, tris:Math.round(tris), skipped:skipped, ms:Math.round(performance.now() - t0), aoMs:Math.round(performance.now() - tAO)};
-    pickLamps(B0);
+    A.relit = null; A.relitAt = 0;
     A.bakedSize = A.place.size; A.lastBake = performance.now(); A.rebake = false; A.shadowT = -99; A.fpsN = 0; A.fpsT = 0; A.lastNow = 0;
-    sides(); buildSkirt(B0); buildSheet(B0);
+    sides(); buildSkirt(B0); buildSheet(B0); A.relit = null; A.relitAt = 0;
   }
-  /* the two strongest lamps or fires standing on the square stay lit (no shadows of their own); the rest stay dark */
-  function pickLamps(B0){
-    var K = A.K, T = K.THREE, v = new T.Vector3(), c = [];
-    A.save.lit.forEach(function(p){ var L = p[0]; if (!L.isPointLight && !L.isSpotLight) return; L.getWorldPosition(v); if (v.x < B0.x0 || v.x > B0.x1 || v.z < B0.z0 || v.z > B0.z1) return; c.push([L, p[1]]); });
-    c.sort(function(a, b){ return (b[0].intensity*(b[0].distance || 10)) - (a[0].intensity*(a[0].distance || 10)); });
-    A.lamps = c.slice(0, 2).map(function(x){ return x[0]; }); A.lampsAll = c.map(function(x){ return x[0]; });
+  /* sun and lamp light, worked out per point of the fused forest and the ground (no shadow map, no extra lights in the headset):
+     sun visibility is found by walking toward the sun over the height map; each lamp or fire on the square adds its light by distance and facing.
+     It is worked out again every 20 s, spread over a few frames, so the sun's slow travel and the lamps coming on at dusk are followed. */
+  function addLit(g){ var c = g.attributes.position.count; g.setAttribute('sunVis', new A.K.THREE.BufferAttribute(new Float32Array(c).fill(1), 1)); g.setAttribute('lampIrr', new A.K.THREE.BufferAttribute(new Float32Array(c*3), 3)); }
+  function lampList(B0){
+    var K = A.K, T = K.THREE, v = new T.Vector3(), d = new T.Vector3(), out = [];
+    A.save.lit.forEach(function(p){ var L = p[0]; if (!(L.isPointLight || L.isSpotLight) || !(L.intensity > 0)) return; L.getWorldPosition(v); var R = L.distance || 12;
+      if (v.x < B0.x0 - R || v.x > B0.x1 + R || v.z < B0.z0 - R || v.z > B0.z1 + R) return;
+      var o = {x:v.x, y:v.y, z:v.z, r:L.color.r*L.intensity, g:L.color.g*L.intensity, b:L.color.b*L.intensity, dist:L.distance || 0, decay:L.decay == null ? 2 : L.decay, spot:null};
+      if (L.isSpotLight){ L.target.getWorldPosition(d); d.sub(v).normalize(); o.spot = {x:d.x, y:d.y, z:d.z, c0:Math.cos(L.angle), c1:Math.cos(L.angle*(1 - (L.penumbra || 0)))}; }
+      out.push(o); });
+    return out;
+  }
+  var SUN_D = [0.2, 0.4, 0.65, 0.95, 1.3, 1.75, 2.3, 3, 3.9, 5, 6.5, 8.5, 11, 15, 20];
+  function hAt(M, x, z){ var fx = (x - M.x0)/M.cs - 0.5, fz = (z - M.z0)/M.cs - 0.5, i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
+    if (i < 0 || j < 0 || i >= M.N - 1 || j >= M.N - 1) return -1e9; var k = j*M.N + i, H = M.H;
+    return (H[k]*(1 - tx) + H[k + 1]*tx)*(1 - tz) + (H[k + M.N]*(1 - tx) + H[k + M.N + 1]*tx)*tz; }   // (smooth between cells, so shadow edges are not stair-stepped)
+  function sunAt(x, y, z, sd){
+    var M = A.hm; if (!M || sd.y <= 0.02) return 0; var hz = Math.hypot(sd.x, sd.z); if (hz < 1e-4) return 1; var ux = sd.x/hz, uz = sd.z/hz, rise = sd.y/hz, occ = 0;
+    for (var i = 0; i < SUN_D.length; i++){ var r = SUN_D[i], h = hAt(M, x + ux*r, z + uz*r); if (h < -1e8) break;
+      var over = h - (y + 0.12 + rise*r); if (over > 0){ occ = Math.max(occ, Math.min(1, over/(0.5 + 0.06*r))); if (occ >= 1) break; } }   // (the edge softens with distance from what casts it, as a real shadow's does)
+    return 1 - occ;
+  }
+  function relightGeo(g, from, to, sd, lamps){
+    var P = g.attributes.position.array, N = g.attributes.normal ? g.attributes.normal : null, sv = g.attributes.sunVis.array, li = g.attributes.lampIrr.array, nx, ny, nz;
+    for (var i = from; i < to; i++){ var x = P[i*3], y = P[i*3 + 1], z = P[i*3 + 2];
+      sv[i] = sunAt(x, y, z, sd);
+      if (N){ nx = N.getX(i); ny = N.getY(i); nz = N.getZ(i); } else { nx = 0; ny = 1; nz = 0; }
+      var r = 0, gg = 0, b = 0;
+      for (var k = 0; k < lamps.length; k++){ var L = lamps[k], dx = L.x - x, dy = L.y - y, dz = L.z - z, dd = Math.sqrt(dx*dx + dy*dy + dz*dz) || 1e-3;
+        if (L.dist && dd > L.dist) continue;
+        var nl = (nx*dx + ny*dy + nz*dz)/dd; if (nl <= 0) continue;
+        var att = 1/Math.max(Math.pow(dd, L.decay), 0.01); if (L.dist){ var q = Math.max(0, 1 - Math.pow(dd/L.dist, 4)); att *= q*q; }
+        if (L.spot){ var sc = -(dx*L.spot.x + dy*L.spot.y + dz*L.spot.z)/dd; if (sc <= L.spot.c0) continue; att *= Math.min(1, (sc - L.spot.c0)/Math.max(1e-4, L.spot.c1 - L.spot.c0)); }
+        var f = nl*att; r += L.r*f; gg += L.g*f; b += L.b*f; }
+      li[i*3] = r; li[i*3 + 1] = gg; li[i*3 + 2] = b; }
+  }
+  function relightStep(now){   // a share of the forest's points each frame; when all are done the new light is shown at once
+    var K = A.K; if (!A.bake || !A.hm) return;
+    var geos = A.bake.meshes.map(function(m){ return m.geometry; }); if (A.sheet) geos.push(A.sheet.geometry);
+    if (!A.relit){ if (now - (A.relitAt || 0) < (A.relitAt ? 20000 : 0)) return; A.relit = {gi:0, i:0, sd:K.sunDir.clone(), lamps:lampList(bounds()), t0:now}; }
+    var J = A.relit, budget = 12000;
+    while (budget > 0 && J.gi < geos.length){ var g = geos[J.gi], n = g.attributes.position.count, to = Math.min(n, J.i + budget); relightGeo(g, J.i, to, J.sd, J.lamps); budget -= to - J.i; J.i = to; if (J.i >= n){ J.gi++; J.i = 0; } }
+    if (J.gi >= geos.length){ geos.forEach(function(g){ g.attributes.sunVis.needsUpdate = true; g.attributes.lampIrr.needsUpdate = true; }); A.relitAt = now; A.lampN = J.lamps.length; A.relit = null; }
   }
   function concatF(a, b){ var c = new Float32Array(a.length + b.length); c.set(a); c.set(b, a.length); return c; }
   function drift(){   // has anything we fused since moved, appeared or gone? then it becomes live and the rest is fused again
@@ -335,12 +382,21 @@
   }
   /* ambient occlusion as real sky visibility: a height map of everything fused (and the ground) is made over the square, and for each point the horizon is
      found in eight directions; the part of the sky it can still see darkens only the sky's light (the indirect light), never the sun's */
-  function heightMap(B0, pts){
-    var K = A.K, N = 192, cs = (B0.x1 - B0.x0)/N, H = new Float32Array(N*N), i, j;
+  function heightMap(B0, bk){   // the top of everything fused, cell by cell, filled from whole triangles (not only their corners), over the ground
+    var K = A.K, N = 256, cs = (B0.x1 - B0.x0)/N, H = new Float32Array(N*N), i, j;
     for (j = 0; j < N; j++) for (i = 0; i < N; i++) H[j*N + i] = K.G(B0.x0 + (i + 0.5)*cs, B0.z0 + (j + 0.5)*cs);
-    for (var p = 0; p < pts.length; p += 3){ var ci = Math.floor((pts[p] - B0.x0)/cs), cj = Math.floor((pts[p + 2] - B0.z0)/cs); if (ci < 0 || cj < 0 || ci >= N || cj >= N) continue; var k = cj*N + ci; if (pts[p + 1] > H[k]) H[k] = pts[p + 1]; }
-    var H2 = H.slice(); for (j = 1; j < N - 1; j++) for (i = 1; i < N - 1; i++){ var k2 = j*N + i, m = H[k2]; m = Math.max(m, Math.min(H[k2 - 1], H[k2 + 1])); m = Math.max(m, Math.min(H[k2 - N], H[k2 + N])); H2[k2] = m; }   // (close one-cell gaps between splatted points)
-    A.hm = {H:H2, N:N, cs:cs, x0:B0.x0, z0:B0.z0};
+    bk.forEach(function(b){ if (!b) return; var P = b.pos, I = b.idx, n = b.i;
+      for (var t = 0; t < n; t += 3){ var a = I[t]*3, c = I[t + 1]*3, d = I[t + 2]*3;
+        var ax = (P[a] - B0.x0)/cs - 0.5, az = (P[a + 2] - B0.z0)/cs - 0.5, cx = (P[c] - B0.x0)/cs - 0.5, cz = (P[c + 2] - B0.z0)/cs - 0.5, dx = (P[d] - B0.x0)/cs - 0.5, dz = (P[d + 2] - B0.z0)/cs - 0.5;
+        var i0 = Math.max(0, Math.ceil(Math.min(ax, cx, dx))), i1 = Math.min(N - 1, Math.floor(Math.max(ax, cx, dx))), j0 = Math.max(0, Math.ceil(Math.min(az, cz, dz))), j1 = Math.min(N - 1, Math.floor(Math.max(az, cz, dz)));
+        var hm = Math.max(P[a + 1], P[c + 1], P[d + 1]);
+        if (i1 < i0 || j1 < j0){ var ri = Math.round((ax + cx + dx)/3), rj = Math.round((az + cz + dz)/3); if (ri >= 0 && rj >= 0 && ri < N && rj < N && hm > H[rj*N + ri]) H[rj*N + ri] = hm; continue; }   // (smaller than a cell: its highest corner)
+        var den = (cz - dz)*(ax - dx) + (dx - cx)*(az - dz); if (Math.abs(den) < 1e-9) continue;
+        for (var jj = j0; jj <= j1; jj++) for (var ii = i0; ii <= i1; ii++){
+          var w1 = ((cz - dz)*(ii - dx) + (dx - cx)*(jj - dz))/den, w2 = ((dz - az)*(ii - dx) + (ax - dx)*(jj - dz))/den, w3 = 1 - w1 - w2;
+          if (w1 < -0.02 || w2 < -0.02 || w3 < -0.02) continue;
+          var hh = w1*P[a + 1] + w2*P[c + 1] + w3*P[d + 1], k = jj*N + ii; if (hh > H[k]) H[k] = hh; } } });
+    A.hm = {H:H, N:N, cs:cs, x0:B0.x0, z0:B0.z0};
   }
   var SKY_D = [0.35, 0.7, 1.2, 1.9, 2.8, 4, 5.6, 7.5], SKY_A = [];
   for (var sa = 0; sa < 8; sa++) SKY_A.push([Math.cos(sa*Math.PI/4 + 0.2), Math.sin(sa*Math.PI/4 + 0.2)]);
@@ -357,19 +413,19 @@
   function skyVisFor(pos, n){ var c = pos.length/3, out = new Float32Array(c); for (var i = 0; i < c; i++) out[i] = skyAt(pos[i*3], pos[i*3 + 1], pos[i*3 + 2]); return out; }
   function skyVisMat(mt){ var prev = mt.onBeforeCompile, key = mt.customProgramCacheKey;
     mt.onBeforeCompile = function(sh, rr){ if (prev) prev.call(this, sh, rr);
-      sh.vertexShader = 'attribute float skyVis; varying float vSkyVis;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSkyVis = skyVis;');
-      sh.fragmentShader = 'varying float vSkyVis;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= vSkyVis;'); };
-    mt.customProgramCacheKey = function(){ return (key ? key.call(this) : '') + '|skyVis'; }; }
+      sh.vertexShader = 'attribute float skyVis; attribute float sunVis; attribute vec3 lampIrr; varying float vSkyVis; varying float vSunVis; varying vec3 vLampIrr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSkyVis = skyVis; vSunVis = sunVis; vLampIrr = lampIrr;');
+      sh.fragmentShader = 'varying float vSkyVis; varying float vSunVis; varying vec3 vLampIrr;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= vSkyVis; reflectedLight.directDiffuse *= vSunVis; reflectedLight.directDiffuse += vLampIrr*BRDF_Lambert(diffuseColor.rgb);'); };   // (the sun is the only direct light drawn in the headset, so its shadow scales all of the direct light)
+    mt.customProgramCacheKey = function(){ return (key ? key.call(this) : '') + '|lit'; }; }
   /* the ground itself: a light sheet over the square, shaped by the page's own height function, a little darker and cooler down in the creek bed */
   function buildSheet(B0){
     var K = A.K, T = K.THREE; if (A.sheet){ K.scene.remove(A.sheet); A.sheet.geometry.dispose(); A.sheet.material.dispose(); A.sheet = null; }
-    var n = Math.max(40, Math.min(150, Math.round(B0.span/0.32))), pos = new Float32Array((n + 1)*(n + 1)*3), col = new Float32Array((n + 1)*(n + 1)*3), idx = new Uint32Array(n*n*6), k = 0, q = 0;
+    var n = Math.max(60, Math.min(200, Math.round(B0.span/0.22))), pos = new Float32Array((n + 1)*(n + 1)*3), col = new Float32Array((n + 1)*(n + 1)*3), idx = new Uint32Array(n*n*6), k = 0, q = 0;
     for (var j = 0; j <= n; j++) for (var i = 0; i <= n; i++){ var x = B0.x0 + (B0.x1 - B0.x0)*i/n, z = B0.z0 + (B0.z1 - B0.z0)*j/n, y = K.G(x, z);
       var h = Math.sin(x*12.9898 + z*78.233)*43758.5453; h = h - Math.floor(h); var v = 0.9 + 0.2*h, wet = Math.max(0, Math.min(1, (-0.35 - y)/0.5));
       pos[k] = x; pos[k + 1] = y - 0.015; pos[k + 2] = z; col[k] = EARTH[0]*v*(1 - 0.45*wet); col[k + 1] = EARTH[1]*v*(1 - 0.38*wet); col[k + 2] = EARTH[2]*v*(1 - 0.25*wet); k += 3; }
     for (var j2 = 0; j2 < n; j2++) for (var i2 = 0; i2 < n; i2++){ var a = j2*(n + 1) + i2, b = a + 1, c = a + n + 1, d = c + 1; idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; }
     var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals();
-    var gm = new T.MeshLambertMaterial({vertexColors:true, polygonOffset:true, polygonOffsetFactor:2, polygonOffsetUnits:8}); skyVisMat(gm); g.setAttribute('skyVis', new T.BufferAttribute(skyVisFor(pos, n), 1));   // (pushed just behind the true ground in depth: pads, leaves and roots laid on it never trade places with it as the head moves)
+    var gm = new T.MeshLambertMaterial({vertexColors:true, polygonOffset:true, polygonOffsetFactor:2, polygonOffsetUnits:8}); skyVisMat(gm); g.setAttribute('skyVis', new T.BufferAttribute(skyVisFor(pos, n), 1)); addLit(g);   // (pushed just behind the true ground in depth: pads, leaves and roots laid on it never trade places with it as the head moves)
     var m = new T.Mesh(g, gm); m.receiveShadow = true; m.userData.arOwn = true; m.frustumCulled = false; m.name = 'ARGround'; K.scene.add(m); A.sheet = m;
   }
   /* the cut edge of the ground: a low wall of earth around the square, so the model reads as a slab and not as a floating sheet */
@@ -389,9 +445,10 @@
   function makeCard(){
     var K = A.K, T = K.THREE, c = document.createElement('canvas'); c.width = 768; c.height = 520;
     var tex = new T.CanvasTexture(c); tex.colorSpace = T.NoColorSpace; tex.generateMipmaps = true; tex.minFilter = T.LinearMipmapLinearFilter;
-    var mat = new T.ShaderMaterial({uniforms:{map:{value:tex}}, transparent:true, depthWrite:false, side:T.DoubleSide,
+    var mat = new T.ShaderMaterial({uniforms:{map:{value:tex}}, transparent:true, depthWrite:true, side:T.DoubleSide,   // (it writes depth, so the room dimmer goes around it, not over it)
+
       vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }',
-      fragmentShader:'uniform sampler2D map; varying vec2 vUv; void main(){ gl_FragColor = texture2D(map, vUv); }'});
+      fragmentShader:'uniform sampler2D map; varying vec2 vUv; void main(){ vec4 c = texture2D(map, vUv); if (c.a < 0.03) discard; gl_FragColor = c; }'});
     var mesh = new T.Mesh(new T.PlaneGeometry(1, 520/768), mat); mesh.userData.arOwn = true; mesh.frustumCulled = false; mesh.renderOrder = 999; mesh.name = 'ARCard'; K.scene.add(mesh);
     A.card = {c:c, tex:tex, mesh:mesh, at:0}; drawCard();
   }
@@ -399,8 +456,8 @@
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
     g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText("Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER, W - 120, 56); g.fillStyle = '#efe6d6';
-    g.font = '500 25px system-ui, sans-serif'; var L = [['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Thumbstick', 'turn, raise or lower'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
-    L.forEach(function(l, i){ var y = 100 + i*38; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
+    g.font = '500 25px system-ui, sans-serif'; var L = [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
+    L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
     g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (P ? Math.round(P.size*39.37) + ' in across' : '') + (B ? '' : ' · preparing the forest…'), 34, H - 58);
@@ -438,14 +495,14 @@
     // the page's own camera tricks stay out of it
     K.OCC.a.value.set(0, -999, 0); K.OCC.b.value.set(0, -999, 0);
     K.scene.background = null; r.toneMappingExposure = K.post.uniforms.expo.value;
+    if (!A.dome){ A.dome = new T.Mesh(new T.SphereGeometry(1, 24, 12), new T.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0, side:T.BackSide, depthWrite:false, fog:false})); A.dome.userData.arOwn = true; A.dome.frustumCulled = false; A.dome.name = 'ARDimmer'; }
+    A.dim = 0.08 + 0.62*(1 - Math.max(0, Math.min(1, dayAmt)));   // your room dims as night falls (a dark see-through shell around you, behind the forest)
     if (!A.fog){ A.fog = new T.Fog(0xffffff, 1, 2); }   // atmosphere: the page's own haze color, laid across the depth of the table (the far side reads farther away)
     K.scene.fog = A.fog;
     for (var li = 0; li < A.save.lit.length; li++) A.save.lit[li][0].visible = false;
-    if (A.lamps) for (var lj = 0; lj < A.lamps.length; lj++){ var Lp = A.lamps[lj]; Lp.visible = true; Lp.castShadow = false; }   // (the page sets their brightness for the hour; their shadows stay off)
     // one light throws shadows over the whole table, refreshed now and then (the forest is still; only two small figures move)
-    var sc2 = K.sun.shadow.camera, hh = B0.span*0.75; if (sc2.right !== hh){ sc2.left = -hh; sc2.right = hh; sc2.top = hh; sc2.bottom = -hh; sc2.updateProjectionMatrix(); }
     var sd = K.sunDir; K.sun.position.set(B0.cx + sd.x*90, sd.y*90, B0.cz + sd.z*90); K.sun.target.position.set(B0.cx, 0, B0.cz); K.sun.target.updateMatrixWorld();
-    if (t - A.shadowT > TIERS[A.tier].shadowEvery || t < A.shadowT){ A.shadowT = t; K.sun.shadow.needsUpdate = true; }
+    relightStep(now);
     // the square of ground that is shown
     planes[0].set(_p.set(1, 0, 0), -B0.x0); planes[1].set(_p.set(-1, 0, 0), B0.x1); planes[2].set(_p.set(0, 0, 1), -B0.z0); planes[3].set(_p.set(0, 0, -1), B0.z1); planes[4].set(_p.set(0, 1, 0), -YB); planes[5].set(_p.set(0, -1, 0), A.tops ? 500 : YTOP);
     r.clippingPlanes = planes; A.cutU.value.set(B0.x0, B0.x1, B0.z0, B0.z1);
@@ -457,6 +514,7 @@
       c.matrixWorld.compose(_p, _q, _s.set(1, 1, 1)); c.matrixWorldInverse.copy(c.matrixWorld).invert();
       c.projectionMatrix.elements[14] *= S; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     xc.matrixWorld.decompose(K.camera.position, K.camera.quaternion, K.camera.scale); K.camera.updateMatrixWorld(true);
+    if (A.dome){ A.dome.position.copy(K.camera.position); A.dome.scale.setScalar(6*S); A.dome.material.opacity = A.dim; }
     { var hz = K.post.uniforms.hazeCol && K.post.uniforms.hazeCol.value, dC = Math.hypot(K.camera.position.x - B0.cx, K.camera.position.y - YB, K.camera.position.z - B0.cz); if (hz) A.fog.color.copy(hz); A.fog.near = Math.max(0, dC - B0.span*0.35); A.fog.far = A.fog.near + B0.span*2.6; }
     // the card stands at the far edge of the map, facing the viewer
     if (A.card){ var m = A.card.mesh; m.visible = A.cardOn; if (A.cardOn){ var w = 0.42*S, back = P.size*0.5 + 0.06;
@@ -466,7 +524,9 @@
     A.save.grass.forEach(function(p){ if (tl >= 1){ if (p[0].count){ p[4] = p[0].count; p[0].count = 0; } } else if (p[4] != null){ p[0].count = p[4]; p[4] = null; } });
     if (A.bake) A.bake.meshes.forEach(function(m){ m.visible = tl < 2; });
     var gq = gpuBegin(r), td0 = performance.now();
-    try { if (tl >= 3){ A.empty = A.empty || new T.Scene(); if (A.card) A.empty.add(A.card.mesh); r.render(A.empty, K.camera); K.scene.add(A.card.mesh); } else r.render(K.scene, K.camera); } finally { r.xr.enabled = false; }
+    try { if (tl >= 3){ A.empty = A.empty || new T.Scene(); if (A.card) A.empty.add(A.card.mesh); r.render(A.empty, K.camera); K.scene.add(A.card.mesh); } else r.render(K.scene, K.camera);
+      if (A.dome && A.dim > 0.02){ A.domeScene = A.domeScene || new T.Scene(); if (A.dome.parent !== A.domeScene) A.domeScene.add(A.dome); var ac = r.autoClear, cp = r.clippingPlanes; r.autoClear = false; r.clippingPlanes = []; r.render(A.domeScene, K.camera); r.autoClear = ac; r.clippingPlanes = cp; } }   // the room dimmer: drawn after the forest, unclipped, only where the forest left the view open
+    finally { r.xr.enabled = false; }
     gpuEnd(r, gq); A.tDraw = performance.now() - td0;
     A.info = {calls:r.info.render.calls, tris:r.info.render.triangles};
     return true;
