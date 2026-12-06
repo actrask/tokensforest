@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Send log · Token's Forest</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0d1322;color:#e8edff;font:16px/1.5 Nunito,system-ui,sans-serif;text-align:center}
+main{max-width:440px;padding:28px}h1{font-size:20px;margin:0 0 10px}#code{font:800 40px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.12em;margin:18px 0 8px;user-select:all;-webkit-user-select:all}
+button{font:700 15px Nunito,system-ui,sans-serif;padding:10px 18px;border-radius:10px;border:0;background:#dfe7ff;color:#0c1226}p{opacity:.85}</style></head>
+<body><main><h1>Sending the log</h1><p id="msg">One moment…</p><div id="code"></div><p id="after" hidden>Paste this code to Claude in your chat. The log is kept for 30 days.</p><button id="copy" hidden>Copy code</button></main>
+<script>
+// The Claude version of the page can't send to this site itself, so its "Send log" button opens this page with the log, packed, after the #.
+(async function(){
+  var msg = document.getElementById('msg'), el = document.getElementById('code');
+  try {
+    var h = location.hash.slice(1); if (!h) { msg.textContent = 'There is no log in this link. Open it from the Send log button.'; return; }
+    var b64 = h.replace(/-/g, '+').replace(/_/g, '/'); while (b64.length % 4) b64 += '=';
+    var bin = atob(b64), by = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) by[i] = bin.charCodeAt(i);
+    var txt = await new Response(new Blob([by]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    var r = await fetch('/api/report', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({report: JSON.parse(txt)})});
+    var j = await r.json(); if (!j.code) throw new Error(j.error || 'The site did not take it.');
+    history.replaceState(null, '', location.pathname);
+    msg.textContent = 'Sent. Your code:'; el.textContent = j.code; document.getElementById('after').hidden = false;
+    var c = document.getElementById('copy'); c.hidden = false; c.onclick = function(){ navigator.clipboard.writeText(j.code).then(function(){ c.textContent = 'Copied'; }, function(){}); };
+  } catch (e) { msg.textContent = 'Could not send it: ' + (e && e.message || e); }
+})();
+</script></body></html>

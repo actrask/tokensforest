@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Token&#39;s Forest</title>
+<script>/* the page's own log, from the first moment it loads: errors, warnings, failed files and notable events, kept for the Send log button (last 150 of each) */
+(function(){ var L = window.__LOG = {err:[], ev:[], t0:Date.now()}, cap = function(a, o){ a.push(o); if (a.length > 150) a.shift(); }, now = function(){ return Math.round(performance.now()); };
+  window.__ev = function(kind, msg){ cap(L.ev, {t:now(), kind:String(kind), msg:String(msg).slice(0, 300)}); };
+  window.addEventListener('error', function(e){ var tg = e.target; if (tg && tg !== window && (tg.src || tg.href)) cap(L.err, {t:now(), kind:'file failed', msg:String(tg.src || tg.href).slice(0, 300)});
+    else cap(L.err, {t:now(), kind:'error', msg:String(e.message || e.error).slice(0, 400), at:(e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno, stack:String(e.error && e.error.stack || '').slice(0, 900)}); }, true);
+  window.addEventListener('unhandledrejection', function(e){ var r = e.reason; cap(L.err, {t:now(), kind:'promise', msg:String(r && r.message || r).slice(0, 400), stack:String(r && r.stack || '').slice(0, 900)}); });
+  ['error', 'warn'].forEach(function(k){ var o = console[k]; console[k] = function(){ try { var m = Array.prototype.map.call(arguments, function(x){ return x && x.stack ? x.stack : typeof x === 'object' ? (function(){ try { return JSON.stringify(x); } catch (e) { return String(x); } })() : String(x); }).join(' '); if (!/GL Driver Message/.test(m)) cap(L.err, {t:now(), kind:'console.' + k, msg:m.slice(0, 600)}); } catch (e) {} return o.apply(console, arguments); }; });
+  try { if (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.indexOf('longtask') >= 0) new PerformanceObserver(function(l){ l.getEntries().forEach(function(x){ if (x.duration > 120) cap(L.ev, {t:Math.round(x.startTime), kind:'long task', msg:Math.round(x.duration) + ' ms'}); }); }).observe({entryTypes:['longtask']}); } catch (e) {}
+})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Gaegu:wght@400;700&family=Architects+Daughter&display=swap" rel="stylesheet">
 <style>
@@ -212,7 +221,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=38"></script>
+<script src="world-loader.js?v=39"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6214,7 +6223,7 @@ function directorFrame(dt){
       : (!dirSees(camera.position, tgt, occ, DIR.shot.kind === 'insert' ? 0.12 : undefined) && !dirSees(camera.position, S.body, occ, 0.45));
     if (bl) DIR.blockT += 0.3; else DIR.blockT = 0;
     if (DIR.blockT > 1.1 && now - (DIR.blockAt || -99) > 6){ need = true; DIR.why = 'blocked'; DIR.blockAt = now; } }   // (at most one such cut every few seconds, so a cramped spot can't make the camera thrash)
-  if (need){ DIR.shot = pickShot(S, now); DIR.until = now + DIR.shot.dur; DIR.cut = true; DIR.blockT = 0; }
+  if (need){ DIR.shot = pickShot(S, now); window.__ev && window.__ev('cut', (DIR.why || 'time') + ' -> ' + (DIR.shot && DIR.shot.kind)); DIR.until = now + DIR.shot.dur; DIR.cut = true; DIR.blockT = 0; }
   const sh = DIR.shot, fr = sh.frame(S, now - sh.start, dt);
   if (DIR.cut){ // most cuts are hard cuts; now and then a quick whip from the old framing to the new one
     if (DIR.hadShot && Math.random() < 0.3 && sh.still) DIR.whip = {t0:now, p0:camera.position.clone(), a0:controls.target.clone(), f0:camera.fov, dur:0.32};
@@ -6565,7 +6574,7 @@ function frame(){
   if (starMat.uniforms.vis.value > 0.005){ starMat.uniforms.time.value = t; starMat.uniforms.scale.value = DPR; renderer.render(starScene, camera); }
   renderer.setClearColor(0xffffff, 1);
   sunToScreen(); renderer.setRenderTarget(rtB); renderer.render(fxScene, postCam);
-  renderer.setRenderTarget(null); renderer.render(postScene, postCam); renderer.shadowMap.autoUpdate = true; cutGrab(); photoTick();
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam); renderer.shadowMap.autoUpdate = true; if (window.__grabNow){ const g = window.__grabNow; window.__grabNow = null; g(renderer.domElement); } cutGrab(); photoTick();
   if ((window.__bootN || 0) < 4 && (window.__bootN = (window.__bootN || 0) + 1) === 4){ const b = document.getElementById('boot'); if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 900); } }   // the forest is drawn: lift the loading screen
   requestAnimationFrame(frame);
 }
@@ -6597,10 +6606,11 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-06 a';
-const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null};
+const BUILD = '2026-12-06 b';
+const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
+  STAT.secN++; STAT.secW = Math.max(STAT.secW, d); if (now - STAT.secT >= 1000){ STAT.sec.push([Math.round(STAT.secN*1000/(now - STAT.secT)), Math.round(STAT.secW)]); if (STAT.sec.length > 600) STAT.sec.shift(); STAT.secT = now; STAT.secN = 0; STAT.secW = 0; }   // (frames a second and the worst frame in it, for the last ten minutes)
   const r = renderer.info.render; STAT.r = {calls:r.calls, triangles:r.triangles, points:r.points, lines:r.lines}; renderer.info.reset(); }
 function statText(){ const f = STAT.ft.slice().sort((a, b) => a - b), n = f.length || 1, avg = f.reduce((a, b) => a + b, 0)/n || 16.7, q = k => f[Math.min(n - 1, Math.floor(k*n))] || avg, L = [], add = (k, v) => L.push(k + ': ' + v), N = x => Math.round(x).toLocaleString('en-US'), T = fn => { try { return fn(); } catch (e) { return '?'; } };
   add('Build', BUILD + ' · ' + (/tokensforest/.test(location.host) ? 'site' : 'artifact'));
@@ -6626,9 +6636,12 @@ function statText(){ const f = STAT.ft.slice().sort((a, b) => a - b), n = f.leng
   return L.join('\n'); }
 setTimeout(() => { const bs = document.getElementById('btns'); if (!bs) return; const b = document.createElement('button'); b.className = 'btn light'; b.id = 'statBtn'; b.textContent = 'Dev stats'; bs.appendChild(b);
   const el = document.createElement('div'); el.id = 'statPanel'; el.style.cssText = 'position:fixed;left:10px;top:10px;z-index:30;width:min(440px,calc(100vw - 20px));max-height:72vh;overflow:auto;background:rgba(10,14,24,.88);color:#e6ecff;font:11px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px 12px;border-radius:12px;border:1px solid rgba(140,165,230,.3);display:none;-webkit-user-select:text;user-select:text;box-sizing:border-box';
-  el.innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b style="flex:1;font-size:13px">Dev stats</b><button data-a="copy" style="font:600 12px Nunito,sans-serif;padding:5px 10px;border-radius:8px;border:0;background:#dfe7ff;color:#0c1226">Copy report</button><button data-a="x" style="font:600 12px Nunito,sans-serif;padding:5px 9px;border-radius:8px;border:0;background:rgba(255,255,255,.14);color:#e6ecff">✕</button></div><div data-a="body" style="white-space:pre-wrap;word-break:break-word"></div>'; document.body.appendChild(el);
+  el.innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b style="flex:1;font-size:13px">Dev stats</b><button data-a="send" style="font:600 12px Nunito,sans-serif;padding:5px 10px;border-radius:8px;border:0;background:#ffd98a;color:#2a1c00">Send log</button><button data-a="copy" style="font:600 12px Nunito,sans-serif;padding:5px 10px;border-radius:8px;border:0;background:#dfe7ff;color:#0c1226">Copy report</button><button data-a="x" style="font:600 12px Nunito,sans-serif;padding:5px 9px;border-radius:8px;border:0;background:rgba(255,255,255,.14);color:#e6ecff">✕</button></div><div data-a="sent" style="display:none;margin:2px 0 8px;padding:8px 10px;border-radius:8px;background:rgba(255,217,138,.14);font:13px/1.45 Nunito,sans-serif"></div><div data-a="body" style="white-space:pre-wrap;word-break:break-word"></div>'; document.body.appendChild(el);
   const body = el.querySelector('[data-a=body]'), show = on => { STAT.open = on; el.style.display = on ? 'block' : 'none'; if (on) body.textContent = statText(); };
   b.onclick = () => show(!STAT.open); el.querySelector('[data-a=x]').onclick = () => show(false);
+  const sent = el.querySelector('[data-a=sent]'), say = h => { sent.style.display = 'block'; sent.innerHTML = h; }, go = () => { show(true); sendLog(say); };
+  el.querySelector('[data-a=send]').onclick = go;
+  { const sb = document.createElement('button'); sb.className = 'btn light'; sb.id = 'logBtn'; sb.textContent = 'Send log'; sb.onclick = go; bs.appendChild(sb); }
   el.querySelector('[data-a=copy]').onclick = async ev => { const txt = "Token's Forest dev report\n" + statText(), btn = ev.currentTarget; let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { try { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) {} }
     btn.textContent = ok ? 'Copied' : 'Select the text and copy'; setTimeout(() => { btn.textContent = 'Copy report'; }, 1800); };
   setInterval(() => { if (STAT.open && !document.body.classList.contains('present')) body.textContent = statText(); else if (STAT.open && document.body.classList.contains('present')) show(false); }, 600); }, 1500);
@@ -6682,7 +6695,7 @@ function btMerge(objs, mat){ const names = Object.keys(objs[0].geometry.attribut
   me.raycast = () => {}; return me; }
 function btMake(objs){ const mats = objs.map(o => o.material), b = {objs, mats, el:objs.map(o => Float64Array.from(o.matrixWorld.elements)), mesh:btMerge(objs, mats[0])};
   scene.add(b.mesh); for (const o of objs){ o.userData.btMask = o.layers.mask; o.layers.mask = BT_HIDE; } BT.list.push(b); return b; }
-function btBreak(b, bad){ scene.remove(b.mesh); b.mesh.geometry.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; BT.list.splice(BT.list.indexOf(b), 1);
+function btBreak(b, bad){ window.__ev && window.__ev('batch', 'taken apart: ' + (bad && (bad.name || bad.parent && bad.parent.name) || '?')); scene.remove(b.mesh); b.mesh.geometry.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; BT.list.splice(BT.list.indexOf(b), 1);
   const keep = []; b.objs.forEach((o, i) => { if (o === bad || !btShown(o) || o.material !== b.mats[i] || !btSame(b.el[i], o.matrixWorld.elements)) BT.no.add(o); else keep.push(o); });
   if (keep.length > 1) btMake(keep); }
 function btPass(snap){ const t0 = performance.now(), skip = btSkip(), sigs = new Map(), groups = new Map(), sph = new THREE.Sphere();
@@ -6702,6 +6715,49 @@ function batchTick(){ if (window.__arDraw){ if (BT.list.length) btAll(false); re
   const L = BT.list, k = Math.min(L.length, 6);   // the watcher: a few batches a frame, each of their originals checked
   for (let j = 0; j < k; j++){ const b = L[BT.rr++ % L.length]; if (!b) break;
     for (let i = 0; i < b.objs.length; i++){ const o = b.objs[i]; if (o.layers.mask !== BT_HIDE || o.material !== b.mats[i] || !btShown(o) || !btSame(b.el[i], o.matrixWorld.elements)){ btBreak(b, o); break; } } } }
+/* ---- Send log: everything Claude would need to know about this device and this moment, sent to tokensforest.com as a short code to paste into the chat.
+   On the site it is sent straight away; in the Claude version (which cannot reach other sites) it opens tokensforest.com/report with the log packed after the #.
+   Nothing secret goes in it: stored keys are reported only as present or not. */
+function logReport(shot){ const T = fn => { try { return fn(); } catch (e) { return 'unavailable: ' + (e && e.message || e); } }, gl = renderer.getContext(), now = Date.now(), f = STAT.ft.slice().sort((a, b) => a - b), q = k => f.length ? +f[Math.min(f.length - 1, Math.floor(k*f.length))].toFixed(1) : null;
+  const safeLS = T(() => { const o = {}; for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i), v = localStorage.getItem(k) || ''; o[k] = /admin|key|token|pass|secret/i.test(k) ? '(present, not sent)' : v.length > 300 ? '(' + v.length + ' chars)' : v; } return o; });
+  return {
+    build:BUILD, where:/tokensforest/.test(location.host) ? 'site' : 'artifact', sentAt:new Date(now).toISOString(), localTime:new Date(now).toString(), timeZone:T(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+    deviceShort:T(() => (/iPad|iPhone|Macintosh|Android|Windows|Quest|CrOS|Linux/.exec(navigator.userAgent) || ['?'])[0] + ' ' + innerWidth + 'x' + innerHeight + ' @' + (window.devicePixelRatio || 1)),
+    hash:location.hash.replace(/admin=[^&]*/i, 'admin=(removed)'), pageAgeSec:Math.round((now - (window.__LOG ? window.__LOG.t0 : now))/1000),
+    devStats:T(() => statText()),
+    frames:T(() => ({last:f.length, avgMs:f.length ? +(f.reduce((a, b) => a + b, 0)/f.length).toFixed(1) : null, p50:q(0.5), p90:q(0.9), p99:q(0.99), worst:q(1), perSecondLast10Min:STAT.sec.slice()})),
+    frameCostMs:T(() => Object.fromEntries(Object.entries(PERF.lastAcc || {}).map(([k, v]) => [k, +v.toFixed(2)]))), stalls:T(() => PERF.log.slice(-40)),
+    errors:T(() => window.__LOG.err.slice()), events:T(() => window.__LOG.ev.slice()),
+    renderer:T(() => ({calls:STAT.r.calls, triangles:STAT.r.triangles, points:STAT.r.points, geometries:renderer.info.memory.geometries, textures:renderer.info.memory.textures, programs:renderer.info.programs ? renderer.info.programs.length : null,
+      pixelRatio:renderer.getPixelRatio(), DPR, canvas:[canvas.width, canvas.height], targets:{color:[rtC.width, rtC.height], normals:[rtN.width, rtN.height], particles:[rtP.width, rtP.height], stars:[rtS.width, rtS.height], bloom:[rtB.width, rtB.height]},
+      sunShadow:sun.shadow.mapSize.x, batches:BT.list.length, batchedThings:BT.list.reduce((a, b) => a + b.objs.length, 0), batchingOn:BT.on, batchMs:Math.round(BT.ms), notBatched:BT.made })),
+    gpu:T(() => { const e = gl.getExtension('WEBGL_debug_renderer_info'), P = k => gl.getParameter(gl[k]);
+      return {renderer:e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : P('RENDERER'), vendor:e ? gl.getParameter(e.UNMASKED_VENDOR_WEBGL) : P('VENDOR'), version:P('VERSION'), glsl:P('SHADING_LANGUAGE_VERSION'), webgl2:renderer.capabilities.isWebGL2,
+        maxTexture:P('MAX_TEXTURE_SIZE'), maxRenderbuffer:P('MAX_RENDERBUFFER_SIZE'), maxViewport:Array.from(P('MAX_VIEWPORT_DIMS') || []), maxVertexUniforms:P('MAX_VERTEX_UNIFORM_VECTORS'), maxFragmentUniforms:P('MAX_FRAGMENT_UNIFORM_VECTORS'), maxTextureUnits:P('MAX_TEXTURE_IMAGE_UNITS'),
+        highpFragment:T(() => gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT).precision), extensions:gl.getSupportedExtensions(), contextLost:gl.isContextLost()}; }),
+    device:T(() => ({ua:navigator.userAgent, platform:navigator.platform, cores:navigator.hardwareConcurrency || null, memoryGB:navigator.deviceMemory || null, touch:matchMedia('(pointer:coarse)').matches, screen:[screen.width, screen.height], window:[innerWidth, innerHeight], dpr:window.devicePixelRatio || 1,
+      orientation:innerWidth > innerHeight ? 'landscape' : 'portrait', online:navigator.onLine, language:navigator.language, standalone:!!(navigator.standalone || matchMedia('(display-mode: standalone)').matches), visibility:document.visibilityState,
+      jsHeapMB:performance.memory ? Math.round(performance.memory.usedJSHeapSize/1048576) : null, jsHeapLimitMB:performance.memory ? Math.round(performance.memory.jsHeapSizeLimit/1048576) : null})),
+    load:T(() => { const n = performance.getEntriesByType('navigation')[0]; return n ? {domContentLoadedMs:Math.round(n.domContentLoadedEventEnd), loadMs:Math.round(n.loadEventEnd), transferKB:Math.round((n.transferSize || 0)/1024)} : null; }),
+    files:T(() => performance.getEntriesByType('resource').map(r => ({name:r.name.split('/').slice(-2).join('/').slice(0, 80), ms:Math.round(r.duration), kb:Math.round((r.transferSize || 0)/1024)})).sort((a, b) => b.ms - a.ms).slice(0, 25)),
+    world:T(() => ({meta:window.__worldMeta || null, features:FEATURES.length, placedOnGround:PLACED.length, campSampled:!!CAMP_LOW})),
+    view:T(() => ({mode:document.body.classList.contains('present') ? 'presentation' : 'dev', watching:ACTIVE, replay:RP.on, replayTime:RP_T ? new Date(RP_T).toISOString() : null, freeRoam:FREE.on, director:DIR.on, shot:DIR.shot ? DIR.shot.kind : null, lastCutWhy:DIR.why || null,
+      camera:[camera.position.x, camera.position.y, camera.position.z].map(v => +v.toFixed(2)), target:[controls.target.x, controls.target.y, controls.target.z].map(v => +v.toFixed(2)), lens:+camera.fov.toFixed(1), roomAmt:+roomAmt.toFixed(2)})),
+    sky:T(() => ({worldTime:new Date(skyDate()).toISOString(), sunElevDeg:+(Math.asin(SUNW.y)*180/Math.PI).toFixed(1), sunSide:SUNW.x > 0 ? 'east' : 'west', daylight:+dayAmt.toFixed(2), lowSunGrade:+post.uniforms.todK.value.toFixed(2), duskAir:+post.uniforms.duskAir.value.toFixed(2),
+      weather:{cloud:+WXS.cloud.toFixed(2), fog:+WXS.fog.toFixed(2), rain:+WXS.rain.toFixed(2), snow:+(WXS.snow || 0).toFixed(2), wind:Math.round(WXS.wind), tempF:WXS.tempF != null ? Math.round(WXS.tempF) : null, label:WXS.label || null}})),
+    characters:T(() => Object.fromEntries(Object.keys(CH).map(id => { const k = CH[id].tok, S = CH[id].STATE || {}; return [id, {pose:k.pose || null, motion:k.motion || null, walking:!!k.walking, at:[+(+k.x).toFixed(2), +(+k.z).toFixed(2)], place:k.atId || k.place || S.place || null, holding:k.holding || null,
+      doing:String(k.doingTxt || '').slice(0, 240), mood:S.mood || null, plan:String(S.plan || '').slice(0, 300), loaded:!!CH[id].parts}]; }))),
+    storage:safeLS, screenshot:shot || null };
+}
+function logShot(){ return new Promise(res => { let done = false; const fin = v => { if (!done){ done = true; res(v); } }; setTimeout(() => fin(null), 2500);
+  window.__grabNow = cv => { try { const w = 480, h = Math.round(cv.height/cv.width*w), c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(cv, 0, 0, w, h); fin(c.toDataURL('image/jpeg', 0.72)); } catch (e) { fin(null); } }; }); }
+async function sendLog(say){ say('Gathering the log…'); window.__ev('log', 'Send log pressed'); const shot = await logShot(), rep = logReport(shot), txt = JSON.stringify({report:rep});
+  if (/tokensforest/.test(location.host)){ try { const r = await fetch('/api/report', {method:'POST', headers:{'content-type':'application/json'}, body:txt}), j = await r.json(); if (!j.code) throw new Error(j.error || r.status);
+      say('Sent. Your code: <b style="font-size:20px;letter-spacing:.1em;user-select:all;-webkit-user-select:all">' + j.code + '</b><br>Paste this code to Claude in your chat.', j.code); } catch (e) { say('Could not send it (' + (e.message || e) + '). Use Copy report instead.'); } return; }
+  try { const by = new Uint8Array(await new Response(new Blob([JSON.stringify(rep)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); let b = ''; for (let i = 0; i < by.length; i += 0x8000) b += String.fromCharCode.apply(null, by.subarray(i, i + 0x8000));
+    const url = 'https://tokensforest.com/report#' + btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    say('The Claude version can\'t send it by itself. <a href="' + url + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;padding:6px 12px;border-radius:8px;background:#dfe7ff;color:#0c1226;font-weight:700;text-decoration:none">Open tokensforest.com to send it</a><br>It will show you a code to paste to Claude.'); }
+  catch (e) { say('Could not pack the log here (' + (e.message || e) + '). Use Copy report instead.'); } }
 if (/diary/.test(location.hash)) setTimeout(() => document.getElementById('openDiary').click(), 400);
 (function startWhenReady(){ if (CH.token.parts && CH.gage.parts) requestAnimationFrame(frame); else setTimeout(startWhenReady, 40); })(); // both models must be in before the first frame
 </script>
