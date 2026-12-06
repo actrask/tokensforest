@@ -1789,6 +1789,12 @@ function mkDuffel(canvas, leather){
       scene.add(o); if (name === 'WingStand') window.__wing = o;
     }
     const glow = scene.getObjectByName('LanternGlow'); if (glow) window.__campGlow = glow;
+    { const objs = ['LeanTo', 'Crate', 'Bench', 'LanternPost', 'WingStand', 'ScrapPile'].map(n => scene.getObjectByName(n)).filter(Boolean), meshes = [], bb = new THREE.Box3(), sides = [];   // the camp models' undersides, for placing features clear of them (see placeFeature)
+      for (const o of objs){ o.updateMatrixWorld(true); bb.expandByObject(o); o.traverseVisible(m => { if (m.isMesh){ meshes.push(m); for (const mt of [].concat(m.material)) if (mt.side !== THREE.DoubleSide){ sides.push([mt, mt.side]); mt.side = THREE.DoubleSide; } } }); }
+      if (meshes.length){ const st = 0.08, x0 = bb.min.x - 0.1, z0 = bb.min.z - 0.1, nx = Math.ceil((bb.max.x - x0 + 0.1)/st) + 1, nz = Math.ceil((bb.max.z - z0 + 0.1)/st) + 1, low = new Float32Array(nx*nz).fill(Infinity), rc = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0), o0 = new THREE.Vector3(); rc.far = 3;
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++){ const x = x0 + i*st, z = z0 + j*st, gh = Hm(x, z); rc.set(o0.set(x, gh - 0.05, z), up); const h = rc.intersectObjects(meshes, false); if (h.length) low[j*nx + i] = Math.max(0, h[0].point.y - gh); }
+        CAMP_LOW = {x0, z0, st, nx, nz, low}; featKey = ''; }
+      for (const [mt, sd] of sides) mt.side = sd; }
   }, e => console.warn('camp load failed', e));
 }
 /* ------------------------------------------------------------------ the west: cliff, sea, and a cave in the rocks */
@@ -4223,7 +4229,7 @@ function spotFor0(it){
   if (it && it.at && FEAT[it.at] && FEAT[it.at].inCreek){ const F = FEAT[it.at], c = CREEK.cx(F.z), w = CREEK.hw(F.z); return {x:c + F.side*(w + 0.13), z:F.z, face:{x:F.x, z:F.z}, keep:true}; }   // kneeling on the mud shelf right at the water
   if (it && it.at && FEAT[it.at] && FEAT[it.at].inPool){ const F = FEAT[it.at]; return {x:POOL.x + F.ux*(POOL.r + 0.14), z:POOL.z + F.uz*(POOL.r + 0.14), face:{x:F.x, z:F.z}, keep:true}; }
   if (it && it.at && FEAT[it.at]){ const F = FEAT[it.at], P = PLACES[it.place] || F; let ux = P.x - F.x, uz = P.z - F.z, L = Math.hypot(ux, uz); if (L < 0.01){ ux = 1; uz = 0; L = 1; }
-    if (F.f.kind.startsWith('fallen_log')){ // a log is long, not round: stand or sit beside its flank at the nearest point along it, never inside the wood or off its end
+    if ((F.kind || F.f.kind).startsWith('fallen_log')){ // a log is long, not round: stand or sit beside its flank at the nearest point along it, never inside the wood or off its end
       const ax = Math.cos(F.yaw || 0), az = -Math.sin(F.yaw || 0), sd = (uz*ax - ux*az) >= 0 ? 1 : -1, tt = Math.max(-1.15, Math.min(1.15, ux*ax + uz*az)), sit = it.pose === 'sit' || it.pose === 'read', d = sit ? 0.7 : 0.92;
       const x = F.x + ax*tt - az*sd*d, z = F.z + az*tt + ax*sd*d;
       return sit ? {x, z, face:{x:x - az*sd*3, z:z + ax*sd*3}} : {x, z, face:{x:F.x + ax*tt, z:F.z + az*tt}}; }   // sitting: his back to the log, legs out on the open ground
@@ -4768,7 +4774,7 @@ function rebuildTreasures(){
 }
 /* ------------------------------------------------------------------ world features: things the story adds (an oak on the bank, a fallen log, a leaf pile...) */
 const FEATURE_KINDS = {
-  oak:        {r:0.45, solid:true},  fallen_log:{r:0.55, solid:true}, pole_tripod:{r:0.5, solid:true}, fallen_log_mushrooms:{r:0.55, solid:true},
+  oak:        {r:0.45, solid:true},  fallen_log:{r:0.55, solid:true}, pole_tripod:{r:0.5, solid:true}, pole:{r:0.25}, woodpile:{r:0.35, solid:true}, plank:{r:0.3}, fallen_log_mushrooms:{r:0.55, solid:true},
   leaf_pile:  {r:0.5},  acorns:{r:0.3}, flat_stone:{r:0.35}, stalks:{r:0.4, solid:true}, rosebush:{r:0.55, solid:true},
   sack:       {r:0.25}, lid:{r:0.1}, swept:{r:0.1}, tin:{r:0.12},   drying_rack:{r:0.5, solid:true}, boulder:{r:0.6, solid:true}, stump:{r:0.35, solid:true},
   bush:       {r:0.5, solid:true}, sapling:{r:0.2, solid:true}, pot:{r:0.15}, cairn:{r:0.25, solid:true}, puddle:{r:0.5},
@@ -4800,13 +4806,17 @@ function makeFeature(kind, f){
       for (let i=0;i<26;i++){ const a = i*2.39, d = 0.6 + (i%7)*0.22; fp(SphG(0.012,10,8), M(0xa8743e), Math.cos(a)*d, 0.012, Math.sin(a)*d, {s:[1,1.25,1]}); }
       for (let i=0;i<14;i++) fp(new THREE.CircleGeometry(0.12,5), M(i%2?0xb07a3a:0xc89a4a), Math.cos(i*1.7)*(0.8+i%4*0.35), 0.02, Math.sin(i*1.7)*(0.8+i%4*0.35), {rx:-Math.PI/2, cast:false});
       break;
-    case 'pole_tripod': { /* dead poles from the big limb, lashed at the top. Three stand as a lopsided tripod; with one taken out, the lashed pair that is left lies on the ground where it fell. Every foot is put on the ground where it stands, so the poles never float or sink on a slope. */
-      const np = Math.max(2, Math.min(3, Math.round(+f.poles) || (/\btwo left\b/i.test(f.note || '') ? 2 : 3))), yaw = featHash(f.id + 'r')*6.283, cy = Math.cos(yaw), sy = Math.sin(yaw), x0 = +f.x, z0 = +f.z, h0 = isFinite(x0) && isFinite(z0) ? Hm(x0, z0) : 0;
+    case 'pole': case 'pole_tripod': case 'plank': { /* dead poles from the big limb, and sawn planks. Three poles lashed at the top stand as a lopsided tripod; with one taken out, the lashed pair that is left lies on the ground where it fell; a single pole lies on its own. A plank lies flat, or, laid across a pole as a lever, with one end on the ground and its middle on the pole. Every end is put on the ground where it lies, so nothing floats or sinks on a slope. */
+      const yaw = isFinite(f._yaw) ? f._yaw : featHash(f.id + 'r')*6.283, cy = Math.cos(yaw), sy = Math.sin(yaw), x0 = +f.x, z0 = +f.z, h0 = isFinite(x0) && isFinite(z0) ? Hm(x0, z0) : 0;
       const gy = (lx, lz) => isFinite(x0) && isFinite(z0) ? Hm(x0 + lx*cy + lz*sy, z0 - lx*sy + lz*cy) - h0 : 0;
       const wood = [M(0x8f8574), M(0x9a8f7c), M(0x857a68)], cord = M(0x8a7550), up = new THREE.Vector3(0, 1, 0);
       const pole = (A, B, r, mat, over = 0) => { const d = B.clone().sub(A), L = d.length(), e = B.clone().addScaledVector(d, over/L), dd = e.clone().sub(A), m = new THREE.Mesh(new THREE.CylinderGeometry(r*0.72, r, dd.length(), 7, 1), mat);
         m.position.copy(A).addScaledVector(dd, 0.5); m.quaternion.setFromUnitVectors(up, dd.normalize()); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
       const lash = (P, axis, r) => { for (let k = -1; k <= 1; k++){ const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0065, 5, 14), cord); t.position.copy(P).addScaledVector(axis, k*0.016); t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis); g.add(t); } };
+      if (kind === 'plank'){ const yL = gy(-0.9, 0) + 0.012, yc = f._lever ? gy(0, 0) + 0.092 : (yL + gy(0.9, 0) + 0.012)/2, b = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.024, 0.14), M(0xd2b07a));
+        b.position.y = yc; b.rotation.z = Math.atan((yc - yL)/0.9); b.castShadow = true; b.receiveShadow = true; g.add(b); break; }
+      if (kind === 'pole'){ const r = 0.04; pole(new THREE.Vector3(-0.85, gy(-0.85, 0) + r, 0), new THREE.Vector3(0.85, gy(0.85, 0) + r*0.75, 0), r, wood[0]); break; }
+      const np = Math.max(2, Math.min(3, Math.round(+f.poles) || (/\btwo left\b/i.test(f.note || '') ? 2 : 3)));
       if (np === 3){ const top = new THREE.Vector3(0.05, 1.42, -0.03), feet = [[0, 0.56], [2.25, 0.66], [4.2, 0.47]];
         feet.forEach(([a, r], i) => { const fx = Math.cos(a)*r, fz = Math.sin(a)*r, A = new THREE.Vector3(fx, gy(fx, fz), fz), B = top.clone().add(new THREE.Vector3((i - 1)*0.012, -i*0.02, 0)); pole(A, B, 0.03 - i*0.002, wood[i], 0.1 + i*0.05);
           if (i === 0){ const d = B.clone().sub(A).normalize(), F = A.clone().lerp(B, 0.84), side = new THREE.Vector3().crossVectors(d, up).normalize(); pole(F, F.clone().addScaledVector(d, 0.2).addScaledVector(side, 0.11), 0.017, wood[i]); } });   // the forked one
@@ -4816,6 +4826,9 @@ function makeFeature(kind, f){
           if (i === 0){ const d = B.clone().sub(A).normalize(), F = A.clone().lerp(B, 0.84), side = new THREE.Vector3(-d.z, 0, d.x).normalize(); pole(F, F.clone().addScaledVector(d, 0.2).addScaledVector(side, 0.11), 0.017, wood[i]); } });
         lash(new THREE.Vector3(tip[0] - 0.04, gy(tip[0], tip[1]) + 0.05, tip[1]), new THREE.Vector3(1, 0, 0), 0.05); }
       break; }
+    case 'woodpile': { const bark = [M(0x7d6450), M(0x8a6e55), M(0x735c49)];   // short split lengths and side branches, stacked bark-up in three layers
+      for (let L = 0; L < 3; L++){ const n = L === 2 ? 3 : 4; for (let i = 0; i < n; i++){ const r = 0.03 + ((L*3 + i*5) % 4)*0.004, s = new THREE.Mesh(new THREE.CylinderGeometry(r, r*1.08, 0.5 + ((i + L) % 3)*0.04, 6), bark[(L + i) % 3]);
+        s.rotation.x = Math.PI/2; s.position.set((i - (n - 1)/2)*0.075 + (L % 2)*0.03, r + L*0.062, ((i*7 + L) % 5 - 2)*0.01); s.castShadow = true; s.receiveShadow = true; g.add(s); } } break; }
     case 'fallen_log': case 'fallen_log_mushrooms': { const L = barkLog(0.32, 0.38, 3.2, 0x8c705a); L.position.y = 0.32; L.rotation.z = Math.PI/2; g.add(L); }
       if (kind === 'fallen_log_mushrooms') for (let i=0;i<6;i++) fp(SphG(0.11,10,6,0,Math.PI*2,0,Math.PI/2), M(0xb9b4a8), -0.9+i*0.35, 0.2+(i%2)*0.18, 0.34, {rx:Math.PI/2, s:[1,0.5,1]});
       break;
@@ -4894,8 +4907,21 @@ function mkOffcut(){ const g = new THREE.Group(), wood = new THREE.MeshStandardM
   [[-0.07, 0.004], [0.0, 0.012], [0.07, 0.03]].forEach(([x, h], i) => { const n = new THREE.Mesh(CylG(0.0022, 0.0022, 0.035, 6), iron); n.position.set(x, 0.014 + h - 0.0175, 0); g.add(n); const hd = new THREE.Mesh(CylG(0.0055, 0.0055, 0.002, 8), iron); hd.position.set(x, 0.014 + h, 0); g.add(hd); if (i === 2) g.userData.nail = [n, hd]; });
   g.traverse(o => { o.castShadow = true; o.receiveShadow = true; }); return g; }
 function featHash(s){ let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967295; }
-function placeFeature(f){
-  const kd = FEATURE_KINDS[f.kind] || {r:0.3}, P = PLACES[f.place] || PLACES.burrow;
+function featKind(f){ const k = f.kind, t = (f.note || '') + ' ' + f.id;   /* what a feature is drawn as. The brain has no kind for a pole, a woodpile or a single plank, so it files them as a fallen log or a plank stack, and the page drew a 3.2-long log or sixteen boards; its own note says what the thing really is. */
+  if (k === 'fallen_log'){ if (/\bpoles?\b/i.test(t)) return /\blashed\b|\btripod\b/i.test(t) ? 'pole_tripod' : 'pole'; if (/\b(stack|stacked|armloads?|woodpile)\b/i.test(t)) return 'woodpile'; }
+  if (k === 'plank_stack' && /\bone (whole )?(sawn )?plank\b/i.test(t)) return 'plank';
+  return k; }
+/* Nothing in the world goes through anything else. Each feature's real footprint (from its own model, at its own turn) is tested against the camp models, sampled once from below when the camp loads (CAMP_LOW: how high the lowest part of a camp model is above the ground at each spot), against the fire pit, and against every feature placed before it that is in the world at the same time. A feature that does not fit where it was recorded is turned, then moved to the nearest spot where it does. */
+let CAMP_LOW = null; const PLACED = []; window.__campLow = () => CAMP_LOW; window.__PLACED = PLACED;
+function campLowAt(x, z){ if (GFIRE && Math.hypot(x - GFIRE.x, z - GFIRE.z) < 0.42) return 0; const C = CAMP_LOW; if (!C) return Infinity; const i = Math.round((x - C.x0)/C.st), j = Math.round((z - C.z0)/C.st); return i < 0 || j < 0 || i >= C.nx || j >= C.nz ? Infinity : C.low[j*C.nx + i]; }
+function featFits(fp, cx, cz, yaw){ const c = Math.cos(yaw), s = Math.sin(yaw), st = 0.08, nx = Math.max(1, Math.ceil(2*fp.hx/st)), nz = Math.max(1, Math.ceil(2*fp.hz/st));
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++){ const lx = fp.ox - fp.hx + 2*fp.hx*i/nx, lz = fp.oz - fp.hz + 2*fp.hz*j/nz, wx = cx + lx*c + lz*s, wz = cz - lx*s + lz*c;
+    if (campLowAt(wx, wz) < fp.h) return false;
+    for (const q of PLACED){ if (q.t1 <= fp.t0 || fp.t1 <= q.t0 || fp.skip.has(q.id)) continue; const dx = wx - q.x, dz = wz - q.z; if (dx*dx + dz*dz > q.R2) continue;
+      const u = dx*q.c - dz*q.s - q.ox, v = dx*q.s + dz*q.c - q.oz; if (Math.abs(u) < q.hx + 0.03 && Math.abs(v) < q.hz + 0.03) return false; } }
+  return true; }
+function placeFeature(f, fp, kind = f.kind){
+  const kd = FEATURE_KINDS[kind] || {r:0.3}, P = PLACES[f.place] || PLACES.burrow;
   let x = +f.x, z = +f.z;
   if (f.on === 'bench'){ const bx = CAMP.x - 0.85, bz = CAMP.z + 1.45; const slot = Math.max(0, FEATURES.filter(g => g && g.on === 'bench' && !isFinite(+g.dx)).indexOf(f));   /* each thing on the bench gets a place of its own along it, never two in one spot */
     return {x:bx + (isFinite(+f.dx) ? +f.dx : -0.35 + [0, 0.27, -0.27, 0.5][slot % 4]), z:bz + (isFinite(+f.dz) ? +f.dz : -0.2), y:Hm(bx, bz) + 0.532, r:kd.r, solid:false, onBench:true}; }
@@ -4907,8 +4933,20 @@ function placeFeature(f){
   if (!NAV.grid) navBuild();
   const {cell, min, n, solid} = NAV, need = Math.ceil((kd.r + 0.35)/cell);
   const freeAt = (cx, cz) => { const ci = Math.floor((cx-min)/cell), cj = Math.floor((cz-min)/cell); for (let dj=-need;dj<=need;dj++) for (let di=-need;di<=need;di++){ const i = ci+di, j = cj+dj; if (i<0||j<0||i>=n||j>=n) return false; if (Math.hypot(di,dj)*cell > kd.r + 0.35) continue; if (solid[j*n+i]) return false; } return !isInside(cx, cz) && cx > EDGE(cz) + 2; };
+  const y0 = featHash(f.id + 'r')*6.283;
+  if (fp){ const lean = /\blean(?:ed|ing|s)? (?:\w+ )?against (?:the |his |a )?([a-z' -]+?)(?= where| with| under| by|,|\.|;|$)/i.exec(f.note || '');   // a thing leaned against another stays against it, wherever that one is
+    if (lean){ const ph = lean[1].trim().toLowerCase(); for (const id in FEAT){ const F = FEAT[id]; if (F.onBench || !ph || !(F.f.note || '').toLowerCase().includes(ph)) continue; fp.skip.add(id);
+      const ax = Math.cos(F.yaw || 0), az = -Math.sin(F.yaw || 0), long = /^fallen_log/.test(F.kind), tt = long ? Math.max(-1.1, Math.min(1.1, (x - F.x)*ax + (z - F.z)*az)) : 0, sd = ((z - F.z)*ax - (x - F.x)*az) >= 0 ? 1 : -1, off = long ? 0.62 : 0.4;
+      return {x:F.x + ax*tt - az*sd*off, z:F.z + az*tt + ax*sd*off, r:kd.r, solid:false, yaw:(F.yaw || 0) + sd*1.2}; } }
+    if (kind === 'plank') for (const id in FEAT){ const F = FEAT[id]; if (F.kind === 'pole' && Math.hypot(+F.f.x - x, +F.f.z - z) < 0.3){ fp.skip.add(id); const ax = Math.cos(F.yaw || 0), az = -Math.sin(F.yaw || 0);   // laid across its pole as a lever, where along the pole it fits
+      for (const t of [0, 0.3, -0.3, 0.55, -0.55]) for (const d of [0, 0.35, -0.35]){ const cx = F.x + ax*t, cz = F.z + az*t, yw = (F.yaw || 0) + Math.PI/2 + d; if (featFits(fp, cx, cz, yw)) return {x:cx, z:cz, r:kd.r, solid:false, yaw:yw, lever:true}; }
+      fp.skip.delete(id); break; } }
+    const yaws = [0, 0.52, -0.52, 1.05, -1.05, 1.57];
+    if (freeAt(x, z)) for (const d of yaws) if (featFits(fp, x, z, y0 + d)) return {x, z, r:kd.r, solid:!!kd.solid, yaw:y0 + d};
+    for (let r = 1; r <= 18; r++) for (let k = 0; k < r*8; k++){ const a = k/(r*8)*6.283, cx = x + Math.cos(a)*r*cell, cz = z + Math.sin(a)*r*cell; if (!freeAt(cx, cz)) continue;
+      for (const d of [0, 1.57, 0.79, -0.79]) if (featFits(fp, cx, cz, y0 + d)) return {x:cx, z:cz, r:kd.r, solid:!!kd.solid, yaw:y0 + d}; } }
   if (!freeAt(x, z)){ let best = null, bd = 1e9; for (let r=1;r<=14;r++) for (let k=0;k<r*8;k++){ const a = k/(r*8)*6.283, cx = x + Math.cos(a)*r*cell, cz = z + Math.sin(a)*r*cell; if (freeAt(cx, cz)){ const d = Math.hypot(cx-x, cz-z); if (d < bd){ bd = d; best = [cx, cz]; } } } if (best) [x, z] = best; }
-  return {x, z, r:kd.r, solid:!!kd.solid};
+  return {x, z, r:kd.r, solid:!!kd.solid, yaw:y0};
 }
 function rebuildFeatures(){
   const key = JSON.stringify(FEATURES); if (key === featKey) return; featKey = key;
@@ -4916,9 +4954,17 @@ function rebuildFeatures(){
   for (const k in FEAT) delete FEAT[k];
   for (let i=OBST.length-1;i>=0;i--) if (OBST[i].feat) OBST.splice(i, 1);
   const {cell, min, n, grid, solid} = NAV.grid ? NAV : (navBuild(), NAV);
+  if (!NAV.base || NAV.base.of !== grid) NAV.base = {of:grid, grid:grid.slice(), solid:solid.slice()}; else { grid.set(NAV.base.grid); solid.set(NAV.base.solid); }   // (features are stamped into the walk grid afresh each time: the old stamps of things that have since moved go)
+  PLACED.length = 0;
   for (const f of FEATURES){ if (!f || !f.id || !f.kind) continue;
-    const p = placeFeature(f), m = makeFeature(f.kind, f); if (f.kind === 'flat_stone' && /\bink\b/i.test((f.note || '') + ' ' + f.id)) addInkHollow(m); if (f.kind === 'lid' && /grease|\bfat\b|tallow|wick|lamp/i.test((f.note || '') + ' ' + f.id) && !/compass|needle|float/i.test(f.id)) fatLamp(m); m.position.set(p.x, p.onBench ? p.y : p.inPool ? pool.position.y - 0.08 : p.inCreek ? H(p.x, p.z) : Hm(p.x, p.z), p.z); m.rotation.y = featHash(f.id+'r')*6.283; m.userData.f = f; featGroup.add(m); FEAT[f.id] = {...p, f, yaw:m.rotation.y};
-    if (p.solid && f.kind.startsWith('fallen_log')){ const ax = Math.cos(m.rotation.y), az = -Math.sin(m.rotation.y), R = 0.6;   // the whole length of the log is solid, not just a circle at its middle
+    const kind = featKind(f), t0 = Date.parse(f.addedAt || '') || -Infinity, t1 = f.removedAt ? (Date.parse(f.removedAt) || Infinity) : Infinity;
+    let m = makeFeature(kind, f); const bb = new THREE.Box3().setFromObject(m);
+    const fp = bb.isEmpty() || kind === 'swept' || kind === 'puddle' ? null : {ox:(bb.min.x + bb.max.x)/2, oz:(bb.min.z + bb.max.z)/2, hx:(bb.max.x - bb.min.x)/2, hz:(bb.max.z - bb.min.z)/2, h:Math.max(0.02, Math.min(2, bb.max.y)), t0, t1, id:f.id, skip:new Set()};
+    const p = placeFeature(f, fp, kind), ground = !p.onBench && !p.inPool && !p.inCreek;
+    if (ground && /^(pole|pole_tripod|plank)$/.test(kind)) m = makeFeature(kind, {...f, x:p.x, z:p.z, _yaw:p.yaw, _lever:!!p.lever});
+    if (ground && fp){ const c = Math.cos(p.yaw), sn = Math.sin(p.yaw); PLACED.push({id:f.id, x:p.x, z:p.z, c, s:sn, ox:fp.ox, oz:fp.oz, hx:fp.hx, hz:fp.hz, R2:(Math.hypot(Math.abs(fp.ox) + fp.hx, Math.abs(fp.oz) + fp.hz) + 0.15)**2, t0, t1}); }
+    if (f.kind === 'flat_stone' && /\bink\b/i.test((f.note || '') + ' ' + f.id)) addInkHollow(m); if (f.kind === 'lid' && /grease|\bfat\b|tallow|wick|lamp/i.test((f.note || '') + ' ' + f.id) && !/compass|needle|float/i.test(f.id)) fatLamp(m); m.position.set(p.x, p.onBench ? p.y : p.inPool ? pool.position.y - 0.08 : p.inCreek ? H(p.x, p.z) : Hm(p.x, p.z), p.z); m.rotation.y = isFinite(p.yaw) ? p.yaw : featHash(f.id+'r')*6.283; m.userData.f = f; featGroup.add(m); FEAT[f.id] = {...p, f, kind, yaw:m.rotation.y};
+    if (p.solid && kind.startsWith('fallen_log')){ const ax = Math.cos(m.rotation.y), az = -Math.sin(m.rotation.y), R = 0.6;   // the whole length of the log is solid, not just a circle at its middle
       const ci = Math.floor((p.x-min)/cell), cj = Math.floor((p.z-min)/cell), k = Math.ceil((1.6 + R)/cell);
       for (let dj=-k;dj<=k;dj++) for (let di=-k;di<=k;di++){ const i = ci+di, j = cj+dj; if (i<0||j<0||i>=n||j>=n) continue; const dx = min+(i+0.5)*cell-p.x, dz = min+(j+0.5)*cell-p.z, t = Math.max(-1.6, Math.min(1.6, dx*ax + dz*az));
         if (Math.hypot(dx - ax*t, dz - az*t) < R){ grid[j*n+i] = 1; solid[j*n+i] = 1; } }
@@ -6513,7 +6559,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-05 b';
+const BUILD = '2026-12-05 c';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null};
 renderer.info.autoReset = false;
 function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
