@@ -1,5 +1,6 @@
-/* Token's Forest: the forest on a table (AR, "table mode"). Public site only; shown only in a headset browser.
-   The whole map is drawn as a living model that sits on a real table, seen through the headset's passthrough cameras.
+/* Token's Forest in a headset (AR). Public site only; shown only in a headset browser. Two modes:
+   - Tabletop: the whole map as a living model on a real table, seen through the headset's passthrough cameras.
+   - Into the Forest: a patch of Gage's camp on your floor at life size (Gage stands 5 ft 3 in), to walk up to and around on foot.
 
    How it works
    - The page hands over its renderer, scene and camera in window.__arKit (set in frame() in index.html) and, while
@@ -27,7 +28,17 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', VER = '5.6';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.7';
+  var GAGE_M = 1.6002, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale; the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
+  function walk(){ return A.mode === 'walk'; }
+  function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
+  function scaleS(B0){ return walk() ? A.upmS : B0.span/A.place.size; }
+  var OCT = []; for (var oi = 0; oi < 8; oi++) OCT.push([Math.cos(oi*Math.PI/4), Math.sin(oi*Math.PI/4)]);
+  function walkCrop(){   // the octagon of ground shown at life size; its lowest ground point is set on your floor
+    var K = A.K, R = A.walkR*A.upmS, cx = WALK.x, cz = WALK.z, lo = 1e9;
+    for (var j = -10; j <= 10; j++) for (var i = -10; i <= 10; i++){ var x = cx + R*i/10, z = cz + R*j/10; if (Math.max(Math.abs(x - cx), Math.abs(z - cz), (Math.abs(x - cx) + Math.abs(z - cz))*0.7071) > R) continue; lo = Math.min(lo, K.G(x, z)); }
+    return {x0:cx - R, x1:cx + R, z0:cz - R, z1:cz + R, cx:cx, cz:cz, span:2*R, R:R, yb:lo, oct:true, cave:full().cave};
+  }   // (VER is shown on the button and the card, to tell which build a headset has loaded)
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
   var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
   var TESTS = ['everything', 'no small plants', 'no plants, no fused forest', 'only your room (passthrough)'];   // the test switch (thumbstick click): what each step leaves out, to see in the headset which part costs the frames
@@ -45,19 +56,20 @@
     cx = Math.max(F.x0 + h, Math.min(F.x1 - h, cx)); cz = Math.max(F.z0 + h, Math.min(F.z1 - h, cz));
     return {x0:cx - h, x1:cx + h, z0:cz - h, z1:cz + h, cx:cx, cz:cz, span:span, cave:F.cave};
   }
-  function bounds(){ if (!A.crop) A.crop = cropNow(); return A.crop; }
+  function bounds(){ if (!A.crop) A.crop = walk() ? walkCrop() : cropNow(); return A.crop; }
   function cropCheck(){   // someone has walked to the edge (or they are now close enough for a much tighter square): fit it again
-    var B = A.crop, ps = whereAre(); if (!B || !ps.length) return false;
+    var B = A.crop, ps = whereAre(); if (walk() || !B || !ps.length) return false;
     var out = ps.some(function(p){ return p.x < B.x0 + 3 || p.x > B.x1 - 3 || p.z < B.z0 + 3 || p.z > B.z1 - 3; });
     var N = cropNow(); if (out || N.span < B.span*0.6 || N.cave !== B.cave){ A.crop = N; return true; } return false;
   }
 
   /* ------------------------------------------------------------------ the button */
-  var btn = null, bar = null, fsb = null;
+  var btn = null, btnW = null, bar = null, fsb = null;
+  function labelButtons(){ if (btn) btn.innerHTML = 'Tabletop<small>the forest on your table \u00b7 build ' + VER + '</small>'; if (btnW) btnW.innerHTML = 'Into the Forest<small>Gage\u2019s camp at life size, walk around it</small>'; }
   function showButton(xr){
     if (bar) return;
     var css = document.createElement('style');
-    css.textContent = '#arBar{position:fixed;z-index:60;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch}#arBar button{padding:10px 20px;border:0;border-radius:999px;background:rgba(30,25,22,.82);color:#efe6d6;font:700 15px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.3)}#arBar button:disabled{opacity:.6}#arBar small{display:block;font-weight:500;font-size:11px;opacity:.8;margin-top:2px}body.present.playing #arGo,body.cine #arGo{display:none}body.present.playing #fsGo,body.cine #fsGo{opacity:.35}';
+    css.textContent = '#arBar{position:fixed;z-index:60;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:10px;align-items:stretch}#arBar button{padding:10px 20px;border:0;border-radius:999px;background:rgba(30,25,22,.82);color:#efe6d6;font:700 15px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 12px rgba(0,0,0,.3)}#arBar button:disabled{opacity:.6}#arBar small{display:block;font-weight:500;font-size:11px;opacity:.8;margin-top:2px}body.present.playing #arGo,body.cine #arGo,body.present.playing #arWalk,body.cine #arWalk{display:none}body.present.playing #fsGo,body.cine #fsGo{opacity:.35}';
     document.head.appendChild(css);
     bar = document.createElement('div'); bar.id = 'arBar';
     bar.style.setProperty('visibility', 'visible', 'important');   // (the title card hides every other button on the page; these stay)
@@ -66,12 +78,13 @@
     document.addEventListener('fullscreenchange', function(){ fsb.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
     bar.appendChild(fsb);
     if (xr){ btn = document.createElement('button'); btn.id = 'arGo'; btn.type = 'button';
-      btn.innerHTML = 'Put the forest on your table<small>experimental (AR) \u00b7 build ' + VER + '</small>';
-      btn.addEventListener('click', function(e){ e.stopPropagation(); start(); });
-      bar.appendChild(btn); }
+      btn.addEventListener('click', function(e){ e.stopPropagation(); start('table'); });
+      btnW = document.createElement('button'); btnW.id = 'arWalk'; btnW.type = 'button';
+      btnW.addEventListener('click', function(e){ e.stopPropagation(); start('walk'); });
+      labelButtons(); bar.appendChild(btn); bar.appendChild(btnW); }
     document.body.appendChild(bar);
   }
-  function say(t){ if (btn){ btn.innerHTML = t; } }
+  function say(t){ var b = walk() ? btnW : btn; if (b){ b.innerHTML = t; } }
   /* ------------------------------------------------------------------ the headset's own front screen
      In a headset browser the page loads the forest but never draws its full picture (the pencil passes alone bring a headset to a crawl).
      Behind this screen the world is kept current once a second, without drawing; "Open the full page anyway" brings the page back as on any other device. */
@@ -85,7 +98,7 @@
     css.textContent = '#arLand{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:#1b1612 url(hero.jpg) center/cover no-repeat}#arLand:before{content:"";position:absolute;inset:0;background:rgba(20,16,12,.55)}#arLand .box{position:relative;text-align:center;color:#efe6d6;font:500 18px/1.4 system-ui,sans-serif;max-width:720px;padding:24px}#arLand h1{font:700 44px/1.1 Georgia,serif;margin:0 0 6px}#arLand p{margin:0 0 22px;opacity:.85}#arLand #arBar{position:static;transform:none;margin:0 auto 22px}#arLand .full{background:none;border:1px solid rgba(239,230,214,.5);color:#efe6d6;border-radius:999px;padding:8px 18px;font:500 14px system-ui,sans-serif;cursor:pointer}#arBack{position:fixed;z-index:60;right:12px;top:12px;padding:8px 16px;border:0;border-radius:999px;background:rgba(30,25,22,.82);color:#efe6d6;font:600 13px system-ui,sans-serif;cursor:pointer;display:none}body.arFull #arBack{display:block}#arLand,#arLand *,#arBack{visibility:visible!important}';   // (the title card hides every other button on the page; these stay)
     document.head.appendChild(css);
     land = document.createElement('div'); land.id = 'arLand'; land.style.setProperty('visibility', 'visible', 'important');
-    land.innerHTML = '<div class="box"><h1>Token\u2019s Forest</h1><p>Headset view. Put the forest on a table in your room; the full page is made for screens and runs slowly here.</p><button class="full" type="button">Open the full page anyway (slow in a headset)</button></div>';
+    land.innerHTML = '<div class="box"><h1>Token\u2019s Forest</h1><p>Headset view. <b>Tabletop</b> puts the whole forest on a table in your room; <b>Into the Forest</b> sets Gage\u2019s camp on your floor at life size, to walk around. The full page is made for screens and runs slowly here.</p><button class="full" type="button">Open the full page anyway (slow in a headset)</button></div>';
     land.box = land.firstChild; land.full = land.box.querySelector('.full');
     land.full.addEventListener('click', function(e){ e.stopPropagation(); document.body.classList.add('arFull'); idleOff(); });
     document.body.appendChild(land);
@@ -98,9 +111,10 @@
   navigator.xr.isSessionSupported('immersive-ar').then(function(ok){ whenBody(function(){ showButton(!!ok); if (HEADSET){ makeLanding(); idleOn(); } }); }).catch(function(){ whenBody(function(){ showButton(false); if (HEADSET){ makeLanding(); idleOn(); } }); });
 
   /* ------------------------------------------------------------------ start / stop */
-  function start(){
+  function start(mode){
     var K = window.__arKit; if (!K || A.on || A.session) return;
-    if (btn) btn.disabled = true;
+    A.mode = mode === 'walk' ? 'walk' : 'table'; A.K = K; A.upmS = upm();
+    if (btn) btn.disabled = true; if (btnW) btnW.disabled = true;
     clearTimeout(idle.timer);
     A.K = K; try { snapshot(); } catch (e) { A.snap = null; }   // a first look at what is where, so the still things can be fused on the very first headset frame
     navigator.xr.requestSession('immersive-ar', {requiredFeatures:['local-floor'], optionalFeatures:['anchors']}).then(function(session){
@@ -110,7 +124,7 @@
                 near:K.camera.near, far:K.camera.far, clip:r.clippingPlanes, auto:r.xr.cameraAutoUpdate, hour:window.__hour,
                 sun:{l:K.sun.shadow.camera.left, r:K.sun.shadow.camera.right, t:K.sun.shadow.camera.top, b:K.sun.shadow.camera.bottom, nb:K.sun.shadow.normalBias, au:K.sun.shadow.autoUpdate},
                 lights:[], mirrors:[], grass:[], cuts:[], lit:[], ground:[], pools:[], sunCast:K.sun.castShadow};
-      A.cutU = {value:new T.Vector4(-1e9, 1e9, -1e9, 1e9)};
+      A.cutU = {value:new T.Vector4(-1e9, 1e9, -1e9, 1e9)}; A.cutO = {value:new T.Vector4(0, 0, 1e9, 0)};
       // the page's last pass (exposure, and the yellow-orange of sunlit ground pulled back) never runs in the headset: the same grade is done inside every material instead, as the renderer's "custom tone mapping"
       A.save.chunk = T.ShaderChunk.tonemapping_pars_fragment;
       var C = T.ShaderChunk; A.save.fogChunks = [C.fog_pars_vertex, C.fog_vertex, C.fog_pars_fragment, C.fog_fragment];   // atmosphere: aerial haze across the depth of the table and a low mist on the forest floor (thicker in the creek bed), worked out in each material's own fog step
@@ -138,11 +152,11 @@
           if (o.isInstancedMesh && o.count > 100 && !(K.WX_LEAVES && o === K.WX_LEAVES.mesh)){ A.save.grass.push([o, o.count]); }
           if (o.isMesh && o.material && o.material.isShaderMaterial && !o.userData.arOwn && o.geometry && !o.material.userData.arCut){   // a wide custom-shader surface (the creek's water) ignores the renderer's clip planes: cut it to the square in its own shader
             var gm = o.geometry; if (!gm.boundingSphere) gm.computeBoundingSphere(); var mm = o.material, re = /void\s+main\s*\(\s*\)\s*\{/;
-            if (gm.boundingSphere.radius > 20 && re.test(mm.vertexShader) && re.test(mm.fragmentShader)){ A.save.cuts.push([mm, mm.vertexShader, mm.fragmentShader]); mm.userData.arCut = true; mm.uniforms.arB = A.cutU;
+            if (gm.boundingSphere.radius > 20 && re.test(mm.vertexShader) && re.test(mm.fragmentShader)){ A.save.cuts.push([mm, mm.vertexShader, mm.fragmentShader]); mm.userData.arCut = true; mm.uniforms.arB = A.cutU; mm.uniforms.arO = A.cutO;
               mm.vertexShader = 'varying vec3 arW;\n' + mm.vertexShader.replace(re, function(x){ return x + ' arW = (modelMatrix*vec4(position, 1.0)).xyz;'; });
-              mm.fragmentShader = 'varying vec3 arW; uniform vec4 arB;\n' + mm.fragmentShader.replace(re, function(x){ return x + ' if (arW.x < arB.x || arW.x > arB.y || arW.z < arB.z || arW.z > arB.w) discard;'; }); mm.needsUpdate = true; } }
+              mm.fragmentShader = 'varying vec3 arW; uniform vec4 arB; uniform vec4 arO;\n' + mm.fragmentShader.replace(re, function(x){ return x + ' if (arW.x < arB.x || arW.x > arB.y || arW.z < arB.z || arW.z > arB.w) discard; if (arO.w > 0.5){ vec2 arD = abs(arW.xz - arO.xy); if (max(max(arD.x, arD.y), (arD.x + arD.y)*0.70711) > arO.z) discard; }'; }); mm.needsUpdate = true; } }
         });
-        A.crop = null; A.demoted = new WeakSet(); A.drifts = new WeakMap(); A.lastNow = 0; A.tier = 1; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.slow = 0; A.bake = null; A.shadowT = -99; A.chainDead = false; A.placed = false; A.grab = null; A.anchor = null; A.day = false; A.tops = false; A.test = 0;
+        A.crop = null; A.demoted = new WeakSet(); A.drifts = new WeakMap(); A.lastNow = 0; A.tier = 1; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.slow = 0; A.bake = null; A.shadowT = -99; A.chainDead = false; A.placed = false; A.grab = null; A.anchor = null; A.day = false; A.tops = walk(); A.test = 0;
         A.t0 = performance.now(); loadPlace(); makeCard();
         A.secs = {}; A.secN = 0; A.secShow = []; A.markT = 0;
         window.__arMark = function(label){ var n = performance.now(); if (label && A.markT) A.secs[label] = (A.secs[label] || 0) + n - A.markT; A.markT = n; };   // the page's sections, timed (see frame() in index.html)
@@ -172,12 +186,12 @@
       if (s.leaves) s.leaves[0].layers.mask = s.leaves[1];
       if (s.pools) s.pools.forEach(function(p){ p[0].layers.mask = p[1]; });
       K.sun.castShadow = s.sunCast; if (s.sunRadius != null) K.sun.shadow.radius = s.sunRadius; s.lit.forEach(function(p){ p[0].visible = p[1]; }); s.ground.forEach(function(p){ p[0].layers.mask = p[1]; });
-      s.cuts.forEach(function(p){ p[0].vertexShader = p[1]; p[0].fragmentShader = p[2]; delete p[0].uniforms.arB; delete p[0].userData.arCut; p[0].needsUpdate = true; });
+      s.cuts.forEach(function(p){ p[0].vertexShader = p[1]; p[0].fragmentShader = p[2]; delete p[0].uniforms.arB; delete p[0].uniforms.arO; delete p[0].userData.arCut; p[0].needsUpdate = true; });
     }
     K.camera.position.set(2.5, 1.9, -0.6); K.camera.quaternion.identity(); K.camera.scale.set(1, 1, 1); K.controls.target.set(0.15, 0.6, -5.2);
     try { K.resize(); } catch (e) {}
     A.session = null; A.save = null; A.anchor = null; A.snap = null; A.err = 0;
-    if (btn){ btn.disabled = false; say('Put the forest on your table<small>experimental (AR) \u00b7 build ' + VER + '</small>'); }
+    if (btn) btn.disabled = false; if (btnW) btnW.disabled = false; labelButtons();
     if (idle.on){ A.chainDead = false; window.__arDraw = idleDraw; requestAnimationFrame(K.frame); }   // back to the headset's front screen: the world kept current, nothing drawn
     else if (A.chainDead){ A.chainDead = false; requestAnimationFrame(K.frame); }   // the page's own loop stopped while the headset had the picture: start it again
   }
@@ -191,9 +205,9 @@
   }
 
   /* ------------------------------------------------------------------ where the table is */
-  function loadPlace(){ var p = null; try { p = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
-    A.place = {x:0, y:0.45, z:-0.8, yaw:0, size:(p && p.size) || 1.0}; A.stored = p; A.anchorTried = false; }
-  function savePlace(){ try { localStorage.setItem(KEY, JSON.stringify({size:A.place.size, uuid:A.stored && A.stored.uuid || null})); } catch (e) {} }
+  function loadPlace(){ var p = null; try { p = JSON.parse(localStorage.getItem(walk() ? WKEY : KEY) || 'null'); } catch (e) {}
+    A.place = {x:0, y:walk() ? 0 : 0.45, z:-0.8, yaw:0, size:(p && p.size) || 1.0}; A.walkR = Math.max(1.2, Math.min(5, (p && p.r) || WALK_R0)); A.stored = p; A.anchorTried = false; }
+  function savePlace(){ try { localStorage.setItem(walk() ? WKEY : KEY, JSON.stringify({size:A.place.size, r:A.walkR, uuid:A.stored && A.stored.uuid || null})); } catch (e) {} }
   function restoreAnchor(){   // the headset remembers the spot between visits (a persistent anchor), where it can
     if (A.anchorTried) return; A.anchorTried = true; var s = A.session, p = A.stored;
     if (!p || !p.uuid || !s.restorePersistentAnchor) return;
@@ -207,7 +221,7 @@
     if (!pr || !pr.then) return;
     pr.then(function(a){ if (A.session !== s || want !== A.anchorWant){ try { a.delete(); } catch (e) {} return; }
       A.anchor = a;
-      if (a.requestPersistentHandle) a.requestPersistentHandle().then(function(uuid){ if (old && s.deletePersistentAnchor) s.deletePersistentAnchor(old).catch(function(){}); A.stored = {size:A.place.size, uuid:uuid}; savePlace(); }).catch(function(){});
+      if (a.requestPersistentHandle) a.requestPersistentHandle().then(function(uuid){ if (old && s.deletePersistentAnchor) s.deletePersistentAnchor(old).catch(function(){}); A.stored = {size:A.place.size, r:A.walkR, uuid:uuid}; savePlace(); }).catch(function(){});
     }).catch(function(){});
   }
   function yawOf(q){ return Math.atan2(2*(q.w*q.y + q.x*q.z), 1 - 2*(q.y*q.y + q.x*q.x)); }   // heading about the vertical
@@ -215,7 +229,9 @@
     var K = A.K, f = A.frame, s = A.session, ref = K.renderer.xr.getReferenceSpace(), P = A.place; if (!ref) return;
     // first frame with a head pose: set the map down in front of the viewer, at coffee-table height, until told otherwise
     if (!A.placed){ var vp = f.getViewerPose(ref); if (vp){ var o = vp.transform.orientation, hy = yawOf(o), hp = vp.transform.position;
-        P.x = hp.x - Math.sin(hy)*0.9; P.z = hp.z - Math.cos(hy)*0.9; P.y = Math.max(0.3, Math.min(0.45, hp.y - 0.5)); P.yaw = hy; A.placed = true; restoreAnchor(); } }
+        if (walk()){ var ahead = A.walkR + 0.4; P.x = hp.x - Math.sin(hy)*ahead; P.z = hp.z - Math.cos(hy)*ahead; P.y = 0; }   // the camp on the floor just in front of you (its near edge 40 cm away); carry it into a corner with a grip
+        else { P.x = hp.x - Math.sin(hy)*0.9; P.z = hp.z - Math.cos(hy)*0.9; P.y = Math.max(0.3, Math.min(0.45, hp.y - 0.5)); }
+        P.yaw = hy; A.placed = true; restoreAnchor(); } }
     var hands = [], st = {rx:0, ry:0, lx:0, ly:0};
     for (var i = 0; i < s.inputSources.length; i++){ var src = s.inputSources[i], gp = src.gamepad; if (!gp || !src.gripSpace) continue;
       var pose = f.getPose(src.gripSpace, ref); var b = gp.buttons, ax = gp.axes;
@@ -224,9 +240,10 @@
       var k4 = 'a' + src.handedness, k5 = 'b' + src.handedness, p4 = !!(b[4] && b[4].pressed), p5 = !!(b[5] && b[5].pressed);
       var k0 = 't' + src.handedness, p0 = !!(b[0] && b[0].pressed), k3 = 's' + src.handedness, p3 = !!(b[3] && b[3].pressed);
       if (p3 && !A.btn[k3]){ A.test = ((A.test || 0) + 1) % TESTS.length; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.lastNow = 0; A.gpuMs = 0; } A.btn[k3] = p3;
-      if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; } if (p0 && !A.btn[k0]) toggleTops(); A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
+      if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; } if (p0 && !A.btn[k0] && !walk()) toggleTops(); A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
       hands.push(h); }
     var held = hands.filter(function(h){ return h.grip && h.pos; });
+    if (walk() && held.length > 1) held = held.slice(0, 1);   // (life size is not resized by hand)
     var mode = held.length >= 2 ? 2 : held.length;
     if (mode !== (A.grab ? A.grab.mode : 0) || (A.grab && mode === 1 && A.grab.id !== held[0].id)){
       if (mode === 0){ A.grab = null; savePlace(); dropAnchor(); if (A.bake && (P.size > A.bakedSize*1.6 || P.size < A.bakedSize/1.6)) A.snap = null, A.rebake = true; }
@@ -235,14 +252,18 @@
     }
     var g = A.grab;
     if (g && g.mode === 1){ var c1 = held[0], d = c1.yaw - g.y0, cs = Math.cos(d), sn = Math.sin(d), ox = g.P0.x - g.p0.x, oz = g.P0.z - g.p0.z;
-      P.x = c1.pos.x + ox*cs + oz*sn; P.z = c1.pos.z - ox*sn + oz*cs; P.y = g.P0.y + (c1.pos.y - g.p0.y); P.yaw = g.P0.yaw + d; }
+      P.x = c1.pos.x + ox*cs + oz*sn; P.z = c1.pos.z - ox*sn + oz*cs; P.y = walk() ? 0 : g.P0.y + (c1.pos.y - g.p0.y); P.yaw = g.P0.yaw + d; }   // (at life size it stays on the floor)
     else if (g && g.mode === 2){ var a2 = held[0].pos, b2 = held[1].pos, mx = (a2.x + b2.x)/2, my = (a2.y + b2.y)/2, mz = (a2.z + b2.z)/2;
       var sc = Math.hypot(b2.x - a2.x, b2.z - a2.z, b2.y - a2.y)/g.d0, size = Math.max(0.3, Math.min(8, g.P0.size*sc)); sc = size/g.P0.size;
       var d2 = Math.atan2(b2.x - a2.x, b2.z - a2.z) - g.a0, c2 = Math.cos(d2), s2 = Math.sin(d2), ox2 = (g.P0.x - g.m0.x)*sc, oz2 = (g.P0.z - g.m0.z)*sc;
       P.x = mx + ox2*c2 + oz2*s2; P.z = mz - ox2*s2 + oz2*c2; P.y = my + (g.P0.y - g.m0.y)*sc; P.yaw = g.P0.yaw + d2; P.size = size; }
     else {
       if (A.anchor && A.anchor.anchorSpace){ var ap = null; try { ap = f.getPose(A.anchor.anchorSpace, ref); } catch (e) {} if (ap){ P.x = ap.transform.position.x; P.y = ap.transform.position.y; P.z = ap.transform.position.z; P.yaw = yawOf(ap.transform.orientation); } }
-      if (st.rx || st.ry || st.lx || st.ly){
+      if (walk()){   // Into the Forest: you walk; the right stick only makes the patch smaller or larger to fit your room
+        if (st.ry){ A.walkR = Math.max(1.2, Math.min(5, A.walkR - st.ry*dt*0.8)); A.walkResize = performance.now(); A.crop = null; }
+        else if (A.walkResize && performance.now() - A.walkResize > 700){ A.walkResize = 0; savePlace(); A.snap = null; A.rebake = true; }
+      }
+      else if (st.rx || st.ry || st.lx || st.ly){
         var vp3 = f.getViewerPose(ref), hp3 = vp3 ? vp3.transform.position : {x:P.x, z:P.z}, hy3 = vp3 ? yawOf(vp3.transform.orientation) : 0;
         if (st.lx || st.ly){   // left stick: you move over the forest the way you are looking (the forest slides the other way), faster when it is large
           var sp = Math.max(0.15, 0.3*P.size)*dt, fw = -st.ly*sp, rt = st.lx*sp;
@@ -272,7 +293,7 @@
     A.bake = null;
   }
   function bake(){
-    var K = A.K, T = K.THREE, B0 = bounds(), tier = TIERS[A.tier], S = B0.span/A.place.size, rMin = tier.rMin*S, t0 = performance.now();
+    var K = A.K, T = K.THREE, B0 = bounds(), tier = TIERS[A.tier], S = scaleS(B0), rMin = walk() ? 0.004 : tier.rMin*S, t0 = performance.now();
     unbake(); K.scene.updateMatrixWorld(true);
     var live = new Set(); for (var id in K.CH){ var gch = K.CH[id].group; if (gch) gch.traverse(function(o){ live.add(o); }); }
     var hidden = new Map(), src = [], sph = new T.Sphere(), box = new T.Box3(), nV = [0, 0], nI = [0, 0], skipped = 0;
@@ -440,11 +461,15 @@
   /* the cut edge of the ground: a low wall of earth around the square, so the model reads as a slab and not as a floating sheet */
   function buildSkirt(B0){
     var K = A.K, T = K.THREE; if (A.skirt){ K.scene.remove(A.skirt); A.skirt.geometry.dispose(); A.skirt.material.dispose(); A.skirt = null; }
-    var pts = [], e = 0.03, st = 0.5, x, z;
-    for (x = B0.x0; x <= B0.x1; x += st) pts.push([x, B0.z0 + e]); for (z = B0.z0; z <= B0.z1; z += st) pts.push([B0.x1 - e, z]);
-    for (x = B0.x1; x >= B0.x0; x -= st) pts.push([x, B0.z1 - e]); for (z = B0.z1; z >= B0.z0; z -= st) pts.push([B0.x0 + e, z]);
+    var pts = [], e = 0.03, st = 0.5, x, z, yb = B0.oct ? B0.yb : YB;
+    if (B0.oct){ var Rv = (B0.R - 0.01)/Math.cos(Math.PI/8), stp = 0.08;   // the octagon's corners sit between the eight edge directions
+      for (var vi = 0; vi < 8; vi++){ var a0 = (vi + 0.5)*Math.PI/4, a1 = (vi + 1.5)*Math.PI/4, ax0 = B0.cx + Math.cos(a0)*Rv, az0 = B0.cz + Math.sin(a0)*Rv, ax1 = B0.cx + Math.cos(a1)*Rv, az1 = B0.cz + Math.sin(a1)*Rv, nseg = Math.max(1, Math.ceil(Math.hypot(ax1 - ax0, az1 - az0)/stp));
+        for (var si = 0; si < nseg; si++) pts.push([ax0 + (ax1 - ax0)*si/nseg, az0 + (az1 - az0)*si/nseg]); }
+      pts.push(pts[0]); }
+    else { for (x = B0.x0; x <= B0.x1; x += st) pts.push([x, B0.z0 + e]); for (z = B0.z0; z <= B0.z1; z += st) pts.push([B0.x1 - e, z]);
+      for (x = B0.x1; x >= B0.x0; x -= st) pts.push([x, B0.z1 - e]); for (z = B0.z1; z >= B0.z0; z -= st) pts.push([B0.x0 + e, z]); }
     var pos = [], idx = [];
-    pts.forEach(function(p, i){ var px = Math.max(B0.x0 + e, Math.min(B0.x1 - e, p[0])), pz = Math.max(B0.z0 + e, Math.min(B0.z1 - e, p[1])), y = Math.max(YB + 0.02, K.G(px, pz) - 0.02); pos.push(px, y, pz, px, YB + 0.02, pz);
+    pts.forEach(function(p, i){ var px = Math.max(B0.x0 + e, Math.min(B0.x1 - e, p[0])), pz = Math.max(B0.z0 + e, Math.min(B0.z1 - e, p[1])), y = Math.max(yb + 0.002, K.G(px, pz) - 0.02); pos.push(px, y, pz, px, yb + 0.002, pz);
       if (i){ var a = (i - 1)*2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
     var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     var m = new T.Mesh(g, new T.MeshLambertMaterial({color:0x3b2d22, side:T.DoubleSide})); m.userData.arOwn = true; m.frustumCulled = false; m.name = 'ARSkirt'; K.scene.add(m); A.skirt = m;
@@ -464,12 +489,12 @@
   function drawCard(){
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
-    g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText("Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER, W - 120, 56); g.fillStyle = '#efe6d6';
-    g.font = '500 25px system-ui, sans-serif'; var L = [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
+    g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText(walk() ? 'Into the Forest: Gage\u2019s camp' : "Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER, W - 120, 56); g.fillStyle = '#efe6d6';
+    g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Lean close', 'to Gage to see what he is doing'], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
     L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
-    g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (P ? Math.round(P.size*39.37) + ' in across' : '') + (B ? '' : ' · preparing the forest…'), 34, H - 58);
+    g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (walk() ? 'Gage 5 ft 3 in \u00b7 ' + (A.walkR*2*3.281).toFixed(0) + ' ft across' : (P ? Math.round(P.size*39.37) + ' in across' : '')) + (B ? '' : ' · preparing the forest…'), 34, H - 58);
     g.fillText('graphics chip: ' + (A.gpuExt ? (A.gpuMs ? A.gpuMs.toFixed(1) + ' ms' : 'measuring') : 'no timer on this device') + ' \u00b7 processor ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms', 34, H - 26);
     g.fillStyle = '#e9b866'; g.fillText('Test (right stick click): ' + TESTS[A.test || 0], 34, H - 92);
     g.fillStyle = 'rgba(239,230,214,0.75)'; var sh = A.secShow && A.secShow.length ? A.secShow : null; g.fillText('The page\u2019s slowest parts, each frame:' + (sh ? '' : ' measuring'), 34, H - 200);
@@ -505,10 +530,12 @@
       var L = labelFor(id), m = L.mesh; if (m.parent !== A.domeScene) A.domeScene.add(m);
       c.parts.Head.getWorldPosition(m.position); var on = tk.x >= B0.x0 && tk.x <= B0.x1 && tk.z >= B0.z0 && tk.z <= B0.z1;
       var d = m.position.distanceTo(cam)/S;   // real meters from your eyes to their head
-      var want = on ? Math.max(0, Math.min(1, (0.5 - d)/0.16)) : 0;   // full by 34 cm, gone past 50 cm
+      if (on && B0.oct){ var ldx = Math.abs(tk.x - B0.cx), ldz = Math.abs(tk.z - B0.cz); on = Math.max(ldx, ldz, (ldx + ldz)*0.7071) <= B0.R; }
+      var want = on ? Math.max(0, Math.min(1, walk() ? (2.3 - d)/0.8 : (0.5 - d)/0.16)) : 0;   // table: full by 34 cm, gone past 50 cm; life size: full by 1.5 m, gone past 2.3 m
       L.op += (want - L.op)*0.12; m.material.uniforms.op.value = L.op; m.visible = L.op > 0.01; if (!m.visible) return;
       var txt = tk.doingTxt || ''; if (txt !== L.txt){ L.txt = txt; drawLabel(L, id === 'gage' ? 'Gage' : 'Token', txt); }
-      var w = 0.15*S; m.scale.set(w, w, w); m.position.y += 0.045*S; m.lookAt(cam); });
+      if (walk() && L.dy == null){ var hb = new K.THREE.Box3(), hb1 = new K.THREE.Box3(); c.parts.Head.traverse(function(o){ if (o.isMesh && effVisible(o, K.scene)) hb.union(hb1.setFromObject(o, true)); }); L.dy = hb.isEmpty() ? 0.3*S : Math.max(0, hb.max.y - m.position.y); }   // (visible parts only)   // (his hair stands well above his head: the card goes over the tallest spike)
+      var w = (walk() ? 0.5 : 0.15)*S; m.scale.set(w, w, w); m.position.y += walk() ? L.dy + (0.07 + 0.5*100/640)*S : 0.045*S; m.lookAt(cam); });
   }
   /* the graphics chip's own time for each frame, where the browser offers a timer for it (the processor-side numbers cannot see it) */
   function gpuBegin(r){ var gl = r.getContext(); if (A.gpuExt === undefined){ try { A.gpuExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') || null; } catch (e) { A.gpuExt = null; } A.gpuQ = []; }
@@ -524,7 +551,7 @@
     var K = A.K, T = K.THREE, r = K.renderer, P = A.place, now = performance.now();
     if (!_p){ _p = new T.Vector3(); _q = new T.Quaternion(); _s = new T.Vector3(1, 1, 1); _qy = new T.Quaternion(); _Y = new T.Vector3(0, 1, 0); planes = [0, 1, 2, 3, 4, 5].map(function(){ return new T.Plane(); }); }
     input(Math.min(0.1, dt));
-    var B0 = bounds(), S = B0.span/P.size;
+    var B0 = bounds(), S = scaleS(B0), YF = B0.oct ? B0.yb : YB;
     // fuse the still forest: watch for a second first, so anything in motion is left live
     if (!A.snap){ snapshot(); }
     else if ((!A.bake || A.rebake) && !A.grab && now - A.snapAt > 500 && now - A.lastBake > 4000){ if (A.rebake && A.bake){ unbake(); snapshot(); A.rebake = true; A.lastBake = now - 3000; } else { try { bake(); } catch (e) { console.error('[ar] bake', e); A.bake = {meshes:[], hidden:new Map(), mats:new Map(), n:0, tris:0, skipped:0, ms:0}; A.rebake = false; } } }
@@ -538,7 +565,7 @@
     K.OCC.a.value.set(0, -999, 0); K.OCC.b.value.set(0, -999, 0);
     K.scene.background = null; r.toneMappingExposure = K.post.uniforms.expo.value;
     if (!A.dome){ A.dome = new T.Mesh(new T.SphereGeometry(1, 24, 12), new T.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0, side:T.BackSide, depthWrite:false, fog:false})); A.dome.userData.arOwn = true; A.dome.frustumCulled = false; A.dome.name = 'ARDimmer'; }
-    A.dim = 0.16 + 0.78*(1 - Math.max(0, Math.min(1, dayAmt)));   // your room dims as night falls (a dark see-through shell around you, behind the forest)
+    A.dim = walk() ? 0.1 + 0.4*(1 - Math.max(0, Math.min(1, dayAmt))) : 0.16 + 0.78*(1 - Math.max(0, Math.min(1, dayAmt)));   // (when you walk about, your room is dimmed at most halfway: you need to see where you step)   // your room dims as night falls (a dark see-through shell around you, behind the forest)
     if (!A.fog){ A.fog = new T.Fog(0xffffff, 1, 2); }   // atmosphere: the page's own haze color, laid across the depth of the table (the far side reads farther away)
     K.scene.fog = A.fog;
     for (var li = 0; li < A.save.lit.length; li++) A.save.lit[li][0].visible = false;
@@ -547,20 +574,24 @@
     relightStep(now);
     // the square of ground that is shown
     planes[0].set(_p.set(1, 0, 0), -B0.x0); planes[1].set(_p.set(-1, 0, 0), B0.x1); planes[2].set(_p.set(0, 0, 1), -B0.z0); planes[3].set(_p.set(0, 0, -1), B0.z1); planes[4].set(_p.set(0, 1, 0), -YB); planes[5].set(_p.set(0, -1, 0), A.tops ? 500 : YTOP);
-    r.clippingPlanes = planes; A.cutU.value.set(B0.x0, B0.x1, B0.z0, B0.z1);
+    if (B0.oct){ if (!A.octPl) A.octPl = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function(){ return new T.Plane(); });
+      for (var oc = 0; oc < 8; oc++){ var nx = -OCT[oc][0], nz = -OCT[oc][1]; A.octPl[oc].set(_p.set(nx, 0, nz), B0.R - (nx*B0.cx + nz*B0.cz)); }   // eight straight edges around the camp
+      A.octPl[8].set(_p.set(0, 1, 0), -(B0.yb - 0.005)); r.clippingPlanes = A.octPl; A.cutO.value.set(B0.cx, B0.cz, B0.R, 1); }
+    else { r.clippingPlanes = planes; A.cutO.value.set(0, 0, 1e9, 0); }
+    A.cutU.value.set(B0.x0, B0.x1, B0.z0, B0.z1);
     // the viewer as a giant: every eye's position times S, turned to the map; the view itself stays rigid
     r.setRenderTarget(A.rt); r.xr.enabled = true; r.xr.updateCamera(K.camera);
     var xc = r.xr.getCamera(), cams = [xc].concat(xc.cameras); _qy.setFromAxisAngle(_Y, -P.yaw);
     for (var i = 0; i < cams.length; i++){ var c = cams[i]; c.matrixWorld.decompose(_p, _q, _s);
-      _p.set(_p.x - P.x, _p.y - P.y, _p.z - P.z).applyQuaternion(_qy).multiplyScalar(S); _p.x += B0.cx; _p.y += YB; _p.z += B0.cz; _q.premultiply(_qy);
+      _p.set(_p.x - P.x, _p.y - P.y, _p.z - P.z).applyQuaternion(_qy).multiplyScalar(S); _p.x += B0.cx; _p.y += YF; _p.z += B0.cz; _q.premultiply(_qy);
       c.matrixWorld.compose(_p, _q, _s.set(1, 1, 1)); c.matrixWorldInverse.copy(c.matrixWorld).invert();
       c.projectionMatrix.elements[14] *= S; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     xc.matrixWorld.decompose(K.camera.position, K.camera.quaternion, K.camera.scale); K.camera.updateMatrixWorld(true);
     if (A.dome){ A.dome.position.copy(K.camera.position); A.dome.scale.setScalar(6*S); A.dome.material.opacity = A.dim; }
-    { var hz = K.post.uniforms.hazeCol && K.post.uniforms.hazeCol.value, dC = Math.hypot(K.camera.position.x - B0.cx, K.camera.position.y - YB, K.camera.position.z - B0.cz); if (hz) A.fog.color.copy(hz); A.fog.near = Math.max(0, dC - B0.span*0.45); A.fog.far = A.fog.near + B0.span*1.6; }
+    { var hz = K.post.uniforms.hazeCol && K.post.uniforms.hazeCol.value, dC = Math.hypot(K.camera.position.x - B0.cx, K.camera.position.y - YB, K.camera.position.z - B0.cz); if (hz) A.fog.color.copy(hz); if (walk()){ A.fog.near = 1.5*S; A.fog.far = A.fog.near + 22*S; } else { A.fog.near = Math.max(0, dC - B0.span*0.45); A.fog.far = A.fog.near + B0.span*1.6; } }   // (at life size the haze is light: the patch is only a few steps across)
     // the card stands at the far edge of the map, facing the viewer
-    if (A.card){ var m = A.card.mesh; m.visible = A.cardOn; if (A.cardOn){ var w = 0.42*S, back = P.size*0.5 + 0.06;
-        m.position.set(B0.cx, YB + (0.22 + 0.42*520/768/2)*S, B0.cz - back*S); m.scale.set(w, w, w);
+    if (A.card){ var m = A.card.mesh; m.visible = A.cardOn; if (A.cardOn){ var w = (walk() ? 0.6 : 0.42)*S, back = P.size*0.5 + 0.06;
+        if (walk()) m.position.set(B0.cx, YF + 1.35*S, B0.cz - B0.R - 0.05*S); else m.position.set(B0.cx, YB + (0.22 + 0.42*520/768/2)*S, B0.cz - back*S); m.scale.set(w, w, w);
         m.rotation.set(0, Math.atan2(K.camera.position.x - m.position.x, K.camera.position.z - m.position.z), 0); } }
     var tl = A.test || 0;
     A.save.grass.forEach(function(p){ if (tl >= 1){ if (p[0].count){ p[4] = p[0].count; p[0].count = 0; } } else if (p[4] != null){ p[0].count = p[4]; p[4] = null; } });

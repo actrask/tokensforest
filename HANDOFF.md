@@ -78,3 +78,14 @@ Not verified on screen: several new camera shots (bed close-up, over-shoulder, f
 - Atmosphere: aerial haze plus low ground mist in the scene's haze color. It is done by swapping in replacement fog shader chunks, which are restored on exit.
 - Approach cards: bring your head within about 50 cm of Token or Gage and a card fades in over their head with their name and what they're doing (`doingTxt`). It's fully visible by about 34 cm and fades out as you back away.
 - Cache tags: ar.js?v=56, world-loader.js?v=32.
+
+## Headset build 5.7: Into the Forest (ar.js only, plus version tags)
+- The headset front screen now has two buttons: **Tabletop** (the old table mode, renamed) and **Into the Forest**.
+- Into the Forest shows an eight-sided patch of Gage's camp on the floor at life size. Gage's standing height (ik.Hc, 0.958 world units) is set to 1.60 m (5 ft 3 in), which makes 1 world unit about 1.67 m.
+  - The patch is centered on his fire circle at (24.6, 4.75). It's 5 m across by default; the right stick sets it between 2.4 m and 10 m.
+  - The lowest ground point in the patch sits on the real floor.
+- You walk; there is no stick movement. Hold one grip to carry the camp (say, into a corner) and twist your wrist to turn it. The spot is pinned with a persistent anchor under its own key ('forestARwalk').
+- The room dimmer goes no darker than 50% in this mode, so the floor stays visible while walking. The haze is lighter, and treetops are always shown.
+- Gage's card fades in from 2.3 m away and is fully visible by 1.5 m. It floats above his tallest visible hair spike, measured once.
+- Mode switch: A.mode ('table' | 'walk'); walk() checks it. The 8 octagon edges are clipping planes, and the creek water gets a matching cutout in its own shader (arO uniform).
+- Cache tags: ar.js?v=57, world-loader.js?v=33.
