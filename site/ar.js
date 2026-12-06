@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.11';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.12';
   var GAGE_M = 1.6002*0.67, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.8: shown at two thirds of life size, so he stands about 3 ft 6 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -352,6 +352,7 @@
       var m = o.material; if (!m || Array.isArray(m)) return;
       if (!(m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial)) return;
       if (m.map || m.transparent || m.opacity < 1 || m.alphaTest > 0 || m.side === T.BackSide) return;
+      if (m.userData && m.userData.proc) return;   // (the forest floor's pebbles, twigs and leaves are drawn by its own shader, with no texture image: fused, it was flat brown, and it flickered back every time the forest was fused again. Cam wants the textured floor, so it stays live)
       if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b)*m.emissiveIntensity > 0.02) return;
       if (!g.attributes.normal || (g.morphAttributes && Object.keys(g.morphAttributes).length)) return;
       if (o.layers.mask & ~3) return;   // (hair, flames and see-through cloth have layers of their own)
