@@ -28,8 +28,8 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.13';
-  var GAGE_M = 1.6002*0.67, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.8: shown at two thirds of life size, so he stands about 3 ft 6 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.14';
+  var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
   function floorAt(B0, x, z){ return B0.yb + B0.ta*(x - B0.cx) + B0.tb*(z - B0.cz); }   // (Into the Forest: where your floor is, in the forest)
@@ -533,7 +533,7 @@
     L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
-    g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (walk() ? 'two thirds life size \u00b7 ' + (A.walkR*2*3.281).toFixed(0) + ' ft across' : (P ? Math.round(P.size*39.37) + ' in across' : '')) + (B ? '' : ' · preparing the forest…'), 34, H - 58);
+    g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (walk() ? '60% of life size \u00b7 ' + (A.walkR*2*3.281).toFixed(0) + ' ft across' : (P ? Math.round(P.size*39.37) + ' in across' : '')) + (B ? '' : ' · preparing the forest…'), 34, H - 58);
     g.fillText('graphics chip: ' + (A.gpuExt ? (A.gpuMs ? A.gpuMs.toFixed(1) + ' ms' : 'measuring') : 'no timer on this device') + ' \u00b7 processor ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms' + (A.talk && A.talk.voiceDev ? ' \u00b7 voice ' + A.talk.voiceDev + (A.talk.voiceMs ? ' ' + (A.talk.voiceMs/1000).toFixed(1) + ' s' : ' ready') : (A.talk ? ' \u00b7 voice loading' : '')), 34, H - 26);
     g.fillStyle = '#e9b866'; g.fillText('Test (right stick click): ' + TESTS[A.test || 0], 34, H - 92);
     g.fillStyle = 'rgba(239,230,214,0.75)'; var sh = A.secShow && A.secShow.length ? A.secShow : null; g.fillText('The page\u2019s slowest parts, each frame:' + (sh ? '' : ' measuring'), 34, H - 200);

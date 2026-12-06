@@ -137,3 +137,7 @@ Not changed: the passes themselves, resolution, shadow map sizes, any look-dev s
 
 ## Headset 5.13: Gage's voice comes sooner (2026-12-06)
 - The Kokoro worker tries WebGPU first (fp32; a 15 s warm-up limit, else WASM q8), warms up with a throwaway "Hm." on entering, and each reply is split into sentences that are made one by one and queued back to back (T.srcs), so he starts speaking after the first sentence. talk.js asks for a short first sentence and at most 35 words. The help card's last line shows the voice chip and the last sentence's time.
+
+## Headset build 5.14
+- Into the Forest is now shown at 60% of life size: GAGE_M = 1.6002*0.603, so Gage stands about 0.96 m (3 ft 2 in). Cam asked for 10% smaller than two thirds. The patch stays 5 m across on the floor.
+- Cache tags: ar.js?v=515, world-loader.js?v=43.
