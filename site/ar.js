@@ -27,7 +27,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', VER = '5.5';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
+  var KEY = 'forestAR', VER = '5.6';   // (VER is shown on the button and the card, to tell which build a headset has loaded)
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
   var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
   var TESTS = ['everything', 'no small plants', 'no plants, no fused forest', 'only your room (passthrough)'];   // the test switch (thumbstick click): what each step leaves out, to see in the headset which part costs the frames
@@ -109,10 +109,15 @@
       A.save = {free:K.FREE.on, dir:K.DIR.on, peek:K.PEEK.on, bg:K.scene.background, cs:r.outputColorSpace, tm:r.toneMapping, ex:r.toneMappingExposure,
                 near:K.camera.near, far:K.camera.far, clip:r.clippingPlanes, auto:r.xr.cameraAutoUpdate, hour:window.__hour,
                 sun:{l:K.sun.shadow.camera.left, r:K.sun.shadow.camera.right, t:K.sun.shadow.camera.top, b:K.sun.shadow.camera.bottom, nb:K.sun.shadow.normalBias, au:K.sun.shadow.autoUpdate},
-                lights:[], mirrors:[], grass:[], cuts:[], lit:[], ground:[], sunCast:K.sun.castShadow};
+                lights:[], mirrors:[], grass:[], cuts:[], lit:[], ground:[], pools:[], sunCast:K.sun.castShadow};
       A.cutU = {value:new T.Vector4(-1e9, 1e9, -1e9, 1e9)};
       // the page's last pass (exposure, and the yellow-orange of sunlit ground pulled back) never runs in the headset: the same grade is done inside every material instead, as the renderer's "custom tone mapping"
       A.save.chunk = T.ShaderChunk.tonemapping_pars_fragment;
+      var C = T.ShaderChunk; A.save.fogChunks = [C.fog_pars_vertex, C.fog_vertex, C.fog_pars_fragment, C.fog_fragment];   // atmosphere: aerial haze across the depth of the table and a low mist on the forest floor (thicker in the creek bed), worked out in each material's own fog step
+      C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vArW;\n#endif';
+      C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z;\n #ifdef USE_INSTANCING\n vArW = (modelMatrix*instanceMatrix*vec4(transformed, 1.0)).xyz;\n #else\n vArW = (modelMatrix*vec4(transformed, 1.0)).xyz;\n #endif\n#endif';
+      C.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float vFogDepth; varying vec3 vArW; uniform float fogNear; uniform float fogFar;\n#endif';
+      C.fog_fragment = '#ifdef USE_FOG\n float arDepth = max(0.0, length(vArW - cameraPosition) - fogNear); float arSpan = max(1.0, fogFar - fogNear);\n float arAer = 1.0 - exp(-1.3*arDepth/arSpan);\n float arMist = 1.0 - exp(-arDepth*0.045*exp(-max(0.0, vArW.y + 0.7)/1.4));\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(0.42*arAer + 0.55*arMist, 0.0, 0.72));\n#endif';
       T.ShaderChunk.tonemapping_pars_fragment = A.save.chunk.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
         'vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; float L = dot(color, vec3(0.299, 0.587, 0.114)); float warm = clamp((color.r - color.b)*2.4, 0.0, 1.0)*smoothstep(0.3, 0.75, L); color = mix(color, vec3(L), 0.14 + 0.34*warm); float gex = max(color.g - max(color.r, color.b), 0.0); color = mix(color, vec3(L)*vec3(0.92, 1.0, 0.86), clamp(gex*3.0, 0.0, 0.55)); color *= 1.0 - 0.25*clamp(gex*3.0, 0.0, 1.0); vec3 hi = max(color - 0.78, 0.0); color = min(color, vec3(0.78)) + hi/(1.0 + 3.5*hi); return clamp(color, 0.0, 1.0); }');
       r.outputColorSpace = T.LinearSRGBColorSpace; r.toneMapping = T.CustomToneMapping;   // the page shows its picture ungraded-linear with an exposure; so does the table
@@ -125,6 +130,7 @@
         if (K.WX_LEAVES && K.WX_LEAVES.mesh){ A.save.leaves = [K.WX_LEAVES.mesh, K.WX_LEAVES.mesh.layers.mask]; K.WX_LEAVES.mesh.layers.set(31); }   // no falling leaves on the table
         K.sun.castShadow = false;   // no shadow map in the headset (redrawing it cost the headset its smoothness in build 5.4): sun and shadow are worked out once for each point of the fused forest instead, see relight()   // the sun (or moon) throws shadows on the table with the engine's standard soft filter: the page's own soft shadows look up the shadow map 48 times a pixel, far too dear for a headset
         K.scene.traverse(function(o){
+          if (o.isMesh && !o.isInstancedMesh && o.material && o.material.isMeshBasicMaterial && o.material.map && o.material.blending === T.AdditiveBlending && !o.userData.arOwn){ var gp = o.geometry; if (!gp.boundingSphere) gp.computeBoundingSphere(); if (gp.boundingSphere.radius > 1.2){ A.save.pools.push([o, o.layers.mask]); o.layers.set(31); } }   // the lanterns' painted light pools on the ground: the baked lamp light takes their place here (on top of it they read as stray white shapes)
           if (o.isLight && o !== K.sun && !o.isHemisphereLight && !o.isAmbientLight){ A.save.lit.push([o, o.visible]); o.visible = false; }   // one sun (or moon) and the sky light the table; the twenty small lights are left out
           if (o.isMesh && !o.isInstancedMesh && o.material && o.material.userData && o.material.userData.proc && o.geometry){ var gg = o.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius > 20){ A.save.ground.push([o, o.layers.mask]); o.layers.set(31); } }   // the wide ground (240,000 triangles, a costly coat) is left out: a light sheet of the same shape stands in for it
           if (o.isLight && o !== K.sun && o.castShadow && o.shadow){ A.save.lights.push([o, o.shadow.autoUpdate]); o.shadow.autoUpdate = false; }   // only the sun (or moon) throws shadows on the table
@@ -153,15 +159,18 @@
     if (A.card){ K.scene.remove(A.card.mesh); A.card.tex.dispose(); A.card.mesh.geometry.dispose(); A.card.mesh.material.dispose(); A.card = null; }
     if (A.skirt){ K.scene.remove(A.skirt); A.skirt.geometry.dispose(); A.skirt.material.dispose(); A.skirt = null; }
     if (A.sheet){ K.scene.remove(A.sheet); A.sheet.geometry.dispose(); A.sheet.material.dispose(); A.sheet = null; }
+    if (A.labels){ for (var lk in A.labels){ var LL = A.labels[lk]; if (LL.mesh.parent) LL.mesh.parent.remove(LL.mesh); LL.tex.dispose(); LL.mesh.geometry.dispose(); LL.mesh.material.dispose(); } A.labels = null; }
     K.scene.fog = null; A.fog = null; if (A.dome){ if (A.dome.parent) A.dome.parent.remove(A.dome); A.dome.geometry.dispose(); A.dome.material.dispose(); A.dome = null; }
     if (s){
       if (s.chunk) K.THREE.ShaderChunk.tonemapping_pars_fragment = s.chunk;
+      if (s.fogChunks){ var C2 = K.THREE.ShaderChunk; C2.fog_pars_vertex = s.fogChunks[0]; C2.fog_vertex = s.fogChunks[1]; C2.fog_pars_fragment = s.fogChunks[2]; C2.fog_fragment = s.fogChunks[3]; }
       K.FREE.on = s.free; K.DIR.on = s.dir; K.PEEK.on = s.peek; K.scene.background = s.bg;
       r.outputColorSpace = s.cs; r.toneMapping = s.tm; r.toneMappingExposure = s.ex; r.clippingPlanes = s.clip; r.xr.cameraAutoUpdate = s.auto; r.xr.enabled = false;
       K.camera.near = s.near; K.camera.far = s.far; window.__hour = s.hour;
       var sc = K.sun.shadow.camera; sc.left = s.sun.l; sc.right = s.sun.r; sc.top = s.sun.t; sc.bottom = s.sun.b; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = s.sun.nb; K.sun.shadow.autoUpdate = s.sun.au; K.sun.shadow.needsUpdate = true;
       s.lights.forEach(function(p){ p[0].shadow.autoUpdate = p[1]; }); s.mirrors.forEach(function(p){ p[0].onBeforeRender = p[1]; }); s.grass.forEach(function(p){ if (p[2]){ p[0].instanceMatrix.array.set(p[2]); p[0].instanceMatrix.needsUpdate = true; if (p[3] && p[0].instanceColor){ p[0].instanceColor.array.set(p[3]); p[0].instanceColor.needsUpdate = true; } } p[0].count = p[1]; });
       if (s.leaves) s.leaves[0].layers.mask = s.leaves[1];
+      if (s.pools) s.pools.forEach(function(p){ p[0].layers.mask = p[1]; });
       K.sun.castShadow = s.sunCast; if (s.sunRadius != null) K.sun.shadow.radius = s.sunRadius; s.lit.forEach(function(p){ p[0].visible = p[1]; }); s.ground.forEach(function(p){ p[0].layers.mask = p[1]; });
       s.cuts.forEach(function(p){ p[0].vertexShader = p[1]; p[0].fragmentShader = p[2]; delete p[0].uniforms.arB; delete p[0].userData.arCut; p[0].needsUpdate = true; });
     }
@@ -468,6 +477,39 @@
     C.tex.needsUpdate = true;
   }
 
+  /* what each of them is doing, on a small card over their head that fades in as you lean close and out as you pull back */
+  function labelFor(id){
+    var K = A.K, T = K.THREE, L = A.labels[id]; if (L) return L;
+    var c = document.createElement('canvas'); c.width = 640; c.height = 200; var tex = new T.CanvasTexture(c); tex.colorSpace = T.NoColorSpace; tex.minFilter = T.LinearMipmapLinearFilter;
+    var mat = new T.ShaderMaterial({uniforms:{map:{value:tex}, op:{value:0}}, transparent:true, depthTest:false, depthWrite:false, side:T.DoubleSide,
+      vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }',
+      fragmentShader:'uniform sampler2D map; uniform float op; varying vec2 vUv; void main(){ vec4 c = texture2D(map, vUv); gl_FragColor = vec4(c.rgb, c.a*op); }'});
+    var m = new T.Mesh(new T.PlaneGeometry(1, 200/640), mat); m.renderOrder = 20; m.frustumCulled = false; m.userData.arOwn = true; m.visible = false; m.name = 'ARLabel_' + id;
+    L = A.labels[id] = {c:c, tex:tex, mesh:m, txt:'', op:0}; return L;
+  }
+  function drawLabel(L, name, txt){
+    var g = L.c.getContext('2d'), W = L.c.width, H = L.c.height, r = 26; g.clearRect(0, 0, W, H);
+    g.fillStyle = 'rgba(30,25,22,0.84)'; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
+    g.fillStyle = '#e9b866'; g.font = '700 34px Georgia, serif'; g.fillText(name, 28, 50);
+    g.fillStyle = '#efe6d6'; g.font = '500 27px system-ui, sans-serif';
+    var words = String(txt || '').split(/\s+/), line = '', y = 96, lines = 0;
+    for (var i = 0; i < words.length; i++){ var test = line ? line + ' ' + words[i] : words[i];
+      if (g.measureText(test).width > W - 56 && line){ if (lines === 2){ line += '\u2026'; break; } g.fillText(line, 28, y); y += 36; lines++; line = words[i]; } else line = test; }
+    if (line) g.fillText(line, 28, y);
+    L.tex.needsUpdate = true;
+  }
+  function labels(S, B0, now){
+    var K = A.K; A.labels = A.labels || {}; if (!A.domeScene) A.domeScene = new K.THREE.Scene();
+    var cam = K.camera.position;
+    ['token', 'gage'].forEach(function(id){ var c = K.CH[id], tk = c && c.tok; if (!tk || !c.parts || !c.parts.Head) return;
+      var L = labelFor(id), m = L.mesh; if (m.parent !== A.domeScene) A.domeScene.add(m);
+      c.parts.Head.getWorldPosition(m.position); var on = tk.x >= B0.x0 && tk.x <= B0.x1 && tk.z >= B0.z0 && tk.z <= B0.z1;
+      var d = m.position.distanceTo(cam)/S;   // real meters from your eyes to their head
+      var want = on ? Math.max(0, Math.min(1, (0.5 - d)/0.16)) : 0;   // full by 34 cm, gone past 50 cm
+      L.op += (want - L.op)*0.12; m.material.uniforms.op.value = L.op; m.visible = L.op > 0.01; if (!m.visible) return;
+      var txt = tk.doingTxt || ''; if (txt !== L.txt){ L.txt = txt; drawLabel(L, id === 'gage' ? 'Gage' : 'Token', txt); }
+      var w = 0.15*S; m.scale.set(w, w, w); m.position.y += 0.045*S; m.lookAt(cam); });
+  }
   /* the graphics chip's own time for each frame, where the browser offers a timer for it (the processor-side numbers cannot see it) */
   function gpuBegin(r){ var gl = r.getContext(); if (A.gpuExt === undefined){ try { A.gpuExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') || null; } catch (e) { A.gpuExt = null; } A.gpuQ = []; }
     if (!A.gpuExt || A.gpuQ.length > 3) return null; var q = gl.createQuery(); gl.beginQuery(A.gpuExt.TIME_ELAPSED_EXT, q); return q; }
@@ -496,7 +538,7 @@
     K.OCC.a.value.set(0, -999, 0); K.OCC.b.value.set(0, -999, 0);
     K.scene.background = null; r.toneMappingExposure = K.post.uniforms.expo.value;
     if (!A.dome){ A.dome = new T.Mesh(new T.SphereGeometry(1, 24, 12), new T.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0, side:T.BackSide, depthWrite:false, fog:false})); A.dome.userData.arOwn = true; A.dome.frustumCulled = false; A.dome.name = 'ARDimmer'; }
-    A.dim = 0.08 + 0.62*(1 - Math.max(0, Math.min(1, dayAmt)));   // your room dims as night falls (a dark see-through shell around you, behind the forest)
+    A.dim = 0.16 + 0.78*(1 - Math.max(0, Math.min(1, dayAmt)));   // your room dims as night falls (a dark see-through shell around you, behind the forest)
     if (!A.fog){ A.fog = new T.Fog(0xffffff, 1, 2); }   // atmosphere: the page's own haze color, laid across the depth of the table (the far side reads farther away)
     K.scene.fog = A.fog;
     for (var li = 0; li < A.save.lit.length; li++) A.save.lit[li][0].visible = false;
@@ -515,7 +557,7 @@
       c.projectionMatrix.elements[14] *= S; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     xc.matrixWorld.decompose(K.camera.position, K.camera.quaternion, K.camera.scale); K.camera.updateMatrixWorld(true);
     if (A.dome){ A.dome.position.copy(K.camera.position); A.dome.scale.setScalar(6*S); A.dome.material.opacity = A.dim; }
-    { var hz = K.post.uniforms.hazeCol && K.post.uniforms.hazeCol.value, dC = Math.hypot(K.camera.position.x - B0.cx, K.camera.position.y - YB, K.camera.position.z - B0.cz); if (hz) A.fog.color.copy(hz); A.fog.near = Math.max(0, dC - B0.span*0.35); A.fog.far = A.fog.near + B0.span*2.6; }
+    { var hz = K.post.uniforms.hazeCol && K.post.uniforms.hazeCol.value, dC = Math.hypot(K.camera.position.x - B0.cx, K.camera.position.y - YB, K.camera.position.z - B0.cz); if (hz) A.fog.color.copy(hz); A.fog.near = Math.max(0, dC - B0.span*0.45); A.fog.far = A.fog.near + B0.span*1.6; }
     // the card stands at the far edge of the map, facing the viewer
     if (A.card){ var m = A.card.mesh; m.visible = A.cardOn; if (A.cardOn){ var w = 0.42*S, back = P.size*0.5 + 0.06;
         m.position.set(B0.cx, YB + (0.22 + 0.42*520/768/2)*S, B0.cz - back*S); m.scale.set(w, w, w);
@@ -525,7 +567,8 @@
     if (A.bake) A.bake.meshes.forEach(function(m){ m.visible = tl < 2; });
     var gq = gpuBegin(r), td0 = performance.now();
     try { if (tl >= 3){ A.empty = A.empty || new T.Scene(); if (A.card) A.empty.add(A.card.mesh); r.render(A.empty, K.camera); K.scene.add(A.card.mesh); } else r.render(K.scene, K.camera);
-      if (A.dome && A.dim > 0.02){ A.domeScene = A.domeScene || new T.Scene(); if (A.dome.parent !== A.domeScene) A.domeScene.add(A.dome); var ac = r.autoClear, cp = r.clippingPlanes; r.autoClear = false; r.clippingPlanes = []; r.render(A.domeScene, K.camera); r.autoClear = ac; r.clippingPlanes = cp; } }   // the room dimmer: drawn after the forest, unclipped, only where the forest left the view open
+      labels(S, B0, now); if (A.dome){ A.dome.visible = A.dim > 0.02; }
+      if (A.domeScene && A.domeScene.children.some(function(o){ return o.visible; }) || (A.dome && A.dim > 0.02)){ A.domeScene = A.domeScene || new T.Scene(); if (A.dome && A.dome.parent !== A.domeScene) A.domeScene.add(A.dome); var ac = r.autoClear, cp = r.clippingPlanes; r.autoClear = false; r.clippingPlanes = []; r.render(A.domeScene, K.camera); r.autoClear = ac; r.clippingPlanes = cp; } }   // the room dimmer: drawn after the forest, unclipped, only where the forest left the view open
     finally { r.xr.enabled = false; }
     gpuEnd(r, gq); A.tDraw = performance.now() - td0;
     A.info = {calls:r.info.render.calls, tris:r.info.render.triangles};
