@@ -105,3 +105,9 @@ Not verified on screen: several new camera shots (bed close-up, over-shoulder, f
 - Spirit glow on your hands (spiritHands): an additive aurora billboard at each grip pose (controllers or bare hands), 16 cm across, opacity 0.16 by day up to 0.36 at night.
 - Visits (visitStart / visitTick / visitSend): only when this browser has the site's admin key (localStorage forestAdmin, set once with #admin=<passphrase>); strangers are never logged. Posts to /api/spirits every minute and at the end, same id: secs, nearSecs, faceSecs, closestM, what Gage was doing, whether he was asleep. KV 'spirit:<id>', 60 days. The brain reads ?unseen=1 with X-Forest-Sync and posts {seen:[ids]} back.
 - Cache tags: ar.js?v=59, world-loader.js?v=35.
+
+## Headset build 5.10: pair a headset without typing the passphrase
+- keeper.html (owner devices) has a "Pair a headset" card: "Make a pairing code" shows a six-digit code, good for 5 minutes, one use.
+- The headset front screen (ar.js makeLanding) shows "Pair this headset as yours" when the browser has no forestAdmin key: a big number pad; six digits are sent to /api/pair, which answers with the device key, saved as localStorage forestAdmin (same as #admin=...). Once paired the screen says so instead.
+- functions/api/pair.js: owner POST makes a code (KV 'pair:<code>', TTL 300); anyone POST {code} claims it once; 8 wrong tries per address per 10 minutes.
+- Cache tags: ar.js?v=510, world-loader.js?v=36.

@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.9';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.10';
   var GAGE_M = 1.6002*0.67, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.8: shown at two thirds of life size, so he stands about 3 ft 6 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -106,6 +106,32 @@
     land.box = land.firstChild; land.full = land.box.querySelector('.full');
     land.full.addEventListener('click', function(e){ e.stopPropagation(); document.body.classList.add('arFull'); idleOff(); });
     document.body.appendChild(land);
+    // pairing: make this headset one of the maker's devices with a six-digit code from the keeper page (no passphrase typing in the headset)
+    (function(){
+      var css2 = document.createElement('style');
+      css2.textContent = '#arPair{margin-top:14px;font:500 14px system-ui,sans-serif;opacity:.85}#arPair button.pp{background:none;border:1px solid rgba(239,230,214,.5);color:#efe6d6;border-radius:999px;padding:8px 18px;font:500 14px system-ui,sans-serif;cursor:pointer}#arPad{display:none;margin:14px auto 0;max-width:330px}#arPad .shown{font:700 40px/1.2 ui-monospace,monospace;letter-spacing:.2em;min-height:52px;margin-bottom:10px}#arPad .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}#arPad .keys button{height:68px;border:0;border-radius:14px;background:rgba(239,230,214,.16);color:#efe6d6;font:600 30px system-ui,sans-serif;cursor:pointer}#arPad .keys button:active{background:rgba(239,230,214,.35)}#arPad .msg{min-height:22px;margin-top:10px;font-size:15px}';
+      document.head.appendChild(css2);
+      var has = ''; try { has = localStorage.getItem('forestAdmin') || ''; } catch (e) {}
+      var w = document.createElement('div'); w.id = 'arPair';
+      if (has){ w.textContent = 'This headset is paired as yours: your visits reach Gage.'; land.box.appendChild(w); return; }
+      w.innerHTML = '<button class="pp" type="button">Pair this headset as yours</button><div id="arPad"><div class="shown"></div><div class="keys"></div><div class="msg">Enter the six digits from the keeper page.</div></div>';
+      land.box.appendChild(w);
+      var pad = w.querySelector('#arPad'), shown = pad.querySelector('.shown'), keys = pad.querySelector('.keys'), msg = pad.querySelector('.msg'), code = '', busy = false;
+      function show(){ shown.textContent = (code + '______').slice(0, 6).replace(/(...)(...)/, '$1 $2'); }
+      function send(){ busy = true; msg.textContent = 'Checking…';
+        fetch('/api/pair', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({code:code}), cache:'no-store'})
+          .then(function(r){ return r.json(); }).then(function(j){ busy = false;
+            if (j && j.key){ try { localStorage.setItem('forestAdmin', j.key); } catch (e) {} pad.style.display = 'none'; w.querySelector('.pp').style.display = 'none'; w.insertAdjacentText('beforeend', 'Paired. This headset is yours: your visits reach Gage.'); return; }
+            msg.textContent = (j && j.error) || 'That did not work.'; code = ''; show(); })
+          .catch(function(){ busy = false; msg.textContent = 'Could not reach the forest. Try again.'; });
+      }
+      ['1','2','3','4','5','6','7','8','9','⌫','0','✕'].forEach(function(k){ var b = document.createElement('button'); b.type = 'button'; b.textContent = k;
+        b.addEventListener('click', function(e){ e.stopPropagation(); if (busy) return;
+          if (k === '⌫') code = code.slice(0, -1); else if (k === '✕'){ code = ''; pad.style.display = 'none'; } else if (code.length < 6) code += k;
+          show(); if (code.length === 6) send(); });
+        keys.appendChild(b); });
+      w.querySelector('.pp').addEventListener('click', function(e){ e.stopPropagation(); pad.style.display = pad.style.display === 'block' ? 'none' : 'block'; code = ''; show(); });
+    })();
     var back = document.createElement('button'); back.id = 'arBack'; back.type = 'button'; back.textContent = 'Headset screen';
     back.style.setProperty('visibility', 'visible', 'important'); back.style.setProperty('z-index', '10000', 'important');
     back.addEventListener('click', function(e){ e.stopPropagation(); document.body.classList.remove('arFull'); idleOn(); });

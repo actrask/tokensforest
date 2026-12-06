@@ -14,9 +14,30 @@ a{color:#e6c98f}
 </style></head><body><main>
 <h1>Notes from visitors</h1><div class="sub">Nothing reaches Token or Gage until you approve it. Approved notes show on tokensforest.com with the sender's first name only. <a href="/">Back to the forest</a></div>
 <div id="setup"></div>
+<div id="pair" class="card" style="display:none"><div class="who">Pair a headset</div><div class="meta">Makes your Quest one of your devices without typing the passphrase on it. Tap the button, then on the headset's front screen choose <b>Pair this headset</b> and enter the six digits. The code works once, for five minutes.</div><div class="act"><button class="btn" id="pairGo" type="button">Make a pairing code</button></div><div id="pairOut" style="font:700 42px/1.2 ui-monospace,monospace;letter-spacing:.18em;margin-top:10px"></div></div>
 <div class="tabs" id="tabs"><button data-f="pending" class="on">Waiting</button><button data-f="approved">Approved</button><button data-f="declined">Declined</button><button data-f="blocked">Blocked people</button></div>
 <div id="list">Loading…</div>
 </main>
+<script>
+(function(){
+  var K = ''; try { K = localStorage.getItem('forestAdmin') || ''; } catch (e) {}
+  var box = document.getElementById('pair'); if (!K || !box) return; box.style.display = '';
+  var out = document.getElementById('pairOut'), t = null;
+  document.getElementById('pairGo').onclick = function(){
+    out.style.fontSize = '42px'; out.textContent = '\u2026';
+    fetch('/api/pair', {method:'POST', headers:{'X-Forest-Admin':K, 'Content-Type':'application/json'}, body:'{}', cache:'no-store'})
+      .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
+      .then(function(x){
+        if (!x.j.code){ out.style.fontSize = '15px'; out.textContent = x.j.error || 'Could not make a code.'; return; }
+        var c = x.j.code, end = Date.now() + 300000; clearInterval(t);
+        var tick = function(){ var left = Math.max(0, Math.round((end - Date.now())/1000));
+          out.innerHTML = c.slice(0,3) + ' ' + c.slice(3) + '<div style="font:500 14px system-ui;letter-spacing:0;color:#a99c86">' + (left ? 'good for ' + Math.floor(left/60) + ':' + String(left%60).padStart(2,'0') : 'expired; make a new one') + '</div>';
+          if (!left) clearInterval(t); };
+        tick(); t = setInterval(tick, 1000);
+      }).catch(function(){ out.style.fontSize = '15px'; out.textContent = 'Could not reach the forest.'; });
+  };
+})();
+</script>
 <script>
 (function(){
   var KEY = ''; try { KEY = localStorage.getItem('forestAdmin') || ''; } catch (e) {}
