@@ -212,7 +212,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=30"></script>
+<script src="world-loader.js?v=31"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6372,7 +6372,7 @@ function frame(){
   post.uniforms.cine.value = Math.max(cineAmt, 0.42*(1 - dayAmt)*(DIR.on ? 1 : 0.6));
   post.uniforms.aoScale.value = (renderer.domElement.height) / (2*Math.tan(camera.fov*Math.PI/360));
   if (arMk) arMk('faces, eyes, fires, lamps');
-  if (!arLean) stageLights(t, 1 - dayAmt); fliesStep(t, 1 - dayAmt);
+  if (!arLean || window.__arSlowTick) stageLights(t, 1 - dayAmt); fliesStep(t, 1 - dayAmt);   // (in the headset the lamps are set for the hour once a second)
   if (!arLean) deskLampFrame(t, 1 - dayAmt);
   if (!window.__arDraw){ quiltFrame(t); fabricSweep(t); nbFrame(t); }   // (not while a headset shows the forest on a table: the blanket solver alone stalls a headset for a sixth of a second every time it runs)
   if (!arLean) haloLights(1 - dayAmt);
