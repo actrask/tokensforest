@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.17';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.18';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -152,7 +152,11 @@
     if (btn) btn.disabled = true; if (btnW) btnW.disabled = true;
     clearTimeout(idle.timer);
     A.K = K; try { snapshot(); } catch (e) { A.snap = null; }   // a first look at what is where, so the still things can be fused on the very first headset frame
-    navigator.xr.requestSession('immersive-ar', {requiredFeatures:['local-floor'], optionalFeatures:['anchors']}).then(function(session){
+    /* the floor first as a must; if the headset will not promise one (a Quest 3 with a stationary boundary, or one just set up, answers NotSupportedError), ask again with the floor only
+       wished for, and if it is still not given, stand the forest on the standing origin dropped by a grown-up's eye height (see below). #arnofloor skips the first ask, for testing */
+    var cfgs = [{requiredFeatures:['local-floor'], optionalFeatures:['anchors']}, {optionalFeatures:['local-floor', 'anchors']}]; if (/[#&]arnofloor/.test(location.hash)) cfgs.shift();
+    var ask = function(i){ return navigator.xr.requestSession('immersive-ar', cfgs[i]).catch(function(e){ if (i + 1 < cfgs.length && e && e.name === 'NotSupportedError'){ window.__ev && window.__ev('ar', 'session ask ' + (i + 1) + ' refused (' + e.name + '), asking without requiring the floor'); return ask(i + 1); } throw e; }); };
+    ask(0).then(function(session){
       A.K = K; A.session = session; var r = K.renderer, T = K.THREE;
       try { var F = window.__forest; if (F && F.on && F.on()) F.stop(); } catch (e) {}   // a day being told stops: the table shows the forest as it is now
       A.save = {free:K.FREE.on, dir:K.DIR.on, peek:K.PEEK.on, bg:K.scene.background, cs:r.outputColorSpace, tm:r.toneMapping, ex:r.toneMappingExposure,
@@ -170,9 +174,12 @@
       T.ShaderChunk.tonemapping_pars_fragment = A.save.chunk.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
         'vec3 CustomToneMapping( vec3 color ) { color *= toneMappingExposure; float L = dot(color, vec3(0.299, 0.587, 0.114)); float warm = clamp((color.r - color.b)*2.4, 0.0, 1.0)*smoothstep(0.3, 0.75, L); color = mix(color, vec3(L), 0.14 + 0.34*warm); float gex = max(color.g - max(color.r, color.b), 0.0); color = mix(color, vec3(L)*vec3(0.92, 1.0, 0.86), clamp(gex*3.0, 0.0, 0.55)); color *= 1.0 - 0.25*clamp(gex*3.0, 0.0, 1.0); vec3 hi = max(color - 0.78, 0.0); color = min(color, vec3(0.78)) + hi/(1.0 + 3.5*hi); return clamp(color, 0.0, 1.0); }');
       r.outputColorSpace = T.LinearSRGBColorSpace; r.toneMapping = T.CustomToneMapping;   // the page shows its picture ungraded-linear with an exposure; so does the table
-      r.xr.setReferenceSpaceType('local-floor'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(0.75); } catch (e) {}   // (three quarters of the headset's full resolution: a phone-class chip)
+      var ef = session.enabledFeatures, floorOK = ef ? (Array.prototype.indexOf.call(ef, 'local-floor') >= 0 && !/[#&]arnofloor/.test(location.hash)) : true; A.floorMode = floorOK ? 'local-floor' : 'local, floor estimated 1.6 m below the eyes';
+      window.__ev && window.__ev('ar', 'reference space: ' + A.floorMode + (ef ? ' (enabled: ' + Array.prototype.join.call(ef, ', ') + ')' : ''));
+      r.xr.setReferenceSpaceType(floorOK ? 'local-floor' : 'local'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(0.75); } catch (e) {}   // (three quarters of the headset's full resolution: a phone-class chip)
       session.addEventListener('end', stop);
       return r.xr.setSession(session).then(function(){
+        if (!floorOK){ try { var base = r.xr.getReferenceSpace(); r.xr.setReferenceSpace(base.getOffsetReferenceSpace(new XRRigidTransform({x:0, y:-1.6, z:0}))); } catch (e) { window.__ev && window.__ev('ar', 'floor offset failed: ' + (e && e.message || e)); } }   /* (the standing origin is at the eyes: the floor is put 1.6 m below them) */
         K.FREE.on = true; K.DIR.on = false; K.PEEK.on = false;
         K.camera.near = 0.05; K.camera.far = 30;   // real meters, for the headset
         var sc = K.sun.shadow.camera; sc.left = -62; sc.right = 62; sc.top = 62; sc.bottom = -62; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = 0.11; K.sun.shadow.autoUpdate = false;
