@@ -304,7 +304,11 @@ const segDist = (px, pz, ax, az, bx, bz) => { const dx=bx-ax, dz=bz-az, l=dx*dx+
 /* ------------------------------------------------------------------ renderer + pencil pass */
 const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({canvas, antialias:false});
-const DPR = Math.min(window.devicePixelRatio || 1, /OculusBrowser|Quest/.test(navigator.userAgent) ? 1 : 1.6);   /* (a headset's browser runs on a phone-class chip: it draws at pixel ratio 1) */
+const DPR_MAX = Math.min(window.devicePixelRatio || 1, /OculusBrowser|Quest/.test(navigator.userAgent) ? 1 : 1.6);
+/* The picture's resolution follows what the device can draw smoothly (the lighting, shaders and lens are the same at any resolution; the pencil lines scale with it). It starts where it settled last time on this device,
+   steps down in one jump sized from the measured frame rate when it runs under about 30 a second, and back up toward 1.6 when there is room to spare. #dpr=1.2 in the address pins it, for testing. */
+const DPR_PIN = (() => { const m = /[#&]dpr=([\d.]+)/.exec(location.hash); return m ? Math.max(0.5, Math.min(3, +m[1])) : null; })();
+let DPR = DPR_PIN || (() => { try { const v = +localStorage.getItem('forestDPR'); if (v >= 0.85 && v <= DPR_MAX) return v; } catch (e) {} return DPR_MAX; })();   /* (a headset's browser runs on a phone-class chip: it draws at pixel ratio 1) */
 renderer.setPixelRatio(DPR);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -6606,10 +6610,18 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-06 b';
+const BUILD = '2026-12-06 c';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
-function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
+const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
+function adaptDPR(now){ if (DPR_PIN || window.__arDraw || /OculusBrowser|Quest/.test(navigator.userAgent) || document.hidden || now < ADPR.t || STAT.ft.length < 60 || !window.__pbrDone) return;
+  const f = STAT.ft.slice(-60).sort((a, b) => a - b), med = f[30], fps = 1000/med; let to = DPR;
+  if (fps < 27 && DPR > 0.85) to = Math.max(0.85, Math.min(DPR - 0.1, DPR*Math.sqrt(fps/34)));   // the fill cost goes with the square of the resolution
+  else if (fps > 52 && DPR < DPR_MAX){ if (++ADPR.ups >= 3) to = Math.min(DPR_MAX, DPR + 0.1); } else ADPR.ups = 0;
+  ADPR.t = now + 2500; if (Math.abs(to - DPR) < 0.02) return;
+  to = Math.round(to*20)/20; window.__ev && window.__ev('resolution', DPR + ' -> ' + to + ' (' + Math.round(fps) + ' fps)'); DPR = to; ADPR.ups = 0; ADPR.t = now + 4000; STAT.ft.length = 0;
+  renderer.setPixelRatio(DPR); resize(); try { localStorage.setItem('forestDPR', String(DPR)); } catch (e) {} }
+function statFrame(){ const now = performance.now(), d = now - STAT.last; adaptDPR(now); STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
   STAT.secN++; STAT.secW = Math.max(STAT.secW, d); if (now - STAT.secT >= 1000){ STAT.sec.push([Math.round(STAT.secN*1000/(now - STAT.secT)), Math.round(STAT.secW)]); if (STAT.sec.length > 600) STAT.sec.shift(); STAT.secT = now; STAT.secN = 0; STAT.secW = 0; }   // (frames a second and the worst frame in it, for the last ten minutes)
   const r = renderer.info.render; STAT.r = {calls:r.calls, triangles:r.triangles, points:r.points, lines:r.lines}; renderer.info.reset(); }
 function statText(){ const f = STAT.ft.slice().sort((a, b) => a - b), n = f.length || 1, avg = f.reduce((a, b) => a + b, 0)/n || 16.7, q = k => f[Math.min(n - 1, Math.floor(k*n))] || avg, L = [], add = (k, v) => L.push(k + ': ' + v), N = x => Math.round(x).toLocaleString('en-US'), T = fn => { try { return fn(); } catch (e) { return '?'; } };
@@ -6619,7 +6631,7 @@ function statText(){ const f = STAT.ft.slice().sort((a, b) => a - b), n = f.leng
   add('Geometries / textures / shaders', T(() => renderer.info.memory.geometries + ' / ' + renderer.info.memory.textures + ' / ' + (renderer.info.programs ? renderer.info.programs.length : '?')));
   const now = performance.now(); if (!STAT.sc || now - STAT.scT > 3000){ STAT.scT = now; const c = {obj:0, mesh:0, vis:0, lights:0, shadow:0}; scene.traverse(o => { c.obj++; if (o.isMesh || o.isPoints){ c.mesh++; let v = true, p = o; while (p){ if (!p.visible){ v = false; break; } p = p.parent; } if (v) c.vis++; } if (o.isLight && o.visible && o.intensity > 0.001){ c.lights++; if (o.castShadow) c.shadow++; } }); STAT.sc = c; }
   add('Scene', N(STAT.sc.obj) + ' objects · ' + N(STAT.sc.mesh) + ' meshes, ' + N(STAT.sc.vis) + ' switched on · ' + STAT.sc.lights + ' lights lit, ' + STAT.sc.shadow + ' casting shadows');
-  add('Canvas', canvas.width + ' x ' + canvas.height + ' px · drawn at pixel ratio ' + DPR + ' · device pixel ratio ' + (window.devicePixelRatio || 1));
+  add('Canvas', canvas.width + ' x ' + canvas.height + ' px · drawn at pixel ratio ' + DPR + (DPR_PIN ? ' (pinned)' : ' (adapts, up to ' + DPR_MAX + ')') + ' · device pixel ratio ' + (window.devicePixelRatio || 1));
   add('Window', innerWidth + ' x ' + innerHeight + ' · ' + (matchMedia('(pointer:coarse)').matches ? 'touch' : 'mouse') + ' · ' + (innerWidth > innerHeight ? 'landscape' : 'portrait'));
   if (STAT.gpu == null) STAT.gpu = T(() => { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return (e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) + ' · max texture ' + gl.getParameter(gl.MAX_TEXTURE_SIZE); });
   add('Graphics', STAT.gpu);
@@ -6729,7 +6741,7 @@ function logReport(shot){ const T = fn => { try { return fn(); } catch (e) { ret
     frameCostMs:T(() => Object.fromEntries(Object.entries(PERF.lastAcc || {}).map(([k, v]) => [k, +v.toFixed(2)]))), stalls:T(() => PERF.log.slice(-40)),
     errors:T(() => window.__LOG.err.slice()), events:T(() => window.__LOG.ev.slice()),
     renderer:T(() => ({calls:STAT.r.calls, triangles:STAT.r.triangles, points:STAT.r.points, geometries:renderer.info.memory.geometries, textures:renderer.info.memory.textures, programs:renderer.info.programs ? renderer.info.programs.length : null,
-      pixelRatio:renderer.getPixelRatio(), DPR, canvas:[canvas.width, canvas.height], targets:{color:[rtC.width, rtC.height], normals:[rtN.width, rtN.height], particles:[rtP.width, rtP.height], stars:[rtS.width, rtS.height], bloom:[rtB.width, rtB.height]},
+      pixelRatio:renderer.getPixelRatio(), DPR, DPR_MAX, dprPinned:DPR_PIN, canvas:[canvas.width, canvas.height], targets:{color:[rtC.width, rtC.height], normals:[rtN.width, rtN.height], particles:[rtP.width, rtP.height], stars:[rtS.width, rtS.height], bloom:[rtB.width, rtB.height]},
       sunShadow:sun.shadow.mapSize.x, batches:BT.list.length, batchedThings:BT.list.reduce((a, b) => a + b.objs.length, 0), batchingOn:BT.on, batchMs:Math.round(BT.ms), notBatched:BT.made })),
     gpu:T(() => { const e = gl.getExtension('WEBGL_debug_renderer_info'), P = k => gl.getParameter(gl[k]);
       return {renderer:e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : P('RENDERER'), vendor:e ? gl.getParameter(e.UNMASKED_VENDOR_WEBGL) : P('VENDOR'), version:P('VERSION'), glsl:P('SHADING_LANGUAGE_VERSION'), webgl2:renderer.capabilities.isWebGL2,
@@ -6746,7 +6758,7 @@ function logReport(shot){ const T = fn => { try { return fn(); } catch (e) { ret
     sky:T(() => ({worldTime:new Date(skyDate()).toISOString(), sunElevDeg:+(Math.asin(SUNW.y)*180/Math.PI).toFixed(1), sunSide:SUNW.x > 0 ? 'east' : 'west', daylight:+dayAmt.toFixed(2), lowSunGrade:+post.uniforms.todK.value.toFixed(2), duskAir:+post.uniforms.duskAir.value.toFixed(2),
       weather:{cloud:+WXS.cloud.toFixed(2), fog:+WXS.fog.toFixed(2), rain:+WXS.rain.toFixed(2), snow:+(WXS.snow || 0).toFixed(2), wind:Math.round(WXS.wind), tempF:WXS.tempF != null ? Math.round(WXS.tempF) : null, label:WXS.label || null}})),
     characters:T(() => Object.fromEntries(Object.keys(CH).map(id => { const k = CH[id].tok, S = CH[id].STATE || {}; return [id, {pose:k.pose || null, motion:k.motion || null, walking:!!k.walking, at:[+(+k.x).toFixed(2), +(+k.z).toFixed(2)], place:k.atId || k.place || S.place || null, holding:k.holding || null,
-      doing:String(k.doingTxt || '').slice(0, 240), mood:S.mood || null, plan:String(S.plan || '').slice(0, 300), loaded:!!CH[id].parts}]; }))),
+      doing:String(k.doingTxt || '').slice(0, 240), mood:S.mood || null, plan:(typeof S.plan === 'string' ? S.plan : JSON.stringify(S.plan || '')).slice(0, 600), loaded:!!CH[id].parts}]; }))),
     storage:safeLS, screenshot:shot || null };
 }
 function logShot(){ return new Promise(res => { let done = false; const fin = v => { if (!done){ done = true; res(v); } }; setTimeout(() => fin(null), 2500);
