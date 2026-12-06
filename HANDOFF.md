@@ -158,3 +158,10 @@ From here on, every change to the site, ar.js included, comes from the dev chat.
   - Start with bark, soil and stone, and measure the fps cost before adding the rest. Keep the baked sky, sun and lamp lighting on top.
 - **Into the Forest scale is Cam's choice:** 60% of life size (GAGE_M = 1.6002*0.603), patch 5 m across. The ground is fitted with a plane and tipped 3.3 degrees so it lies on the floor (yb/ta/tb, floorAt, A.tiltQ).
 - **Testing:** the IWER emulator setup (Quest 2 profile, Playwright, swiftshader) was in the headset chat's workspace and is not in the repo.
+
+## Quest 3 surfaces: hybrid procedural PBR (headset 5.16, 2026-12-06)
+- `ar.js` reads the page's own procedural maps back (`window.__arKit.PBRTEX`, `TRI_SCALE`) into two 512 px `DataArrayTexture`s with mipmaps: color + roughness (alpha), and normals. Built once per page (`A.surf`, about 0.7 s on a desktop).
+- Every fused vertex carries `surf = (layer, scale)` from its source material's `triSet`/`tri`; −1 means plain color. Still two draw calls. A negative scale means "detail only": the texture is divided by its own 1x1 mip so a tuned base color stays (Token's trunk, the home tree's upper trunk and roots, the ground sheet).
+- `surfMat()` patches the bake and ground materials: triplanar color, whiteout-blended triplanar normals for the sun, two octaves of live value noise for broad variation. Baked sky, sun and lamp light stay on top. Roughness is in the array but not used yet (Lambert).
+- On by default only for a Quest 3 / Quest Pro user agent; `#arpbr` forces it on elsewhere, `#arpbr=0` off. Layers: bark, soil, rock; `#arsurf=all` adds wood, cloth, moss, metal (measure fps first, per the plan).
+- Testing without a headset: IWER (`npm i iwer`, `build/iwer.min.js`) inlined in a Playwright init script with `new IWER.XRDevice(IWER.metaQuest3).installRuntime({forceInstall:true})` and a Quest 3 user agent; click `#arGo`; read `window.__ar.bake` / `__ar.surf`. The XR view is not on the page canvas: render `__ar.bake.meshes` with a second WebGLRenderer to look at them.

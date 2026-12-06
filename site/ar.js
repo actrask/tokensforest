@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.15';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.16';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -361,13 +361,14 @@
       src.push(o);
     });
     var BARK = new T.Color(0x8a7560);
-    var bk = [0, 1].map(function(k){ return nV[k] ? {pos:new Float32Array(nV[k]*3), nor:new Int16Array(nV[k]*3), col:new Uint16Array(nV[k]*3), idx:new Uint32Array(nI[k]), v:0, i:0} : null; });
+    var SA = surfArrays(), bk = [0, 1].map(function(k){ return nV[k] ? {pos:new Float32Array(nV[k]*3), nor:new Int16Array(nV[k]*3), col:new Uint16Array(nV[k]*3), idx:new Uint32Array(nI[k]), surf:SA ? new Float32Array(nV[k]*2).fill(-1) : null, v:0, i:0} : null; });
     var nm = new T.Matrix3(), v = new T.Vector3(), n = new T.Vector3(), mats = new Map();
     src.forEach(function(o){
       var g = o.geometry, m = o.material, k = m.side === T.DoubleSide ? 1 : 0, b = bk[k], P = g.attributes.position, N = g.attributes.normal, C = m.vertexColors ? g.attributes.color : null, e = o.matrixWorld;
-      nm.getNormalMatrix(e); var flip = e.determinant() < 0, cr = m.color.r, cg = m.color.g, cb = m.color.b, base = b.v, cnt = P.count;
+      nm.getNormalMatrix(e); var flip = e.determinant() < 0, cr = m.color.r, cg = m.color.g, cb = m.color.b, base = b.v, cnt = P.count, sf = b.surf ? surfOf(m) : null;
+      if (sf){ for (var si = 0; si < cnt; si++){ b.surf[(base + si)*2] = sf[0]; b.surf[(base + si)*2 + 1] = sf[1]; } }
       if (m.userData && m.userData.proc){ cr *= PATH[0]; cg *= PATH[1]; cb *= PATH[2]; }
-      else if (o.name === 'Trunk' && o.parent && o.parent.name === 'Burrow'){ cr = BARK.r; cg = BARK.g; cb = BARK.b; }   // (the outside of Token's tree: on the page its bark texture darkens a pale base color to match the other trunks)   // (paths and pads: their true color is made in the page's ground shader, their base color is near white)
+      else if ((o.name === 'Trunk' && o.parent && o.parent.name === 'Burrow') || o.name === 'HomeTrunk' || o.name === 'HomeRoot'){ cr = BARK.r; cg = BARK.g; cb = BARK.b; if (sf) for (var sj = 0; sj < cnt; sj++) b.surf[(base + sj)*2 + 1] = -sf[1]; }   // (with surfaces: the bark's detail only, on the tuned color, flagged by a negative scale)   // (the outside of Token's tree: on the page its bark texture darkens a pale base color to match the other trunks)   // (paths and pads: their true color is made in the page's ground shader, their base color is near white)
       for (var i = 0; i < cnt; i++){
         v.fromBufferAttribute(P, i).applyMatrix4(e); n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); var j = (base + i)*3;
         b.pos[j] = v.x; b.pos[j + 1] = v.y; b.pos[j + 2] = v.z; b.nor[j] = n.x*32767; b.nor[j + 1] = n.y*32767; b.nor[j + 2] = n.z*32767;
@@ -381,9 +382,9 @@
     var tAO = performance.now(); heightMap(B0, bk);
     var meshes = [], tris = 0;
     bk.forEach(function(b, k){ if (!b || !b.i) return;
-      var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(b.pos, 3)); g.setAttribute('normal', new T.BufferAttribute(b.nor, 3, true)); g.setAttribute('color', new T.BufferAttribute(b.col, 3, true));
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(b.pos, 3)); g.setAttribute('normal', new T.BufferAttribute(b.nor, 3, true)); g.setAttribute('color', new T.BufferAttribute(b.col, 3, true)); if (b.surf) g.setAttribute('surf', new T.BufferAttribute(b.surf, 2));
       g.setIndex(new T.BufferAttribute(b.i === b.idx.length ? b.idx : b.idx.subarray(0, b.i), 1)); g.setAttribute('skyVis', new T.BufferAttribute(skyVisFor(b.pos), 1)); addLit(g);
-      var mt = new T.MeshLambertMaterial({vertexColors:true, side:k ? T.DoubleSide : T.FrontSide}); try { K.patchRim(mt, K.WORLD_MUL); } catch (e) {} skyVisMat(mt);
+      var mt = new T.MeshLambertMaterial({vertexColors:true, side:k ? T.DoubleSide : T.FrontSide}); try { K.patchRim(mt, K.WORLD_MUL); } catch (e) {} skyVisMat(mt); if (b.surf) surfMat(mt);
       var me = new T.Mesh(g, mt); me.frustumCulled = false; me.castShadow = me.receiveShadow = true; me.userData.arOwn = true; me.userData.side = mt.side; me.name = 'ARBake' + k; K.scene.add(me); meshes.push(me); tris += b.i/3; });
     hidden.forEach(function(mask, o){ o.layers.set(31); });   // out of every camera's sight, without touching .visible (the page switches that itself)
     A.save.grass.forEach(function(p){ var o = p[0], im = o.instanceMatrix, ic = o.instanceColor, a = im.array;
@@ -480,6 +481,40 @@
     return Math.max(0.3, Math.min(1, v));   // (leaves and gaps always let some sky through)
   }
   function skyVisFor(pos, n){ var c = pos.length/3, out = new Float32Array(c); for (var i = 0; i < c; i++) out[i] = skyAt(pos[i*3], pos[i*3 + 1], pos[i*3 + 2]); return out; }
+  /* ---- Quest 3 surfaces: hybrid procedural PBR (Cam approved the direction, 2026-12-06).
+     The page's own procedural maps (bark, soil, rock, and with #arsurf=all also wood, cloth, moss, metal) are read back once into two 512 px texture arrays with
+     mipmaps (color + roughness, and normals). Each fused vertex carries which layer it wears and at what scale, so the whole forest is still two draw calls; the
+     shader samples them triplanar in world space, bends the normal for the sun, and adds two octaves of live noise for broad variation. The baked sky, sun and
+     lamp light stay on top. Quest 3 only (or #arpbr to test elsewhere, #arpbr=0 to switch off): the Quest 2 keeps its plain fused colors. */
+  var SURF_ON = (/Quest 3|Quest Pro/.test(navigator.userAgent) || /[#&]arpbr(?!=0)/.test(location.hash)) && !/[#&]arpbr=0/.test(location.hash);
+  var SURF_SETS = /[#&]arsurf=all/.test(location.hash) ? ['bark', 'soil', 'rock', 'wood', 'cloth', 'moss', 'metal'] : ['bark', 'soil', 'rock'];
+  function surfArrays(){ if (A.surf !== undefined) return A.surf; A.surf = null; var K = A.K, T = K.THREE; if (!SURF_ON || !K.PBRTEX || !K.renderer.capabilities.isWebGL2) return null;
+    var N = 512, L = SURF_SETS.length, alb = new Uint8Array(N*N*4*L), nrm = new Uint8Array(N*N*4*L), cv = document.createElement('canvas'); cv.width = cv.height = N; var g = cv.getContext('2d', {willReadFrequently:true}), t0 = performance.now();
+    try { SURF_SETS.forEach(function(set, li){ var tx = K.PBRTEX.get(set), o = li*N*N*4, rd = function(t){ g.clearRect(0, 0, N, N); g.drawImage(t.image, 0, 0, N, N); return g.getImageData(0, 0, N, N).data; };
+        var a = rd(tx.map), r = rd(tx.rgh), n = rd(tx.nrm); for (var i = 0; i < N*N; i++){ var j = i*4; alb[o + j] = a[j]; alb[o + j + 1] = a[j + 1]; alb[o + j + 2] = a[j + 2]; alb[o + j + 3] = r[j]; nrm[o + j] = n[j]; nrm[o + j + 1] = n[j + 1]; nrm[o + j + 2] = n[j + 2]; nrm[o + j + 3] = 255; } }); }
+    catch (e){ console.warn('surfaces', e); return null; }
+    var mk = function(d, srgb){ var t = new T.DataArrayTexture(d, N, N, L); t.format = T.RGBAFormat; t.type = T.UnsignedByteType; t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t; };
+    var idx = {}; SURF_SETS.forEach(function(s2, i){ idx[s2] = i; });
+    A.surf = {alb:mk(alb, true), nrm:mk(nrm, false), idx:idx, ms:Math.round(performance.now() - t0)}; return A.surf; }
+  function surfOf(m){ var S = A.surf; if (!S || !m || !m.userData) return null; var set = m.userData.triSet || m.userData.tri; if (!set || S.idx[set] == null) return null;
+    return [S.idx[set], (m.userData.triScale || (A.K.TRI_SCALE && A.K.TRI_SCALE[set]) || 1)]; }
+  function surfMat(mt){ var S = A.surf; if (!S) return; var prev = mt.onBeforeCompile, key = mt.customProgramCacheKey;
+    mt.onBeforeCompile = function(sh, rr){ if (prev) prev.call(this, sh, rr); sh.uniforms.tSA = {value:S.alb}; sh.uniforms.tSN = {value:S.nrm};
+      sh.vertexShader = 'attribute vec2 surf; varying vec2 vSurf; varying vec3 vSP; varying vec3 vSN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = surf; vSP = (modelMatrix*vec4(transformed, 1.0)).xyz; vSN = normalize(mat3(modelMatrix)*objectNormal);');
+      sh.fragmentShader = 'precision mediump sampler2DArray;\nuniform sampler2DArray tSA, tSN; varying vec2 vSurf; varying vec3 vSP; varying vec3 vSN;\n' +
+        'float sH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7)))*43758.5453); }\n' +
+        'float sN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return mix(mix(mix(sH(i), sH(i + vec3(1,0,0)), f.x), mix(sH(i + vec3(0,1,0)), sH(i + vec3(1,1,0)), f.x), f.y), mix(mix(sH(i + vec3(0,0,1)), sH(i + vec3(1,0,1)), f.x), mix(sH(i + vec3(0,1,1)), sH(i + vec3(1,1,1)), f.x), f.y), f.z); }\n' +
+        'vec3 sW(){ vec3 w = pow(abs(normalize(vSN)), vec3(4.0)); return w/(w.x + w.y + w.z); }\n' +
+        sh.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\n if (vSurf.x > -0.5){ vec3 w = sW(), p = vSP/abs(vSurf.y); float l = vSurf.x;\n' +
+          '  vec3 a = texture(tSA, vec3(p.zy, l)).rgb*w.x + texture(tSA, vec3(p.xz, l)).rgb*w.y + texture(tSA, vec3(p.xy, l)).rgb*w.z;\n' +
+          '  a = vSurf.y < 0.0 ? a/max(textureLod(tSA, vec3(0.5, 0.5, l), 10.0).rgb, vec3(0.05)) : a*1.16;\n' +
+          '  float bn = sN(vSP*0.31)*0.6 + sN(vSP*0.83)*0.4; diffuseColor.rgb *= a*(0.9 + 0.2*bn); }')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (vSurf.x > -0.5){ vec3 w = sW(), p = vSP/abs(vSurf.y), N0 = normalize(vSN)*faceDirection; float l = vSurf.x;\n' +
+          '  vec3 tx = texture(tSN, vec3(p.zy, l)).xyz*2.0 - 1.0, ty = texture(tSN, vec3(p.xz, l)).xyz*2.0 - 1.0, tz = texture(tSN, vec3(p.xy, l)).xyz*2.0 - 1.0;\n' +
+          '  vec3 nx = vec3(tx.xy + N0.zy, abs(tx.z)*N0.x), ny = vec3(ty.xy + N0.xz, abs(ty.z)*N0.y), nz = vec3(tz.xy + N0.xy, abs(tz.z)*N0.z);\n' +
+          '  vec3 Nw = normalize(nx.zyx*w.x + ny.xzy*w.y + nz.xyz*w.z); normal = normalize((viewMatrix*vec4(Nw, 0.0)).xyz); }'); };   // (whiteout blend: each plane\'s bumps are added onto the surface normal along that plane)
+    mt.customProgramCacheKey = function(){ return (key ? key.call(this) : '') + '|surf'; }; }
   function skyVisMat(mt){ var prev = mt.onBeforeCompile, key = mt.customProgramCacheKey;
     mt.onBeforeCompile = function(sh, rr){ if (prev) prev.call(this, sh, rr);
       sh.vertexShader = 'attribute float skyVis; attribute float sunVis; attribute vec3 lampIrr; varying float vSkyVis; varying float vSunVis; varying vec3 vLampIrr;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSkyVis = skyVis; vSunVis = sunVis; vLampIrr = lampIrr;');
@@ -494,7 +529,7 @@
       pos[k] = x; pos[k + 1] = y - 0.015; pos[k + 2] = z; col[k] = EARTH[0]*v*(1 - 0.45*wet); col[k + 1] = EARTH[1]*v*(1 - 0.38*wet); col[k + 2] = EARTH[2]*v*(1 - 0.25*wet); k += 3; }
     for (var j2 = 0; j2 < n; j2++) for (var i2 = 0; i2 < n; i2++){ var a = j2*(n + 1) + i2, b = a + 1, c = a + n + 1, d = c + 1; idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; }
     var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals();
-    var gm = new T.MeshLambertMaterial({vertexColors:true, polygonOffset:true, polygonOffsetFactor:2, polygonOffsetUnits:8}); skyVisMat(gm); g.setAttribute('skyVis', new T.BufferAttribute(skyVisFor(pos, n), 1)); addLit(g);   // (pushed just behind the true ground in depth: pads, leaves and roots laid on it never trade places with it as the head moves)
+    var gm = new T.MeshLambertMaterial({vertexColors:true, polygonOffset:true, polygonOffsetFactor:2, polygonOffsetUnits:8}); skyVisMat(gm); { var SA2 = surfArrays(); if (SA2 && SA2.idx.soil != null){ var sfv = new Float32Array(pos.length/3*2); for (var si2 = 0; si2 < sfv.length; si2 += 2){ sfv[si2] = SA2.idx.soil; sfv[si2 + 1] = -((K.TRI_SCALE && K.TRI_SCALE.soil) || 2.4); } g.setAttribute('surf', new T.BufferAttribute(sfv, 2)); surfMat(gm); } }   /* (the ground sheet: soil detail on its tuned earth color) */ g.setAttribute('skyVis', new T.BufferAttribute(skyVisFor(pos, n), 1)); addLit(g);   // (pushed just behind the true ground in depth: pads, leaves and roots laid on it never trade places with it as the head moves)
     var m = new T.Mesh(g, gm); m.receiveShadow = true; m.userData.arOwn = true; m.frustumCulled = false; m.name = 'ARGround'; K.scene.add(m); A.sheet = m;
   }
   /* the cut edge of the ground: a low wall of earth around the square, so the model reads as a slab and not as a floating sheet */
