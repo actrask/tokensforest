@@ -18,7 +18,7 @@
 </style></head>
 <body><main>
 <h1>Gage's voice</h1>
-<p class="sub">Kokoro voices, made right here in this browser (free, no server). Tap one to hear it. The time shows how long this device took to make the line, which is what matters for talking live in the headset.</p>
+<p class="sub">Kokoro voices, made right here in this browser (free, no server). Tap one to hear it, and choose his with “Use for Gage” (do that in the Quest browser too, since each device remembers its own). The time shows how long this device took to make the line, which is what matters for talking live in the headset.</p>
 <textarea id="txt">Huh. You again. I can hear you, you know, right in the back of my head. Sit if you want. I'm fitting the left spar, and it's fighting me.</textarea>
 <div class="row">
   <label>Speed <input id="spd" type="range" min="0.7" max="1.2" step="0.05" value="1"> <span id="spdv">1.00</span></label>
@@ -52,8 +52,11 @@ function play(audio, rate){
 }
 for (const [id, what] of VOICES){
   const d = document.createElement('div'); d.className = 'v';
-  d.innerHTML = '<b>' + id + '</b><small>' + what + '</small><button type="button">Play</button><div class="t"></div>';
-  const btn = d.querySelector('button'), t = d.querySelector('.t');
+  d.innerHTML = '<b>' + id + '</b><small>' + what + '</small><button type="button">Play</button><button type="button" class="use" style="background:#3a322c;color:#efe6d6">Use for Gage</button><div class="t"></div>';
+  const btn = d.querySelector('button'), t = d.querySelector('.t'), use = d.querySelector('.use');
+  const mark = () => { document.querySelectorAll('.v').forEach(x => x.style.borderColor = '#3a322c'); d.style.borderColor = '#cfe8b0'; };
+  try { if ((localStorage.getItem('gageVoice') || 'am_puck') === id) setTimeout(mark, 0); } catch (e) {}
+  use.onclick = () => { try { localStorage.setItem('gageVoice', id); } catch (e) {} mark(); status.textContent = id + ' is now Gage\u2019s voice on this device (the headset uses the one chosen in its own browser).'; };
   btn.onclick = async () => {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();   // (unlock audio on this tap)
     btn.disabled = true; t.textContent = 'making…';
