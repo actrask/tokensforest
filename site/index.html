@@ -2235,8 +2235,14 @@ function quiltSolve(body){
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++){ const u = ix + a, w = iz + b; if (u >= 0 && w >= 0 && u < N && w < N && H[w*N + u] > h) h = H[w*N + u]; }
     need[i] = Math.max(0, h + 0.022 - base[i]); if (need[i] > 0) src.push(i); }
   // cloth tents from the high points and falls away toward the bed, then relaxes a little; it never dips back into him
-  const L = Float32Array.from(need), SL = 0.85;
-  for (let i = 0; i < n; i++){ const x = pa.getX(i), z = pa.getZ(i); let m = L[i]; for (const j of src){ const vv = need[j] - SL*Math.hypot(pa.getX(j) - x, pa.getZ(j) - z); if (vv > m) m = vv; } L[i] = m; }
+  const L = Float32Array.from(need), SL = 0.85, PA = pa.array, st = pa.itemSize;
+  if (src.length){ let mx = 0; for (const j of src) mx = Math.max(mx, need[j]); const R = mx/SL, cs = Math.max(0.03, R/2), bx = x0, bz = z0, BW = Math.ceil(2*QUILT.rx/cs) + 1, BH = Math.ceil(2*QUILT.rz/cs) + 1, B = new Map();   /* (each blanket point is lifted only by the body points near enough to lift it: one further than its own height over the slope can't, so only those are looked at. Same cloth, a small part of the work) */
+    for (const j of src){ const k = Math.floor((PA[j*st] - bx)/cs) + Math.floor((PA[j*st + 2] - bz)/cs)*BW; let a = B.get(k); if (!a) B.set(k, a = []); a.push(j); }
+    const rc = Math.ceil(R/cs);
+    for (let i = 0; i < n; i++){ const x = PA[i*st], z = PA[i*st + 2], ci = Math.floor((x - bx)/cs), cj = Math.floor((z - bz)/cs); let m = L[i];
+      for (let dj = -rc; dj <= rc; dj++) for (let di = -rc; di <= rc; di++){ const a = B.get((ci + di) + (cj + dj)*BW); if (!a) continue;
+        for (const j of a){ const vv = need[j] - SL*Math.hypot(PA[j*st] - x, PA[j*st + 2] - z); if (vv > m) m = vv; } }
+      L[i] = m; } }
   const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a)/(b - a))); return k*k*(3 - 2*k); };
   for (let r = 1; r <= RING; r++){ const f = 1 - 0.8*ss(0.72, 1, r/RING); for (let s = 0; s < SEG; s++){ const i = I(r, s); L[i] = Math.max(need[i], L[i]*f); } }   // toward the hem the cloth hangs back down instead of standing out like a tent
   for (let pass = 0; pass < 4; pass++){ const L2 = Float32Array.from(L);
@@ -2246,7 +2252,11 @@ function quiltSolve(body){
 function quiltFrame(t){
   if (!QUILT.mesh){ if (!BURROW.ready || QUILT.failed) return; if (!quiltBuild()){ QUILT.failed = true; return; } }
   const C = CH.token, tt = C && C.tok, inBed = !!(tt && C.parts && tt.pose === 'sleep' && !tt.walking && Math.hypot(tt.x - BED.x, tt.z - BED.z) < 1.2);
-  if (t - QUILT.t > (inBed ? 0.3 : 1.5) || t < QUILT.t){ QUILT.t = t; quiltSolve(inBed ? {root:C.group, head:C.parts.Head} : null); }
+  if (t - QUILT.t > (inBed ? 0.3 : 1.5) || t < QUILT.t){   /* in bed: solved again only when he has really moved (a part of him shifted more than 4 mm since the last solve) or 3 s have passed. The cloth rises fast and settles slowly, so a breath barely shows in it anyway, and each solve was the heaviest single thing a frame could do at night */
+    let moved = !inBed || !QUILT.sig || t < QUILT.t; const sig = []; if (inBed) for (const k of ['Torso', 'LegL', 'LegR', 'ShinL', 'ShinR', 'ArmL', 'ArmR', 'ForeL', 'ForeR']){ const o = C.parts[k]; if (!o) continue; const v = o.getWorldPosition(new THREE.Vector3()); sig.push(v.x, v.y, v.z); }
+    if (!moved){ if (sig.length !== QUILT.sig.length) moved = true; else for (let i = 0; i < sig.length; i += 3){ const dy = sig[i + 1] - QUILT.sig[i + 1];   // (a breath lifts all of him about 12 mm and lets him down again: the cloth already sits at the top of it, so only a rise above that, a sideways shift or a real settling asks for a new solve)
+      if (Math.hypot(sig[i] - QUILT.sig[i], sig[i + 2] - QUILT.sig[i + 2]) > 0.008 || dy > 0.004 || dy < -0.025){ moved = true; break; } } }
+    if (moved){ QUILT.t = t; QUILT.sig = sig; quiltSolve(inBed ? {root:C.group, head:C.parts.Head} : null); } }
   const cur = QUILT.cur, want = QUILT.want, pa = QUILT.mesh.geometry.attributes.position; let moved = false;
   for (let i = 0; i < cur.length; i++){ const d = want[i] - cur[i]; if (Math.abs(d) > 2e-5){ cur[i] += d*(d > 0 ? 0.35 : 0.12); pa.setY(i, cur[i]); moved = true; } }   // rises quickly (never lets him poke through), settles slowly
   if (moved){ pa.needsUpdate = true; QUILT.mesh.geometry.computeVertexNormals(); QUILT.mesh.geometry.computeBoundingSphere(); } }
@@ -3479,11 +3489,12 @@ function animateToken(dt, t){
       if (!window.__sleepSurf || now - window.__sleepSurfT > 10000){ window.__sleepSurfT = now; const out = [];
         scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || !o.visible) return; for (let p = o; p; p = p.parent) if (skip.has(p)) return;
           const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || m.isMeshBasicMaterial || m.isShaderMaterial || m.side === THREE.DoubleSide || /Tarp|Canvas|Wool/.test(m.name || '') || /Blanket/.test(o.name || '')) return; out.push(o); });   /* his own blanket is over him, never under him */
-        window.__sleepSurf = out; }
+        window.__sleepSurf = out; window.__sleepBoxes = out.map(o => new THREE.Box3().setFromObject(o)); }
+      const under = [], inB = isInside(c.x, c.z); window.__sleepSurf.forEach((o, k) => { const b = window.__sleepBoxes[k]; if (c.x < b.min.x - 0.2 || c.x > b.max.x + 0.2 || c.z < b.min.z - 0.2 || c.z > b.max.z + 0.2) return; if (!inB && b.max.x - b.min.x > 24 && b.max.z - b.min.z > 24) return; under.push(o); });   /* (only what is under him is asked; outdoors the ground's own height is already known, so the wide terrain is not raycast triangle by triangle) */
       const rc = (window.__sleepRay ||= new THREE.Raycaster()), base = isInside(c.x, c.z) ? -1e9 : G(c.x, c.z), hs = [];
       for (const [dx, dz] of [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]]){
         rc.set(new THREE.Vector3(c.x + dx, c.y, c.z + dz), new THREE.Vector3(0, -1, 0)); rc.near = 0; rc.far = c.y - bb.min.y + 0.5;
-        const h = rc.intersectObjects(window.__sleepSurf, false)[0]; hs.push(h && h.point.y > base ? h.point.y : base); }
+        const h = rc.intersectObjects(under, false)[0]; hs.push(h && h.point.y > base ? h.point.y : base); }
       hs.sort((p, q) => p - q); const sup = hs[2];   // what is under most of him (the middle of the five), so one elbow over the rolled pillow doesn't float his whole body up to its height
       const nd = sup > -1e8 ? Math.max(-0.3, Math.min(0.45, sup + 0.012 - bb.min.y)) : 0;   // (a settle onto the ground or bedroll is small; anything bigger is a bad measurement)
       if (tok.sleepDy == null || Math.abs(nd - tok.sleepDy) > 0.006) tok.sleepDy = nd; }   /* once he is lying there he stays put: breathing moves his chest, it does not re-seat his whole body */
@@ -3755,9 +3766,15 @@ function gageMouth(root){
   root.updateMatrixWorld(true); skin.geometry.computeBoundingBox();
   const mb = new THREE.Box3().setFromBufferAttribute(mouth.geometry.attributes.position), mc = mb.getCenter(new THREE.Vector3());
   const rc = new THREE.Raycaster(), inv = new THREE.Matrix4().copy(mouth.matrixWorld).invert();
-  const hit = (x, y) => { const o = new THREE.Vector3(x, y, mc.z + 0.3).applyMatrix4(mouth.matrixWorld), d = new THREE.Vector3(0, 0, -1).transformDirection(mouth.matrixWorld);
+  const hit0 = (x, y) => { const o = new THREE.Vector3(x, y, mc.z + 0.3).applyMatrix4(mouth.matrixWorld), d = new THREE.Vector3(0, 0, -1).transformDirection(mouth.matrixWorld);
     rc.set(o, d); const h = rc.intersectObject(skin, false)[0]; if (!h) return null;
     const p = h.point.clone().applyMatrix4(inv), n = h.face.normal.clone(); return {p, n}; };
+  /* (his head is rigid, so where a point of the mouth meets his face, in the mouth's own frame, never changes: the face is found once on a 1.5 mm grid around the mouth and read between its points after that, instead of thirty rays into his face every time the mouth moves; while he chews that was every 60 ms) */
+  const GS = 0.0015, GC = new Map(), node = (i, j) => { const k = i*1000 + j; if (!GC.has(k)) GC.set(k, hit0(mc.x + i*GS, mc.y + j*GS)); return GC.get(k); };
+  const hit = (x, y) => { const fx = (x - mc.x)/GS, fy = (y - mc.y)/GS, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j, a = node(i, j), b = node(i + 1, j), c = node(i, j + 1), d = node(i + 1, j + 1);
+    if (!a || !b || !c || !d) return hit0(x, y);
+    const p = a.p.clone().multiplyScalar((1 - tx)*(1 - ty)).addScaledVector(b.p, tx*(1 - ty)).addScaledVector(c.p, (1 - tx)*ty).addScaledVector(d.p, tx*ty);
+    const n = a.n.clone().multiplyScalar((1 - tx)*(1 - ty)).addScaledVector(b.n, tx*(1 - ty)).addScaledVector(c.n, (1 - tx)*ty).addScaledVector(d.n, tx*ty).normalize(); return {p, n}; };
   // c: -1 frown .. 0 flat .. +1 smile;  o: 0 closed .. 1 open (chewing)
   const build = (c, o) => { mouth.updateWorldMatrix(true, false); skin.updateWorldMatrix(true, false); inv.copy(mouth.matrixWorld).invert();   // measured where his head is NOW (he may be lying down or across the forest), not where it was when the page loaded: otherwise the mouth is drawn far off his face
     const half = 0.016*(1 - 0.3*o), segs = 14, pos = [], idx = [], k = 0.0065*c;
@@ -5751,10 +5768,17 @@ function dirOccluders(now){
   const shown = o => { for (let p = o; p; p = p.parent){ if (!p.visible || skip.has(p)) return false; } return true; };
   scene.traverse(o => { if (!o.isMesh || !shown(o)) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const r = o.geometry.boundingSphere.radius*o.scale.x;
     if (o.castShadow || (r > 0.45 && r < 2.6 && o.material && /MeshLambertMaterial|MeshStandardMaterial/.test(o.material.type))) out.push(o); }); // ferns/bushes block shots too
-  DIR.occ = out; DIR.occT = now; return out;
+  DIR.occ = out; DIR.occT = now; const sp = new Float32Array(out.length*4), sph = new THREE.Sphere();   // (each one's bounds in the world, kept with the list, so a sight line only asks the few it could meet)
+  out.forEach((o, i) => { sph.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); sp[i*4] = sph.center.x; sp[i*4 + 1] = sph.center.y; sp[i*4 + 2] = sph.center.z; sp[i*4 + 3] = sph.radius; });
+  DIR.occS = {list:out, s:sp}; return out;
 }
+/* the occluders a sight line from a to b could meet at all (bounds within m of the line, plus half a unit for anything that has shifted since the list was made): the rays then ask only those, instead of walking past 1,500 things each */
+function occNear(a, b, occ, m = 0){ const S = DIR.occS; if (!S || S.list !== occ) return occ; const out = [], abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, L2 = abx*abx + aby*aby + abz*abz || 1e-9;
+  for (let i = 0; i < occ.length; i++){ const j = i*4, cx = S.s[j] - a.x, cy = S.s[j + 1] - a.y, cz = S.s[j + 2] - a.z, t = Math.max(0, Math.min(1, (cx*abx + cy*aby + cz*abz)/L2)), dx = cx - abx*t, dy = cy - aby*t, dz = cz - abz*t, r = S.s[j + 3] + m + 0.5;
+    if (dx*dx + dy*dy + dz*dz <= r*r) out.push(occ[i]); }
+  return out; }
 function dirSees(from, to, occ, pad = DIR.pad || 0.18){
-  _dv.subVectors(to, from); const L = _dv.length(); if (L < 0.05) return true;
+  _dv.subVectors(to, from); const L = _dv.length(); if (L < 0.05) return true; occ = occNear(from, to, occ);
   _drc.set(from, _dv.divideScalar(L)); _drc.near = 0.02; _drc.far = Math.max(0.05, L - pad);
   if (_drc.intersectObjects(occ, false).length) return false;
   _drc.set(_dv2.copy(from).addScaledVector(_dv, L - pad), _dv.negate()); _drc.near = 0.02; _drc.far = Math.max(0.05, L - pad - 0.04);   // and back the other way: a one-sided surface (a tarp, a sheet of canvas) seen from behind still hides him
@@ -5814,7 +5838,7 @@ function dirSubject(){
 function fgClear(pos, aim, fov, focus, occ, frac = 0.34, lim = 2, spread = 1){
   const fw = _fgF.subVectors(aim, pos); const fl = fw.length(); if (fl < 0.05) return true; fw.multiplyScalar(1/fl);
   const rt = _fgR.crossVectors(fw, _fgU.set(0, 1, 0)); if (rt.lengthSq() < 1e-5) rt.set(1, 0, 0); rt.normalize(); const up = _fgU.crossVectors(rt, fw).normalize();
-  const tv = tanV(fov), th = tv*camera.aspect, near = Math.max(0.25, pos.distanceTo(focus)*frac); let bad = 0;
+  const tv = tanV(fov), th = tv*camera.aspect, near = Math.max(0.25, pos.distanceTo(focus)*frac); let bad = 0; occ = occNear(pos, pos, occ, near);
   for (const y of [-0.62, 0, 0.62]) for (const x of [-0.7, -0.35, 0, 0.35, 0.7]){ _fgD.copy(fw).addScaledVector(rt, x*th*spread).addScaledVector(up, y*tv*spread).normalize(); _drc.set(pos, _fgD); _drc.near = 0.02; _drc.far = near; if (_drc.intersectObjects(occ, false).length) bad++; }
   return bad <= lim; }
 const _fgF = new THREE.Vector3(), _fgR = new THREE.Vector3(), _fgU = new THREE.Vector3(), _fgD = new THREE.Vector3();
@@ -6512,11 +6536,14 @@ function frame(){
   }
   if (arMk) arMk('the page panels and sound');
   if (!window.__arKit) window.__arKit = {THREE, renderer, scene, camera, controls, frame, post, sun, sunDir, hemi, FREE, DIR, RP, PEEK, G, fence, CH, OCC, CAVE, patchRim, WORLD_MUL, resize, WX_LEAVES};   // the AR table view (ar.js, public site only) works through this
+  if (window.__arDraw && BT.list.length) btAll(false);   // (a headset fuses the forest its own way: the page's merged batches are taken apart first)
   if (window.__arDraw && window.__arDraw(dt, t, dayAmt)) return;   // while a headset is showing the forest, ar.js draws the frame itself and calls for the next one
+  batchTick();
   // pass 1 color+depth, pass 2 normals, pass 3 pencil
-  if ((window.__folT = (window.__folT || 0) + 1) % 120 === 1) scene.traverse(o => { if (o.isMesh && (o.material === mats.bush || o.material === mats.cap || o.material === mats.capB || o.material === mats.stem)) o.layers.set(1); });
+  if ((window.__folT = (window.__folT || 0) + 1) % 120 === 1) scene.traverse(o => { if (o.isMesh && o.layers.mask !== BT_HIDE && (o.material === mats.bush || o.material === mats.cap || o.material === mats.capB || o.material === mats.stem)) o.layers.set(1); });
   setFoliageClip(DIR.on && !FREE.on ? post.uniforms.focusD.value - 1.0 : Math.max(0.5, camera.position.distanceTo(controls.target) - 1.0));
   const fliesOn = FLIES.visible; FLIES.visible = false;   // (drawn below, in the particle layer)
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   /* the shadow maps are drawn once a frame, for the color pass. Left to itself the renderer drew every one of them again for each pass that shows the scene (the pencil-line normals, the hair, the flame mask), where nothing reads them: about 1,200 wasted draw calls a frame */
   renderer.setRenderTarget(rtC); renderer.render(scene, camera);
   if (pool) pool.visible = false; if (window.CREEK_WATER) CREEK_WATER.visible = false; FISH.mesh.visible = false;
   scene.overrideMaterial = normalMat; const bg = scene.background; scene.background = new THREE.Color(0x8080ff);
@@ -6537,7 +6564,7 @@ function frame(){
   if (starMat.uniforms.vis.value > 0.005){ starMat.uniforms.time.value = t; starMat.uniforms.scale.value = DPR; renderer.render(starScene, camera); }
   renderer.setClearColor(0xffffff, 1);
   sunToScreen(); renderer.setRenderTarget(rtB); renderer.render(fxScene, postCam);
-  renderer.setRenderTarget(null); renderer.render(postScene, postCam); cutGrab(); photoTick();
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam); renderer.shadowMap.autoUpdate = true; cutGrab(); photoTick();
   if ((window.__bootN || 0) < 4 && (window.__bootN = (window.__bootN || 0) + 1) === 4){ const b = document.getElementById('boot'); if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 900); } }   // the forest is drawn: lift the loading screen
   requestAnimationFrame(frame);
 }
@@ -6569,7 +6596,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-05 c';
+const BUILD = '2026-12-06 a';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null};
 renderer.info.autoReset = false;
 function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
@@ -6577,7 +6604,7 @@ function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.l
 function statText(){ const f = STAT.ft.slice().sort((a, b) => a - b), n = f.length || 1, avg = f.reduce((a, b) => a + b, 0)/n || 16.7, q = k => f[Math.min(n - 1, Math.floor(k*n))] || avg, L = [], add = (k, v) => L.push(k + ': ' + v), N = x => Math.round(x).toLocaleString('en-US'), T = fn => { try { return fn(); } catch (e) { return '?'; } };
   add('Build', BUILD + ' · ' + (/tokensforest/.test(location.host) ? 'site' : 'artifact'));
   add('Frame rate', (1000/avg).toFixed(1) + ' fps average · ' + (1000/q(0.99)).toFixed(1) + ' fps in the slowest 1% · worst frame ' + Math.round(f[n - 1] || 0) + ' ms (last ' + n + ' frames)');
-  add('Triangles per frame', N(STAT.r.triangles) + ' (every pass added up)'); add('Draw calls per frame', N(STAT.r.calls)); add('Points per frame', N(STAT.r.points));
+  add('Triangles per frame', N(STAT.r.triangles) + ' (every pass added up)'); add('Draw calls per frame', N(STAT.r.calls) + T(() => ' · ' + BT.list.length + ' merged batches holding ' + BT.list.reduce((a, b) => a + b.objs.length, 0) + ' things' + (BT.on ? '' : ' (merging off)'))); add('Points per frame', N(STAT.r.points));
   add('Geometries / textures / shaders', T(() => renderer.info.memory.geometries + ' / ' + renderer.info.memory.textures + ' / ' + (renderer.info.programs ? renderer.info.programs.length : '?')));
   const now = performance.now(); if (!STAT.sc || now - STAT.scT > 3000){ STAT.scT = now; const c = {obj:0, mesh:0, vis:0, lights:0, shadow:0}; scene.traverse(o => { c.obj++; if (o.isMesh || o.isPoints){ c.mesh++; let v = true, p = o; while (p){ if (!p.visible){ v = false; break; } p = p.parent; } if (v) c.vis++; } if (o.isLight && o.visible && o.intensity > 0.001){ c.lights++; if (o.castShadow) c.shadow++; } }); STAT.sc = c; }
   add('Scene', N(STAT.sc.obj) + ' objects · ' + N(STAT.sc.mesh) + ' meshes, ' + N(STAT.sc.vis) + ' switched on · ' + STAT.sc.lights + ' lights lit, ' + STAT.sc.shadow + ' casting shadows');
@@ -6604,6 +6631,76 @@ setTimeout(() => { const bs = document.getElementById('btns'); if (!bs) return; 
   el.querySelector('[data-a=copy]').onclick = async ev => { const txt = "Token's Forest dev report\n" + statText(), btn = ev.currentTarget; let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { try { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) {} }
     btn.textContent = ok ? 'Copied' : 'Select the text and copy'; setTimeout(() => { btn.textContent = 'Copy report'; }, 1800); };
   setInterval(() => { if (STAT.open && !document.body.classList.contains('present')) body.textContent = statText(); else if (STAT.open && document.body.classList.contains('present')) show(false); }, 600); }, 1500);
+/* ---- Fewer draws, the same picture. The page draws about 2,000 separate things, each its own draw call in the color, pencil-line and shadow passes, and on a tablet the
+   sending of draw calls is most of a frame. Still things that share a look exactly (the same kind of surface, color, textures and every shader setting) are merged, within
+   16-unit tiles so whatever is off screen is still skipped, into one mesh each. Their materials are the very same objects, so the picture does not change.
+   Left alone: anything that moves or is switched on and off by the story (characters, features, fires), see-through things, the foliage that dissolves in front of the lens
+   (it fades whole plants by their own origin), custom shaders, and anything on a layer of its own. The originals stay in the scene, out of every camera's sight (layer 30),
+   so the camera's sight lines, the sleepers' seating and the feature placement still find them; a watcher looks at a few of them every frame and, the moment one of them moves,
+   is hidden or changes its material, takes it back out and draws it alone again. Off in headsets (ar.js fuses the forest its own way) and with #nobatch. */
+const BT = {on:!/OculusBrowser|Quest/.test(navigator.userAgent) && !/nobatch/.test(location.hash), list:[], snap:null, snapT:0, passT:0, rr:0, no:new WeakSet(), ids:new WeakMap(), idn:0, ms:0, made:0};
+window.__BT = BT;
+const BT_HIDE = 1 << 30;
+{ const RO = THREE.Raycaster.prototype.intersectObject, RS = THREE.Raycaster.prototype.intersectObjects;   // (sight lines and seating still see the originals of what is merged)
+  THREE.Raycaster.prototype.intersectObject = function(o, r, t){ this.layers.mask |= BT_HIDE; return RO.call(this, o, r, t); };
+  THREE.Raycaster.prototype.intersectObjects = function(o, r, t){ this.layers.mask |= BT_HIDE; return RS.call(this, o, r, t); }; }
+function btId(o){ let k = BT.ids.get(o); if (!k){ k = ++BT.idn; BT.ids.set(o, k); } return k; }
+function btSig(m){ const P = [m.type, m.customProgramCacheKey ? m.customProgramCacheKey() : '', m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? '' : String(m.onBeforeCompile)];   // every setting that shows; anything that is not a plain value counts only as itself
+  for (const k of Object.keys(m).sort()){ if (k === 'uuid' || k === 'name' || k === 'id' || k === 'version' || k[0] === '_' || k === 'onBeforeCompile' || k === 'customProgramCacheKey') continue; const v = m[k];
+    if (v == null || typeof v !== 'object' && typeof v !== 'function') P.push(k + '=' + v);
+    else if (v.isColor) P.push(k + '=' + v.getHexString());
+    else if (v.isTexture) P.push(k + '=t' + btId(v));
+    else if (v.isVector2 || v.isVector3 || v.isVector4 || v.isEuler) P.push(k + '=' + v.toArray().join(','));
+    else if (k === 'defines' || Array.isArray(v) && v.every(x => x == null || typeof x !== 'object')){ try { P.push(k + '=' + JSON.stringify(v)); } catch (e) { P.push(k + '=@' + btId(v)); } }   // (each material carries its own copy of these: compared by what they hold)
+    else if (k === 'userData'){ for (const u of Object.keys(v).sort()){ const w = v[u]; P.push('u.' + u + '=' + (w == null || typeof w !== 'object' && typeof w !== 'function' ? w : '@' + btId(w))); } }
+    else P.push(k + '=@' + btId(v)); }
+  return P.join('|'); }
+function btShown(o){ for (let p = o; p; p = p.parent){ if (!p.visible) return false; if (p === scene) return true; } return false; }
+function btOk(o, skip){ if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.btBatch || BT.no.has(o) || o.layers.mask !== 1) return false;
+  if (o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender || o.customDepthMaterial || o.customDistanceMaterial) return false;
+  const m = o.material, g = o.geometry; if (!m || Array.isArray(m) || m.isShaderMaterial || m.transparent || m.userData.occ || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial)) return false;
+  if (!g || !g.attributes.position || !g.attributes.normal || g.attributes.tangent || (g.morphAttributes && Object.keys(g.morphAttributes).length)) return false;
+  for (let p = o; p; p = p.parent){ if (!p.visible || skip.has(p)) return false; if (p === scene) return true; } return false; }
+function btSkip(){ const s = new Set([featGroup]); for (const id in CH){ if (CH[id].group) s.add(CH[id].group); } for (const m of GFIRE.parts || []) s.add(m); return s; }
+function btSnap(){ const skip = btSkip(), m = new Map(); scene.updateMatrixWorld(true); scene.traverse(o => { if (btOk(o, skip)) m.set(o, Float64Array.from(o.matrixWorld.elements)); }); return m; }
+function btSame(a, e){ for (let i = 0; i < 16; i++) if (Math.abs(a[i] - e[i]) > 1e-6) return false; return true; }
+function btMerge(objs, mat){ const names = Object.keys(objs[0].geometry.attributes).sort(), sz = {}; let nv = 0, ni = 0;
+  for (const k of names) sz[k] = objs[0].geometry.attributes[k].itemSize;
+  for (const o of objs){ const g = o.geometry, c = g.attributes.position.count; nv += c; const ic = g.index ? g.index.count : c; ni += Math.min(ic, g.drawRange.count === Infinity ? ic : g.drawRange.count); }
+  const A = {}; for (const k of names) A[k] = new Float32Array(nv*sz[k]); const I = new Uint32Array(ni), v = new THREE.Vector3(), nm = new THREE.Matrix3(); let bv = 0, bi = 0;
+  for (const o of objs){ const g = o.geometry, e = o.matrixWorld, c = g.attributes.position.count, flip = e.determinant() < 0; nm.getNormalMatrix(e);
+    for (const k of names){ const a = g.attributes[k], d = A[k], n = sz[k];
+      if (k === 'position') for (let i = 0; i < c; i++){ v.fromBufferAttribute(a, i).applyMatrix4(e); d[(bv + i)*3] = v.x; d[(bv + i)*3 + 1] = v.y; d[(bv + i)*3 + 2] = v.z; }
+      else if (k === 'normal') for (let i = 0; i < c; i++){ v.fromBufferAttribute(a, i).applyMatrix3(nm).normalize(); d[(bv + i)*3] = v.x; d[(bv + i)*3 + 1] = v.y; d[(bv + i)*3 + 2] = v.z; }
+      else for (let i = 0; i < c; i++){ const j = (bv + i)*n; d[j] = a.getX(i); if (n > 1) d[j + 1] = a.getY(i); if (n > 2) d[j + 2] = a.getZ(i); if (n > 3) d[j + 3] = a.getW(i); } }
+    const X = g.index, ic = X ? X.count : c, i0 = Math.max(0, g.drawRange.start || 0), i1 = Math.min(ic, g.drawRange.count === Infinity ? ic : i0 + g.drawRange.count);
+    for (let q = i0; q + 2 < i1; q += 3){ const a = X ? X.getX(q) : q, b = X ? X.getX(q + 1) : q + 1, cc = X ? X.getX(q + 2) : q + 2; I[bi++] = bv + a; I[bi++] = bv + (flip ? cc : b); I[bi++] = bv + (flip ? b : cc); }
+    bv += c; }
+  const g = new THREE.BufferGeometry(); for (const k of names) g.setAttribute(k, new THREE.BufferAttribute(A[k], sz[k])); g.setIndex(new THREE.BufferAttribute(bi === I.length ? I : I.subarray(0, bi), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
+  const me = new THREE.Mesh(g, mat), o0 = objs[0]; me.castShadow = o0.castShadow; me.receiveShadow = o0.receiveShadow; me.renderOrder = o0.renderOrder; me.matrixAutoUpdate = false; me.userData.btBatch = true; me.name = 'Batch';
+  me.raycast = () => {}; return me; }
+function btMake(objs){ const mats = objs.map(o => o.material), b = {objs, mats, el:objs.map(o => Float64Array.from(o.matrixWorld.elements)), mesh:btMerge(objs, mats[0])};
+  scene.add(b.mesh); for (const o of objs){ o.userData.btMask = o.layers.mask; o.layers.mask = BT_HIDE; } BT.list.push(b); return b; }
+function btBreak(b, bad){ scene.remove(b.mesh); b.mesh.geometry.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; BT.list.splice(BT.list.indexOf(b), 1);
+  const keep = []; b.objs.forEach((o, i) => { if (o === bad || !btShown(o) || o.material !== b.mats[i] || !btSame(b.el[i], o.matrixWorld.elements)) BT.no.add(o); else keep.push(o); });
+  if (keep.length > 1) btMake(keep); }
+function btPass(snap){ const t0 = performance.now(), skip = btSkip(), sigs = new Map(), groups = new Map(), sph = new THREE.Sphere();
+  scene.traverse(o => { if (!btOk(o, skip)) return; const was = snap.get(o); if (!was || !btSame(was, o.matrixWorld.elements)) return;
+    const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (sph.radius > 10) return;
+    let sg = sigs.get(o.material); if (sg == null) sigs.set(o.material, sg = btSig(o.material));
+    const key = sg + '#' + o.castShadow + o.receiveShadow + '|' + o.renderOrder + '|' + Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',') + '|' + Math.floor(sph.center.x/16) + ',' + Math.floor(sph.center.z/16);
+    let a = groups.get(key); if (!a) groups.set(key, a = []); a.push(o); });
+  let n = 0; for (const a of groups.values()) if (a.length > 1){ btMake(a); n += a.length; }
+  BT.ms += performance.now() - t0; BT.made += n; }
+function btAll(off){ for (const b of BT.list.slice()){ scene.remove(b.mesh); b.mesh.geometry.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; } BT.list.length = 0; if (off) BT.on = false; }
+window.__btAll = btAll;
+function batchTick(){ if (window.__arDraw){ if (BT.list.length) btAll(false); return; } if (!BT.on || !PROPS_READY || !window.__pbrDone) return;
+  const now = performance.now();
+  if (!BT.snap){ if (now - BT.passT > (BT.list.length ? 30000 : 3000)){ BT.snap = btSnap(); BT.snapT = now; } }   // what stands still for four seconds is merged; looked at again every half minute for things that loaded late
+  else if (now - BT.snapT > 4000){ btPass(BT.snap); BT.snap = null; BT.passT = now; }
+  const L = BT.list, k = Math.min(L.length, 6);   // the watcher: a few batches a frame, each of their originals checked
+  for (let j = 0; j < k; j++){ const b = L[BT.rr++ % L.length]; if (!b) break;
+    for (let i = 0; i < b.objs.length; i++){ const o = b.objs[i]; if (o.layers.mask !== BT_HIDE || o.material !== b.mats[i] || !btShown(o) || !btSame(b.el[i], o.matrixWorld.elements)){ btBreak(b, o); break; } } } }
 if (/diary/.test(location.hash)) setTimeout(() => document.getElementById('openDiary').click(), 400);
 (function startWhenReady(){ if (CH.token.parts && CH.gage.parts) requestAnimationFrame(frame); else setTimeout(startWhenReady, 40); })(); // both models must be in before the first frame
 </script>
