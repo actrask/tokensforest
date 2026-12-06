@@ -2439,10 +2439,12 @@ setTimeout(() => { const b = document.createElement('button'); b.className = 'bt
   const r = document.createElement('div'); r.id = 'nbReader'; r.style.display = 'none';
   r.innerHTML = `<div class="nbTop"><span class="live">✒︎ he's writing this now</span><span class="pg"></span><button class="x" aria-label="Close">✕</button></div><canvas></canvas><div class="nbNav"><button class="prev">‹ earlier</button><button class="now">his latest page</button><button class="next">later ›</button></div>`;
   document.body.appendChild(r);
-  const st = document.createElement('style'); st.textContent = `#nbReader{position:fixed;left:50%;bottom:80px;max-height:calc(100vh - 150px);transform:translateX(-50%);width:min(760px,94vw);background:rgba(28,22,16,.82);backdrop-filter:blur(6px);border-radius:16px;padding:10px 10px 8px;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-    #nbReader canvas{display:block;max-width:100%;max-height:min(52vh,430px);width:auto;height:auto;margin:0 auto;border-radius:8px}#nbReader .nbTop{display:flex;align-items:center;gap:10px;color:#f2e8d2;font:600 13px Nunito;margin:0 4px 8px}#nbReader .pg{margin-left:auto;opacity:.8}
-    #nbReader .live{color:#ffcf8a;font:700 15px Gaegu}#nbReader .x{background:none;border:0;color:#f2e8d2;font-size:18px;cursor:pointer}#nbReader .nbNav{display:flex;gap:8px;justify-content:center;margin-top:8px}
-    #nbReader .nbNav button{background:#f2e8d2;border:0;border-radius:999px;padding:6px 14px;font:700 13px Nunito;color:#3a2a1c;cursor:pointer}`; document.head.appendChild(st);
+  const st = document.createElement('style'); st.textContent = `#nbReader{position:fixed;inset:3vh 3vw;inset:3dvh 3vw;background:rgba(28,22,16,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:20px;padding:12px 14px 12px;z-index:30;box-shadow:0 14px 40px rgba(0,0,0,.45);flex-direction:column}
+    #nbReader:not([style*="none"]){display:flex}
+    #nbReader canvas{display:block;flex:1 1 auto;min-height:0;width:100%;height:100%;object-fit:contain;margin:0 auto;border-radius:10px}#nbReader .nbTop{display:flex;align-items:center;gap:12px;color:#f2e8d2;font:600 17px Nunito;margin:0 6px 10px}#nbReader .pg{margin-left:auto;opacity:.8}
+    #nbReader .live{color:#ffcf8a;font:700 20px Gaegu}#nbReader .x{background:none;border:0;color:#f2e8d2;font-size:26px;cursor:pointer;padding:0 6px}#nbReader .nbNav{display:flex;gap:10px;justify-content:center;margin-top:10px}
+    #nbReader .nbNav button{background:#f2e8d2;border:0;border-radius:999px;padding:10px 20px;font:700 17px Nunito;color:#3a2a1c;cursor:pointer}
+    @media (max-width:640px){ #nbReader{inset:2vh 2vw;padding:10px 8px} #nbReader .nbNav button{padding:8px 12px;font-size:14px} }`; document.head.appendChild(st);
   b.onclick = () => { if (ACTIVE === 'gage'){ if (NB.open) nbOpen(false); gnbOpen(!GNB.open); } else { gnbOpen(false); nbOpen(!NB.open); } }; r.querySelector('.x').onclick = () => { if (GNB.open) gnbOpen(false); else nbOpen(false); };
   r.querySelector('.prev').onclick = () => { if (GNB.open){ GNB.view = Math.max(0, (GNB.view >= 0 ? GNB.view : GNB.here) - 1); GNB.drawKey = ''; return; } NB.view = Math.max(0, (NB.view >= 0 ? NB.view : NB.here) - 1); NB.drawKey = ''; };
   r.querySelector('.next').onclick = () => { if (GNB.open){ GNB.view = Math.min(Math.ceil(GNB.pages/2) - 1, (GNB.view >= 0 ? GNB.view : GNB.here) + 1); GNB.drawKey = ''; return; } NB.view = Math.min(Math.ceil(NB.pages/2) - 1, (NB.view >= 0 ? NB.view : NB.here) + 1); NB.drawKey = ''; };
@@ -6610,7 +6612,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-06 c';
+const BUILD = '2026-12-06 d';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
