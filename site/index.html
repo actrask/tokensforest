@@ -568,7 +568,7 @@ const post = new THREE.ShaderMaterial({
     // aerial perspective: moonlit / daylit air builds up with distance (denser low to the ground), so planes separate
     { vec3 P0 = vv.xyz * (dz0 / max(-vv.z, 1e-3)); vec3 wp0 = (camWorld * vec4(P0, 1.)).xyz;
       float gf = exp(-max(wp0.y - hazeFloor, 0.)*0.25);
-      float hz = (1. - exp(-max(dz0 - hazeStart, 0.)*hazeDen*(0.5/3.0)*(0.5 + 0.5*gf))) * 0.2 * (1. - isSky);   /* (and the air itself thinner again: 0.285 -> 0.2) */   /* the air is a third weaker again (0.425 -> 0.285) */   /* same strength, three times the reach: the air now takes 200% more distance to build up, so the farthest trunks no longer stand pale against a dark sky */   /* the air is half as strong as it was: far trunks stay closer to the sky's tone instead of standing out pale against it */   // (the air builds up half as fast with distance, and is 15% lighter overall)
+      float hz = (1. - exp(-max(dz0 - hazeStart, 0.)*hazeDen*(0.5/3.0)*(0.5 + 0.5*gf))) * 0.17 * (1. - isSky);   /* (15% less air, Cam 12-06: 0.2 -> 0.17) */   /* (and the air itself thinner again: 0.285 -> 0.2) */   /* the air is a third weaker again (0.425 -> 0.285) */   /* same strength, three times the reach: the air now takes 200% more distance to build up, so the farthest trunks no longer stand pale against a dark sky */   /* the air is half as strong as it was: far trunks stay closer to the sky's tone instead of standing out pale against it */   // (the air builds up half as fast with distance, and is 15% lighter overall)
       vec3 hzC = hazeCol;
       if (duskAir > 0.001){ SKY_FLAT = 1.; vec3 hs = skyColor(normalize(vec3(dir.x, max(dir.y, 0.1), dir.z))); SKY_FLAT = 0.; hzC = mix(hazeCol, hs*0.8, duskAir*0.85); }   /* at sundown the air is lit by the sky: haze takes the horizon's color along each line of sight (orange toward the sun, violet away from it), not a neutral gray */
       col = mix(col, hzC, hz); }
@@ -604,7 +604,7 @@ const post = new THREE.ShaderMaterial({
       float fz = 0.; { vec3 nF = texture2D(tNormal, vUv).rgb*2. - 1.; float nl = length(nF); if (nl > 0.3 && texture2D(tDepth, vUv).r < 0.99995) fz = pow(1. - clamp(abs(dot(nF/nl, normalize(-vv.xyz))), 0., 1.), 1.6); }
       float lumH = lum*(1. - 0.3*fz);
       ink = mix(hatchAll(px*1.2*exp2(0.5*l0), lumH), hatchAll(px*1.2*exp2(0.5*(l0 + 1.)), lumH), hf) * mix(0.72, 1.7, fz); }
-    ink *= 0.125 * (1.-fogf*0.9) * (1. - 0.45*night*smoothstep(4., 20., d0)) * (1. + 1.8*(1. - smoothstep(1.2, 14., d0))); edge *= 1.-fogf*0.95;
+    ink *= 0.1125 * (1.-fogf*0.9) * (1. - 0.45*night*smoothstep(4., 20., d0)) * (1. + 1.8*(1. - smoothstep(1.2, 14., d0))); edge *= 1.-fogf*0.95;
     vec3 paper = vec3(0.955,0.926,0.866)*(0.95+0.05*noise(px*0.9/k))*(0.97+0.03*noise(px*0.03/k));
     float mx=max(col.r,max(col.g,col.b)), mn=min(col.r,min(col.g,col.b));
     float sat = mx>0.001 ? (mx-mn)/mx : 0.;
@@ -6646,7 +6646,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-06 e';
+const BUILD = '2026-12-06 f';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
