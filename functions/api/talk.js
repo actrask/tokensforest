@@ -45,7 +45,7 @@ export async function onRequestGet({ request, env }) {
   return json({ ai: !!env.AI, kv: !!env.PHOTO_KV });
 }
 export async function onRequestPost({ request, env }) {
-  if (!isOwner(request, env)) return json({ error: 'Only the forest\'s maker can talk with Gage for now.' }, 403);
+  if (!isOwner(request, env) && !isSync(request, env)) return json({ error: 'Only the forest\'s maker can talk with Gage for now.' }, 403);   // (the brain's key may test with typed text)
   if (!env.AI) return json({ error: 'The Workers AI binding "AI" is not set on the tokensforest Pages project yet.' }, 424);
   const url = new URL(request.url), visit = String(url.searchParams.get('visit') || 'loose').replace(/[^\w-]/g, '').slice(0, 40) || 'loose';
   let heard = '';
