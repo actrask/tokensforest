@@ -221,7 +221,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=43"></script>
+<script src="world-loader.js?v=44"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -1309,7 +1309,9 @@ let pool = null;
   pool = new Reflector(new THREE.CircleGeometry(POOL.r, 48), {textureWidth:512, textureHeight:512, color:0x55707a, clipBias:0.003, shader});
   pool.rotation.x = -Math.PI/2; pool.position.set(POOL.x, y, POOL.z); scene.add(pool);
   const orig = pool.onBeforeRender;
-  pool.onBeforeRender = function(...a){ if (REFL_BUSY) return; REFL_BUSY = true; const bg = scene.background; scene.background = POOL_SKY; try { orig.apply(this, a); } finally { scene.background = bg; REFL_BUSY = false; } };
+  pool.onBeforeRender = function(r, sc, cam, ...a){ if (REFL_BUSY) return; const far = cam.getWorldPosition(new THREE.Vector3()).distanceTo(this.position); if (far > 40) return;
+    this.userData.n = (this.userData.n || 0) + 1; if (far > 12 && this.userData.n % (far > 24 ? 3 : 2)) return;   // like the creek: from farther off the little mirror refreshes every other (or third) frame
+    REFL_BUSY = true; const bg = scene.background; scene.background = POOL_SKY; try { orig.call(this, r, sc, cam, ...a); } finally { scene.background = bg; REFL_BUSY = false; } };
   // a soft bank and a ring of stones around it
   for (let i=0;i<13;i++){ const a=i/13*6.28 + rnd()*0.2, rr=POOL.r+0.06+rnd()*0.08, s=0.12+rnd()*0.12;   // stones ring it at the waterline; on the creek side they make the low wall that keeps it still
     const x = POOL.x+Math.cos(a)*rr, z = POOL.z+Math.sin(a)*rr, inCur = Math.abs(x - CREEK.cx(z)) < CREEK.hw(z) + 0.05, sy = inCur ? Math.max(s*0.6, (y + 0.06 - H(x, z))/1.6) : s*0.6;
@@ -1417,8 +1419,12 @@ for (let i=0;i<70;i++){
 
 /* ------------------------------------------------------------------ instanced grass & ferns */
 const CLEARINGS = [[23.6, 5.0, 4.4], [3.6, 2.2, 2.7], [-5.2, 1.2, 1.8], [2.0, 13.5, 1.6], [0.15, -4.0, 1.9], [13.3, -4.6, 1.5]];   // Gage's camp, the campfire, the stump workbench, the visitor stump, the burrow door, the still pool
+/* the clumps are cut into tiles 18 units across (the same placements, in the same order): one mesh spanning the whole forest could never be culled, so every blade was drawn
+   three times a frame (picture, sun shadows, line normals), behind the camera too. Tiles off screen are skipped, and only the tiles near the camera cast shadows (GRASS_TILES) */
+const GRASS_TILES = [], GTILE = 18;
+function grassShadowTick(){ const cp = camera.position; for (const t of GRASS_TILES) t.castShadow = Math.hypot(t.userData.cx - cp.x, t.userData.cz - cp.z) < 26; }
 function scatter(geo, mat, n, sMin, sMax, avoidPaths=true, tilt=0.3){
-  const im = new THREE.InstancedMesh(geo, mat, n); const d = new THREE.Object3D(); let c=0;
+  const B = new Map(), im = {setMatrixAt:(i, m) => { const k = Math.floor((m.elements[12] + 45)/GTILE) + ',' + Math.floor((m.elements[14] + 45)/GTILE); (B.get(k) || B.set(k, []).get(k)).push(m.clone()); }}; const d = new THREE.Object3D(); let c=0;
   for (let i=0;i<n*3 && c<n;i++){
     const x=(rnd()-.5)*90, z=(rnd()-.5)*90;
     if (avoidPaths && pathSegs.some(s=>segDist(x,z,...s) < 0.75)) continue;
@@ -1429,7 +1435,9 @@ function scatter(geo, mat, n, sMin, sMax, avoidPaths=true, tilt=0.3){
     if (Math.abs(x - CREEK.cx(z)) < CREEK.hw(z) + CREEK.BANK*0.7 || Math.hypot(x - CREEK.POOLC.x, z - CREEK.POOLC.z) < CREEK.POOLC.r + 0.5) d.scale.set(0.0001, 0.0001, 0.0001);   // nor in the creek or on its cut banks
     d.updateMatrix(); im.setMatrixAt(c++, d.matrix);
   }
-  im.count = c; im.castShadow = true; im.receiveShadow = true; im.layers.set(1); scene.add(im);
+  for (const [k, L] of B){ const t = new THREE.InstancedMesh(geo, mat, L.length); L.forEach((m, i) => t.setMatrixAt(i, m)); t.count = L.length; t.computeBoundingSphere(); if (t.boundingSphere) t.boundingSphere.radius += 0.8;   // (room for the wind's sway)
+    const [ix, iz] = k.split(',').map(Number); t.userData.cx = -45 + (ix + 0.5)*GTILE; t.userData.cz = -45 + (iz + 0.5)*GTILE; t.userData.grassTile = true;
+    t.castShadow = true; t.receiveShadow = true; t.layers.set(1); t.name = 'PlantTile'; scene.add(t); GRASS_TILES.push(t); }
 }
 {
   const tuft = new THREE.ConeGeometry(0.05, 0.5, 4); tuft.translate(0,0.25,0);
@@ -6588,12 +6596,13 @@ function frame(){
   if (!window.__arKit) window.__arKit = {THREE, renderer, scene, camera, controls, frame, post, sun, sunDir, hemi, FREE, DIR, RP, PEEK, G, fence, CH, OCC, CAVE, patchRim, WORLD_MUL, resize, WX_LEAVES};   // the AR table view (ar.js, public site only) works through this
   if (window.__arDraw && BT.list.length) btAll(false);   // (a headset fuses the forest its own way: the page's merged batches are taken apart first)
   if (window.__arDraw && window.__arDraw(dt, t, dayAmt)) return;   // while a headset is showing the forest, ar.js draws the frame itself and calls for the next one
-  batchTick();
+  batchTick(); if ((window.__gsT = (window.__gsT || 0) + 1) % 30 === 1) grassShadowTick();
   // pass 1 color+depth, pass 2 normals, pass 3 pencil
   if ((window.__folT = (window.__folT || 0) + 1) % 120 === 1) scene.traverse(o => { if (o.isMesh && o.layers.mask !== BT_HIDE && (o.material === mats.bush || o.material === mats.cap || o.material === mats.capB || o.material === mats.stem)) o.layers.set(1); });
   setFoliageClip(DIR.on && !FREE.on ? post.uniforms.focusD.value - 1.0 : Math.max(0.5, camera.position.distanceTo(controls.target) - 1.0));
   const fliesOn = FLIES.visible; FLIES.visible = false;   // (drawn below, in the particle layer)
-  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   /* the shadow maps are drawn once a frame, for the color pass. Left to itself the renderer drew every one of them again for each pass that shows the scene (the pencil-line normals, the hair, the flame mask), where nothing reads them: about 1,200 wasted draw calls a frame */
+  window.__fpsE = (window.__fpsE || 60)*0.92 + 0.08*Math.min(120, 1/Math.max(dt, 1e-3)); window.__shN = (window.__shN || 0) + 1;
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = window.__fpsE >= 40 || window.__shN % 2 === 0;   /* below 40 a second the sun's shadow map (two thirds of the picture's triangles) is redrawn every other frame: the sun does not move in a frame, and Gage and Token only a couple of centimeters, so nothing jumps; a slow device gets the time back */   /* the shadow maps are drawn once a frame, for the color pass. Left to itself the renderer drew every one of them again for each pass that shows the scene (the pencil-line normals, the hair, the flame mask), where nothing reads them: about 1,200 wasted draw calls a frame */
   renderer.setRenderTarget(rtC); renderer.render(scene, camera);
   if (pool) pool.visible = false; if (window.CREEK_WATER) CREEK_WATER.visible = false; FISH.mesh.visible = false;
   scene.overrideMaterial = normalMat; const bg = scene.background; scene.background = new THREE.Color(0x8080ff);
@@ -6646,7 +6655,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-06 f';
+const BUILD = '2026-12-06 g';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

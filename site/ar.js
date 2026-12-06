@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.14';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.15';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -184,7 +184,7 @@
           if (o.isMesh && !o.isInstancedMesh && o.material && o.material.userData && o.material.userData.proc && o.geometry){ var gg = o.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius > 20){ A.save.ground.push([o, o.layers.mask]); o.layers.set(31); } }   // the wide ground (240,000 triangles, a costly coat) is left out: a light sheet of the same shape stands in for it
           if (o.isLight && o !== K.sun && o.castShadow && o.shadow){ A.save.lights.push([o, o.shadow.autoUpdate]); o.shadow.autoUpdate = false; }   // only the sun (or moon) throws shadows on the table
           if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.tDiffuse){ A.save.mirrors.push([o, o.onBeforeRender]); o.onBeforeRender = function(){}; }   // the water keeps its last reflection: no mirror passes in the headset
-          if (o.isInstancedMesh && o.count > 100 && !(K.WX_LEAVES && o === K.WX_LEAVES.mesh)){ A.save.grass.push([o, o.count]); }
+          if (o.isInstancedMesh && (o.count > 100 || o.userData.grassTile) && !(K.WX_LEAVES && o === K.WX_LEAVES.mesh)){ A.save.grass.push([o, o.count]); }
           if (o.isMesh && o.material && o.material.isShaderMaterial && !o.userData.arOwn && o.geometry && !o.material.userData.arCut){   // a wide custom-shader surface (the creek's water) ignores the renderer's clip planes: cut it to the square in its own shader
             var gm = o.geometry; if (!gm.boundingSphere) gm.computeBoundingSphere(); var mm = o.material, re = /void\s+main\s*\(\s*\)\s*\{/;
             if (gm.boundingSphere.radius > 20 && re.test(mm.vertexShader) && re.test(mm.fragmentShader)){ A.save.cuts.push([mm, mm.vertexShader, mm.fragmentShader]); mm.userData.arCut = true; mm.uniforms.arB = A.cutU; mm.uniforms.arO = A.cutO;
