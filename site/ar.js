@@ -651,9 +651,9 @@
      Hold A or X: your hands' glow brightens and the headset listens (up to 15 s). Let go: /api/talk hears you (Whisper) and Gage answers
      (an open model on Cloudflare, free allowance). His answer is spoken by Kokoro, made in a worker in this browser (free), from where his head is,
      and his mouth opens with the loudness of his voice (window.__gageTalk, read by gageFace in index.html). Asleep, he stirs and mumbles.
-     The mic permission is asked once on the front screen ("Let Gage hear you"); here it opens silently. Voice: localStorage gageVoice (see /voices). */
+     The mic permission is asked once on the front screen ("Let Gage hear you"); here it opens silently. Voice: localStorage gageVoice, default am_fenrir (Cam's pick; see /voices). */
   var KOKORO = 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
-  function gageVoice(){ try { return localStorage.getItem('gageVoice') || 'am_puck'; } catch (e) { return 'am_puck'; } }
+  function gageVoice(){ try { return localStorage.getItem('gageVoice') || 'am_fenrir'; } catch (e) { return 'am_fenrir'; } }
   function talkInit(){
     if (A.talk || !adminKey()) return; var T = A.talk = {state:'idle', cap:'', capUntil:0, say:0, lvl:0};
     try { T.ctx = A.preCtx || new (window.AudioContext || window.webkitAudioContext)(); A.preCtx = null; T.ctx.resume(); } catch (e) { A.talk = null; return; }

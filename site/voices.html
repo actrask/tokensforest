@@ -56,7 +56,7 @@ for (const [id, what] of VOICES){
   d.innerHTML = '<b>' + id + '</b><small>' + what + '</small><button type="button">Play</button><button type="button" class="use" style="background:#3a322c;color:#efe6d6">Use for Gage</button><div class="t"></div>';
   const btn = d.querySelector('button'), t = d.querySelector('.t'), use = d.querySelector('.use');
   const mark = () => { document.querySelectorAll('.v').forEach(x => x.style.borderColor = '#3a322c'); d.style.borderColor = '#cfe8b0'; };
-  try { if ((localStorage.getItem('gageVoice') || 'am_puck') === id) setTimeout(mark, 0); } catch (e) {}
+  try { if ((localStorage.getItem('gageVoice') || 'am_fenrir') === id) setTimeout(mark, 0); } catch (e) {}
   use.onclick = () => { try { localStorage.setItem('gageVoice', id); } catch (e) {} mark(); status.textContent = id + ' is now Gage\u2019s voice on this device (the headset uses the one chosen in its own browser).'; };
   btn.onclick = async () => {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();   // (unlock audio on this tap)
