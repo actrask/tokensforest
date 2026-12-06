@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Token's Forest · Gage's voice</title>
+<style>
+  body{margin:0;background:#141110;color:#efe6d6;font:16px/1.45 system-ui,sans-serif}
+  main{max-width:720px;margin:0 auto;padding:22px 18px 60px}
+  h1{font:600 24px Georgia,serif;margin:0 0 4px} .sub{color:#a99c86;margin:0 0 18px}
+  textarea{width:100%;box-sizing:border-box;min-height:88px;background:#221d1a;color:#efe6d6;border:1px solid #3a322c;border-radius:10px;padding:10px;font:16px/1.4 system-ui}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+  label{color:#a99c86;font-size:14px}
+  select,input[type=range]{background:#221d1a;color:#efe6d6;border:1px solid #3a322c;border-radius:8px;padding:6px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:14px}
+  .v{background:#221d1a;border:1px solid #3a322c;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
+  .v b{font-size:17px} .v small{color:#a99c86}
+  button{border:0;border-radius:999px;background:#efe6d6;color:#1b1613;font:600 15px system-ui;padding:9px 16px;cursor:pointer}
+  button:disabled{opacity:.45} .t{font:13px ui-monospace,monospace;color:#cfe8b0;min-height:18px}
+  #status{font-size:14px;color:#cfe8b0;min-height:20px}
+</style></head>
+<body><main>
+<h1>Gage's voice</h1>
+<p class="sub">Kokoro voices, made right here in this browser (free, no server). Tap one to hear it. The time shows how long this device took to make the line, which is what matters for talking live in the headset.</p>
+<textarea id="txt">Huh. You again. I can hear you, you know, right in the back of my head. Sit if you want. I'm fitting the left spar, and it's fighting me.</textarea>
+<div class="row">
+  <label>Speed <input id="spd" type="range" min="0.7" max="1.2" step="0.05" value="1"> <span id="spdv">1.00</span></label>
+  <label>Engine <select id="dev"><option value="auto">auto</option><option value="webgpu">WebGPU</option><option value="wasm">WASM (CPU)</option></select></label>
+</div>
+<div id="status">Loading the voice model the first time takes a while (about 90 MB); after that the browser keeps it.</div>
+<div class="grid" id="grid"></div>
+</main>
+<script type="module">
+const VOICES = [
+  ['am_puck','American · young, bright'], ['am_liam','American · young'], ['am_echo','American'], ['am_eric','American'],
+  ['am_michael','American · warm'], ['am_adam','American · deep'], ['am_fenrir','American · rough'], ['am_onyx','American · low'],
+  ['bm_lewis','British · the narrator'], ['bm_daniel','British'], ['bm_george','British · older'], ['bm_fable','British · storyteller']];
+const $ = id => document.getElementById(id), status = $('status');
+$('spd').oninput = () => $('spdv').textContent = (+$('spd').value).toFixed(2);
+let tts = null, loading = null, ctx = null, src = null;
+async function load(){
+  if (tts) return tts; if (loading) return loading;
+  loading = (async () => {
+    const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js');
+    let want = $('dev').value; if (want === 'auto') want = (navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null)) ? 'webgpu' : 'wasm';
+    status.textContent = 'Loading the voice model (' + want + ')…'; const t0 = performance.now();
+    tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: want === 'webgpu' ? 'fp32' : 'q8', device: want });
+    status.textContent = 'Model ready on ' + want + ' (' + ((performance.now() - t0)/1000).toFixed(1) + ' s to load). Tap a voice.'; tts.__dev = want; return tts; })();
+  try { return await loading; } catch (e) { loading = null; status.textContent = 'Could not load the voice model: ' + (e.message || e); throw e; }
+}
+$('dev').onchange = () => { tts = null; loading = null; status.textContent = 'Engine changed; it reloads on the next tap.'; };
+function play(audio, rate){
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (src) try { src.stop(); } catch (e) {}
+  const b = ctx.createBuffer(1, audio.length, rate); b.copyToChannel(audio, 0); src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start();
+}
+for (const [id, what] of VOICES){
+  const d = document.createElement('div'); d.className = 'v';
+  d.innerHTML = '<b>' + id + '</b><small>' + what + '</small><button type="button">Play</button><div class="t"></div>';
+  const btn = d.querySelector('button'), t = d.querySelector('.t');
+  btn.onclick = async () => {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();   // (unlock audio on this tap)
+    btn.disabled = true; t.textContent = 'making…';
+    try { const m = await load(); const t0 = performance.now();
+      const r = await m.generate($('txt').value.trim() || 'Hello.', { voice: id, speed: +$('spd').value });
+      const ms = performance.now() - t0, secs = r.audio.length / r.sampling_rate;
+      t.textContent = (ms/1000).toFixed(1) + ' s to make ' + secs.toFixed(1) + ' s of speech (' + m.__dev + ')';
+      play(r.audio, r.sampling_rate);
+    } catch (e) { t.textContent = 'failed: ' + (e.message || e); }
+    btn.disabled = false; };
+  $('grid').appendChild(d);
+}
+</script>
+</body></html>
