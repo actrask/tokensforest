@@ -6840,6 +6840,7 @@ async function benchRun(say){ if (BENCH.run) return; BENCH.run = true; window.__
   window.__benchRes = {at:new Date().toISOString(), dpr:d0, canvas:[renderer.domElement.width, renderer.domElement.height], baseMs:Math.round(base*10)/10, rows}; window.__ev && window.__ev('bench', JSON.stringify(rows.map(r => [r.step, r.ms])));
   const html = '<table style="font:12px/1.5 ui-monospace,Menlo,monospace;border-collapse:collapse;margin:4px 0 8px">' + rows.map(r => '<tr><td style="padding:0 10px 0 0">' + r.step + '</td><td style="text-align:right;padding:0 8px">' + r.fps + ' fps</td><td style="text-align:right">' + (r.savesMs > 0 ? '−' + r.savesMs + ' ms' : '') + '</td></tr>').join('') + '</table>';
   sendLog(h => say(html + h)); }
+window.__sendLog = say => sendLog(say);   /* (the headset code sends a log by itself when it cannot start) */
 async function sendLog(say){ say('Gathering the log…'); window.__ev('log', 'Send log pressed'); const shot = await logShot(), rep = logReport(shot), txt = JSON.stringify({report:rep});
   if (/tokensforest/.test(location.host)){ try { const r = await fetch('/api/report', {method:'POST', headers:{'content-type':'application/json'}, body:txt}), j = await r.json(); if (!j.code) throw new Error(j.error || r.status);
       say('Sent. Your code: <b style="font-size:20px;letter-spacing:.1em;user-select:all;-webkit-user-select:all">' + j.code + '</b><br>Paste this code to Claude in your chat.', j.code); } catch (e) { say('Could not send it (' + (e.message || e) + '). Use Copy report instead.'); } return; }
