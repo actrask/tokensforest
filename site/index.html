@@ -1781,7 +1781,11 @@ function mkDuffel(canvas, leather){
         for (const m of drop) m.parent.remove(m);
         if (cv){ lt = conv({name:'DuffelLeather', color:new THREE.Color(0.3, 0.19, 0.12)}); const d = mkDuffel(cv, lt); d.position.set(-0.97, 0, -0.06); d.rotation.y = 0.32; o.userData.duffel = d; } }   // (added after the material pass below, which would otherwise fold its materials into one)
       o.traverse(m => { if (m.isMesh){ m.material = Array.isArray(m.material) ? m.material.map(conv) : conv(m.material); m.castShadow = !/Glow/.test(m.name); m.receiveShadow = true; } });
-      if (o.userData.duffel){ o.add(o.userData.duffel); delete o.userData.duffel; }
+      if (o.userData.duffel){ const d = o.userData.duffel; o.add(d); delete o.userData.duffel;   /* the bag lies on the ground where it is, not at the lean-to's own height: the slope under it is higher, and it sat up to 0.08 into it. It is tipped to the slope and raised until no part of it is in the ground. */
+        o.updateMatrixWorld(true); const c = d.getWorldPosition(new THREE.Vector3()), e = 0.12, gx = (Hm(c.x + e, c.z) - Hm(c.x - e, c.z))/(2*e), gz = (Hm(c.x, c.z + e) - Hm(c.x, c.z - e))/(2*e);
+        d.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-gx, 1, -gz).normalize())); d.updateMatrixWorld(true);
+        let dep = -1e9; const v = new THREE.Vector3(); d.traverse(m => { if (!m.isMesh) return; const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++){ v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); dep = Math.max(dep, Hm(v.x, v.z) - v.y); } });
+        if (dep > -1e8) d.position.y += dep - 0.004; }   // (a soft bag settles a few millimeters into the leaves)
       scene.add(o); if (name === 'WingStand') window.__wing = o;
     }
     const glow = scene.getObjectByName('LanternGlow'); if (glow) window.__campGlow = glow;
@@ -4764,7 +4768,7 @@ function rebuildTreasures(){
 }
 /* ------------------------------------------------------------------ world features: things the story adds (an oak on the bank, a fallen log, a leaf pile...) */
 const FEATURE_KINDS = {
-  oak:        {r:0.45, solid:true},  fallen_log:{r:0.55, solid:true}, fallen_log_mushrooms:{r:0.55, solid:true},
+  oak:        {r:0.45, solid:true},  fallen_log:{r:0.55, solid:true}, pole_tripod:{r:0.5, solid:true}, fallen_log_mushrooms:{r:0.55, solid:true},
   leaf_pile:  {r:0.5},  acorns:{r:0.3}, flat_stone:{r:0.35}, stalks:{r:0.4, solid:true}, rosebush:{r:0.55, solid:true},
   sack:       {r:0.25}, lid:{r:0.1}, swept:{r:0.1}, tin:{r:0.12},   drying_rack:{r:0.5, solid:true}, boulder:{r:0.6, solid:true}, stump:{r:0.35, solid:true},
   bush:       {r:0.5, solid:true}, sapling:{r:0.2, solid:true}, pot:{r:0.15}, cairn:{r:0.25, solid:true}, puddle:{r:0.5},
@@ -4796,6 +4800,22 @@ function makeFeature(kind, f){
       for (let i=0;i<26;i++){ const a = i*2.39, d = 0.6 + (i%7)*0.22; fp(SphG(0.012,10,8), M(0xa8743e), Math.cos(a)*d, 0.012, Math.sin(a)*d, {s:[1,1.25,1]}); }
       for (let i=0;i<14;i++) fp(new THREE.CircleGeometry(0.12,5), M(i%2?0xb07a3a:0xc89a4a), Math.cos(i*1.7)*(0.8+i%4*0.35), 0.02, Math.sin(i*1.7)*(0.8+i%4*0.35), {rx:-Math.PI/2, cast:false});
       break;
+    case 'pole_tripod': { /* dead poles from the big limb, lashed at the top. Three stand as a lopsided tripod; with one taken out, the lashed pair that is left lies on the ground where it fell. Every foot is put on the ground where it stands, so the poles never float or sink on a slope. */
+      const np = Math.max(2, Math.min(3, Math.round(+f.poles) || (/\btwo left\b/i.test(f.note || '') ? 2 : 3))), yaw = featHash(f.id + 'r')*6.283, cy = Math.cos(yaw), sy = Math.sin(yaw), x0 = +f.x, z0 = +f.z, h0 = isFinite(x0) && isFinite(z0) ? Hm(x0, z0) : 0;
+      const gy = (lx, lz) => isFinite(x0) && isFinite(z0) ? Hm(x0 + lx*cy + lz*sy, z0 - lx*sy + lz*cy) - h0 : 0;
+      const wood = [M(0x8f8574), M(0x9a8f7c), M(0x857a68)], cord = M(0x8a7550), up = new THREE.Vector3(0, 1, 0);
+      const pole = (A, B, r, mat, over = 0) => { const d = B.clone().sub(A), L = d.length(), e = B.clone().addScaledVector(d, over/L), dd = e.clone().sub(A), m = new THREE.Mesh(new THREE.CylinderGeometry(r*0.72, r, dd.length(), 7, 1), mat);
+        m.position.copy(A).addScaledVector(dd, 0.5); m.quaternion.setFromUnitVectors(up, dd.normalize()); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+      const lash = (P, axis, r) => { for (let k = -1; k <= 1; k++){ const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0065, 5, 14), cord); t.position.copy(P).addScaledVector(axis, k*0.016); t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis); g.add(t); } };
+      if (np === 3){ const top = new THREE.Vector3(0.05, 1.42, -0.03), feet = [[0, 0.56], [2.25, 0.66], [4.2, 0.47]];
+        feet.forEach(([a, r], i) => { const fx = Math.cos(a)*r, fz = Math.sin(a)*r, A = new THREE.Vector3(fx, gy(fx, fz), fz), B = top.clone().add(new THREE.Vector3((i - 1)*0.012, -i*0.02, 0)); pole(A, B, 0.03 - i*0.002, wood[i], 0.1 + i*0.05);
+          if (i === 0){ const d = B.clone().sub(A).normalize(), F = A.clone().lerp(B, 0.84), side = new THREE.Vector3().crossVectors(d, up).normalize(); pole(F, F.clone().addScaledVector(d, 0.2).addScaledVector(side, 0.11), 0.017, wood[i]); } });   // the forked one
+        lash(top.clone().add(new THREE.Vector3(0, -0.02, 0)), up, 0.05); }
+      else { const ends = [[-0.78, -0.12], [-0.8, 0.12]], tip = [0.72, 0];   // the pair, still lashed at the top end, lying a little apart at the feet
+        ends.forEach(([ex, ez], i) => { const r = 0.03 - i*0.003, A = new THREE.Vector3(ex, gy(ex, ez) + r, ez), B = new THREE.Vector3(tip[0], gy(tip[0], tip[1]) + r*2, tip[1] + (i ? 0.02 : -0.02)); pole(A, B, r, wood[i], 0.12);
+          if (i === 0){ const d = B.clone().sub(A).normalize(), F = A.clone().lerp(B, 0.84), side = new THREE.Vector3(-d.z, 0, d.x).normalize(); pole(F, F.clone().addScaledVector(d, 0.2).addScaledVector(side, 0.11), 0.017, wood[i]); } });
+        lash(new THREE.Vector3(tip[0] - 0.04, gy(tip[0], tip[1]) + 0.05, tip[1]), new THREE.Vector3(1, 0, 0), 0.05); }
+      break; }
     case 'fallen_log': case 'fallen_log_mushrooms': { const L = barkLog(0.32, 0.38, 3.2, 0x8c705a); L.position.y = 0.32; L.rotation.z = Math.PI/2; g.add(L); }
       if (kind === 'fallen_log_mushrooms') for (let i=0;i<6;i++) fp(SphG(0.11,10,6,0,Math.PI*2,0,Math.PI/2), M(0xb9b4a8), -0.9+i*0.35, 0.2+(i%2)*0.18, 0.34, {rx:Math.PI/2, s:[1,0.5,1]});
       break;
@@ -6493,7 +6513,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-05 a';
+const BUILD = '2026-12-05 b';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null};
 renderer.info.autoReset = false;
 function statFrame(){ const now = performance.now(), d = now - STAT.last; STAT.last = now; if (d < 2000){ STAT.ft.push(d); if (STAT.ft.length > 300) STAT.ft.shift(); }
