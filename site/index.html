@@ -903,7 +903,7 @@ function triTag(m, name){ // which surface set a material gets, from its name or
   else if (/^(Iron|Metal|Rust|LanternTin)$/.test(n)) s = 'metal';
   if (s) m.userData.triSet = s; return m; }
 function triPBR(m, set){
-  if (!m || m.userData.tri) return m; const T = PBRTEX.get(set), sc = TRI_SCALE[set] || 1; m.userData.tri = set;
+  if (!m || m.userData.tri) return m; const T = PBRTEX.get(set), sc = m.userData.triScale || TRI_SCALE[set] || 1; m.userData.tri = set;
   const prev = m.onBeforeCompile && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile ? m.onBeforeCompile : null;
   m.onBeforeCompile = (sh, rr) => { if (prev) prev.call(m, sh, rr);
     sh.uniforms.tA = {value:T.map}; sh.uniforms.tNm = {value:T.nrm}; sh.uniforms.tRg = {value:T.rgh}; sh.uniforms.tS = {value:1/sc}; sh.uniforms.tC = {value:set === 'wood' ? 1.12 : 1.0};   // timber and iron are seen in close-up: their grain and wear read at full strength
@@ -1560,7 +1560,14 @@ function fireRing(o){ let q = o.seed; const r2 = () => (q = (q*16807) % 21474836
 { // visitor stump with a little sign + basket
   const P=PLACES.stump, cx=P.x+0.9, cz=P.z+0.5, y=Hm(cx,cz);
   add(wobble(CylG(0.55,0.75,0.6,12),0.06), mats.bark, cx, y+0.3, cz); OBST.push({x:cx, z:cz, r:0.75}, {x:cx-0.9, z:cz+0.3, r:0.12});
-  add(CylG(0.28,0.22,0.22,10,1,true), mats.cloth, cx, y+0.72, cz);
+  { // the basket: a real shell (outer wall, rolled rim, inner wall and a woven floor), so it reads from above and inside, not just from outside
+    const pr = [[0,0],[0.2,0],[0.222,0.012],[0.28,0.215],[0.288,0.228],[0.276,0.238],[0.262,0.226],[0.206,0.03],[0.19,0.024],[0,0.024]].map(([r, h]) => new THREE.Vector2(r, h));
+    const bk = add(new THREE.LatheGeometry(pr, 36), mats.cloth, cx, y+0.61, cz);
+    for (const [h, r] of [[0.06, 0.2385], [0.11, 0.2525], [0.16, 0.2665]]) add(TorG(r, 0.0055, 6, 40), mats.cloth, cx, y+0.61+h, cz, {rx:Math.PI/2});   // the weave's bands
+    add(TorG(0.282, 0.0085, 8, 40), mats.cloth, cx, y+0.61+0.229, cz, {rx:Math.PI/2});   // the rolled rim
+    for (let i = 0; i < 12; i++){ const a = i/12*Math.PI*2; add(CylG(0.004, 0.004, 0.215, 5), mats.cloth, cx + Math.cos(a)*0.252, y+0.61+0.118, cz + Math.sin(a)*0.252, {rz:Math.cos(a)*-0.27, rx:Math.sin(a)*0.27}); }   // the upright stakes the weave runs through
+    for (let i = 0; i < 6; i++){ const a = i/6*Math.PI; add(new THREE.BoxGeometry(0.38, 0.004, 0.012), mats.cloth, cx, y+0.61+0.027, cz, {ry:a}); }   // spokes across the floor, inside
+  }
   add(CylG(0.035,0.035,1.4,6), mats.wood, cx-0.9, y+0.7, cz+0.3);
   add(new THREE.BoxGeometry(0.75,0.4,0.05), mats.sign, cx-0.9, y+1.25, cz+0.33, {ry:-0.3});
 }
@@ -2464,6 +2471,7 @@ function toPBR(m, rough){
   if (m.userData.wetU) r.userData.wetU = m.userData.wetU;
   if (m.userData.rimMul) patchRim(r, m.userData.rimMul);
   if (m.userData.facet) r.userData.facet = m.userData.facet;
+  if (m.userData.triScale) r.userData.triScale = m.userData.triScale;   // (small things seen close, like tools and gifts, carry a finer grain and weave than the forest's)
   if (m.userData.triSet){ triPBR(r, m.userData.triSet); r.envMapIntensity = m.userData.triSet === 'bark' ? 0.6 : m.userData.triSet === 'strata' ? 0.0 : 0.3; }   // bark is waxy enough to catch the moon
   if (m.userData.occ) patchOccFade(r);
   if (m.userData.pbrPatch) m.userData.pbrPatch(r, m);   // a material's own shader work is done again on its upgraded twin (the upgrade builds a new material; anything patched onto the old one would otherwise be lost)
@@ -4569,7 +4577,7 @@ function lerpNeeds(T){
   return o;
 }
 
-const HOLD_WORDS = [[/lamp ?stone|stone lamp|grease lamp|fat lamp/, 'lampstone'], [/pinhole|\bcamera\b/, 'camera'], [/\baxe\b|hatchet/, 'axe'], [/handsaw|with the saw|\bsaw(s|ing) (the|a|an|through|off|up|down)\b/, 'saw'], [/\bhammer\b/, 'hammer'], [/carving kni(fe|ves)|knife roll|knife set/, 'knives'], [/keg of nails|nail keg/, 'nailkeg'], [/tool ?chest/, 'toolchest'], [/carry(ing)? (a |the |one )?(plank|board|two-by-four)/, 'plank'], [/notebook|journal/, 'notebook'], [/tablet/, 'tablet'], [/slate/, 'slate'], [/needle/, 'needle'], [/lamp oil|oil ?can|can of oil|\boil\b/, 'oilcan'], [/\bbundle\b|\bbread\b|\bloaf\b|cheese|jerky|dried apple|provisions/, 'bundle'], [/rose ?hips?|\bhaws?\b|berr|\bnuts?\b|\bseeds?\b|apple|fruit|\bplums?\b/, 'berries'], [/glass dome|\bdome\b/, 'dome'], [/net sack|net bag|second net|new net/, 'net'], [/map sheet|sheet of paper|roll of paper/, 'paper'], [/\blid\b|\bdish\b|\btin\b/, 'lid'], [/berr/, 'berries'], [/mushroom|chanterelle|morel/, 'mushroom'],
+const HOLD_WORDS = [[/lamp ?stone|stone lamp|grease lamp|fat lamp/, 'lampstone'], [/pinhole|\bcamera\b/, 'camera'], [/\baxe\b|hatchet/, 'axe'], [/handsaw|with the saw|\bsaw(s|ing) (the|a|an|through|off|up|down)\b/, 'saw'], [/\bhammer\b/, 'hammer'], [/carving kni(fe|ves)|knife roll|knife set/, 'knives'], [/keg of nails|nail keg/, 'nailkeg'], [/tool ?chest/, 'toolchest'], [/bolt of (pale |the |his |new )?cloth|folded cloth|cotton cloth|sailcloth|wing cloth|cloth for (the |his )?wings/, 'cloth'], [/line level|brass level|little level|string level|hanging level/, 'level'], [/carry(ing)? (a |the |one )?(plank|board|two-by-four)/, 'plank'], [/notebook|journal/, 'notebook'], [/tablet/, 'tablet'], [/slate/, 'slate'], [/needle/, 'needle'], [/lamp oil|oil ?can|can of oil|\boil\b/, 'oilcan'], [/\bbundle\b|\bbread\b|\bloaf\b|cheese|jerky|dried apple|provisions/, 'bundle'], [/rose ?hips?|\bhaws?\b|berr|\bnuts?\b|\bseeds?\b|apple|fruit|\bplums?\b/, 'berries'], [/glass dome|\bdome\b/, 'dome'], [/net sack|net bag|second net|new net/, 'net'], [/map sheet|sheet of paper|roll of paper/, 'paper'], [/\blid\b|\bdish\b|\btin\b/, 'lid'], [/berr/, 'berries'], [/mushroom|chanterelle|morel/, 'mushroom'],
   [/feather/, 'feather'], [/bark|birch|strips?\b/, 'bark'], [/pinecone|pine cone/, 'pinecone'], [/acorn/, 'acorn'], [/shell/, 'shell'], [/\bjar\b/, 'jar'], [/carving|whittl/, 'carving'],
   [/\bnote\b|letter|paper/, 'note'], [/\bleaf\b|leaves/, 'leaf'], [/\bkey\b/, 'key'], [/flower|blossom/, 'flower'], [/\bmap\b/, 'map'], [/bottle|vial/, 'bottle'],
   [/\bspar|\brib\b|\bribs\b|stick|\bpole\b|\bwood\b|kindling/, 'stick'], [/fib(er|re)s?|cord|rope|twine|string|thread|sinew|ply\b/, 'cord'], [/canvas|cloth|fabric/, 'canvas'], [/\bgear|\bcog|\b(brass|iron|tin|metal|steel|small|little|a|the gear) ring\b(?! (of )?stones?\b)/, 'gear'],   /* (a bare "ring" used to count: "the warm ring stones" of his fire put a gear in his hand) */ [/\b(a|the|one|two|this|that|his|flat|creek|small|smooth|gr[ae]y|round|wet) (stone|pebble)s?\b(?! to dry)|\bpebbles?\b/, 'stone'],   /* (a stone he is handling, not the ring stones of his fire, the landing stone, the lookout rock) */ [/pencil/, 'pencil']];
@@ -4653,9 +4661,20 @@ let TREASURES = [];
 const treasureGroup = new THREE.Group(); scene.add(treasureGroup);
 const SLOT_NAMES = i => i <= 6 ? 'the low shelf' : i <= 12 ? 'the middle shelf' : i <= 16 ? 'the high shelf' : i === 17 ? 'the little niche in the wall' : 'his table';
 function TM(c){ const m = new THREE.MeshLambertMaterial({color:c}); patchRim(m, WORLD_MUL); return m; }
+/* what each gift, tool and creation is made of, by the color it was modeled in: steel and iron get the metal surface and a metal's sheen, brass the same in its warm color,
+   wood a fine grain, cloth and cord a woven surface, so they are textured the way the world is (the surface pass turns these into their textured twins) */
+const GIFT_SURF = (() => { const S = {}, tag = (set, list) => list.split(' ').forEach(h => S[parseInt(h, 16)] = set);
+  tag('steel', '6a6f74 4a4d52 55595e b4b9be 5a5f66 aab0b6 d3d7da e9edf0 666b71 767b81 7c8187 565a60 8d9298 5d6268 6c7178 c4c9ce c2c7cc b9c0c6 d9dde0 9aa0a4 aab0b4 6f6a62 8e9397');
+  tag('brass', 'c9a24a b08a3a b8923a b5853f b8903e');
+  tag('wood', '8a6a48 c9a36a 8a5a34 8a5f38 3a2817 6e4526 5a3a20 9a6e42 b9a27a b08d5a d2b07a 7a5a3a b98a52 c79c6a a67c4a 9a7040 6a4a2a 8a5a36 a8643c 8a6a3a 3a2a1c 5a3a22 b08a5a d9b98a');
+  tag('cloth', 'e6dcc6 d8c9a4 cbb995 e9e0cb d9cfb6 b59b6e 8f7a52 9a845a');
+  return S; })();
+function giftMat(col){ const k = GIFT_SURF[typeof col === 'number' ? col : -1];
+  if (k === 'steel' || k === 'brass'){ const m = new THREE.MeshPhongMaterial({color:k === 'brass' ? new THREE.Color(col).lerp(new THREE.Color(0xf4d47a), 0.4) : col, shininess:k === 'brass' ? 70 : 55}); /* (the metal surface greys what it covers: brass is lifted toward clean yellow so it still reads as brass) */ patchRim(m, WORLD_MUL); m.userData.triSet = 'metal'; m.userData.triScale = 0.12; return m; }
+  const m = TM(col); if (k === 'wood'){ m.userData.triSet = 'wood'; m.userData.triScale = 0.16; } else if (k === 'cloth'){ m.userData.triSet = 'cloth'; m.userData.triScale = 0.1; m.userData.weave = 0.0032; } return m; }
 function makeTreasure(kind, color){
   const g = new THREE.Group(); const c = color ? new THREE.Color(color) : null;
-  const put = (geo, col, x=0, y=0, z=0, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1) => { const m = new THREE.Mesh(geo, TM(c && col === 'main' ? c : (col === 'main' ? 0x999999 : col))); m.position.set(x,y,z); m.rotation.set(rx,ry,rz); m.scale.set(sx,sy,sz); m.castShadow = true; g.add(m); return m; };
+  const put = (geo, col, x=0, y=0, z=0, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1) => { const m = new THREE.Mesh(geo, giftMat(c && col === 'main' ? c : (col === 'main' ? 0x999999 : col))); m.position.set(x,y,z); m.rotation.set(rx,ry,rz); m.scale.set(sx,sy,sz); m.castShadow = true; g.add(m); return m; };
   switch (kind){
     case 'lantern': { // one of his storm lanterns, carried by its wire handle: it hangs below the hand, with a flame of its own so it can be turned down without dimming the lanterns at camp
       if (PROPS_READY && PROPS.StormLantern){ const o = PROPS.StormLantern.clone(); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1); o.updateMatrixWorld(true);
@@ -4703,6 +4722,7 @@ function makeTreasure(kind, color){
     case 'knives': put(new THREE.BoxGeometry(0.2, 0.004, 0.15), c ? 'main' : 0x7a5a3a, 0, 0.002, 0); put(new THREE.BoxGeometry(0.2, 0.006, 0.03), 0x5e4329, 0, 0.005, 0.02);   // a leather roll laid open, three carving knives in its pockets
       for (let i = 0; i < 3; i++){ const x = -0.06 + i*0.06, L = [0.05, 0.035, 0.06][i]; put(CylG(0.0065, 0.0075, 0.075, 8), 0xb98a52, x, 0.011, 0.035, Math.PI/2, 0, 0); put(new THREE.BoxGeometry(i === 1 ? 0.012 : 0.009, 0.0016, L), 0xc4c9ce, x, 0.011, -0.002 - L/2, 0, i === 2 ? 0.12 : 0, 0); } break;
     case 'plank': put(new THREE.BoxGeometry(1.2, 0.022, 0.14), c ? 'main' : 0xd2b07a, 0, 0.011, 0); break;
+    case 'studs': for (let i = 0; i < 2; i++) put(new THREE.BoxGeometry(1.2, 0.04, 0.085), c ? 'main' : 0xd2b07a, 0, 0.02 + i*0.04, (i ? 0.012 : -0.03), 0, i ? 0.05 : 0, 0); break;   // two straight two-by-fours, one laid across the other
     case 'bark': put(CylG(0.028,0.028,0.17,12,1,true,0,4.6), c ? 'main' : 0xe6dcc6, 0,0.03,0, 0,0,Math.PI/2); put(CylG(0.018,0.018,0.17,10,1,true,0,4.2), 0xcbb995, 0,0.03,0, 0,0,Math.PI/2); break;
     case 'feather': put(new THREE.ConeGeometry(0.025,0.2,6), c ? 'main' : 0x8a7a66, 0,0.012,0, 0,0,Math.PI/2.05, 1,1,0.35); put(CylG(0.003,0.003,0.22,4), 0xe8e0d0, 0,0.014,0, 0,0,Math.PI/2); break;
     case 'stone': put(DodecaG(0.05,1), c ? 'main' : 0x8d8a86, 0,0.03,0, 0,0.5,0, 1.2,0.6,1); break;
@@ -4731,6 +4751,19 @@ function makeTreasure(kind, color){
       put(new THREE.BoxGeometry(0.13,0.012,0.13), c ? 'main' : 0x3c4046, 0,0.006,0); put(new THREE.BoxGeometry(0.1,0.002,0.1), 0x9fd8ff, 0,0.013,0); break;
     case 'needle': put(new THREE.BoxGeometry(0.11,0.004,0.006), c ? 'main' : 0xb9c0c6, 0,0.003,0); break;
     case 'lid': put(CylG(0.05,0.052,0.012,20), c ? 'main' : 0x9aa0a4, 0,0.006,0); break;
+    case 'cloth': { // a folded bolt of pale undyed cotton: the layers show at the folds, a hank of waxed thread on top with two sail needles through it
+      const cl = c ? 'main' : 0xe9e0cb, sh = 0xd9cfb6;
+      for (let i = 0; i < 5; i++){ const o = (i%2 ? 0.003 : -0.003); put(new THREE.BoxGeometry(0.13, 0.0085, 0.088), i%2 ? sh : cl, o, 0.0045 + i*0.0088, 0); put(CylG(0.0046, 0.0046, 0.088, 10), i%2 ? sh : cl, (i%2 ? -1 : 1)*0.065 + o, 0.0089 + i*0.0088, 0, Math.PI/2, 0, 0); }
+      put(TorG(0.018, 0.0045, 8, 24), 0x8f7a52, 0.02, 0.0475, 0.005, Math.PI/2, 0, 0); put(TorG(0.013, 0.004, 8, 24), 0x9a845a, 0.02, 0.051, 0.005, Math.PI/2, 0, 0.4);
+      put(CylG(0.0012, 0.0006, 0.06, 6), 0xd9dde0, 0.012, 0.054, 0.004, 0, 0, Math.PI/2 - 0.25); put(CylG(0.0012, 0.0006, 0.055, 6), 0xd9dde0, 0.026, 0.055, 0.012, Math.PI/2 - 0.3, 0, 0.2);
+      break; }
+    case 'level': { // a little brass line level (a finger-long tube with a bubble vial and a hook at each end) beside a ball of bright mason's line
+      const br = c ? 'main' : 0xc9a24a;
+      put(CylG(0.0065, 0.0065, 0.052, 14), br, 0, 0.0065, 0, 0, 0, Math.PI/2); put(new THREE.BoxGeometry(0.018, 0.004, 0.007), 0xd6ecd8, 0, 0.0128, 0);
+      put(SphG(0.0022, 8, 6), 0xffffff, 0.002, 0.0145, 0); put(TorG(0.006, 0.0013, 6, 16, Math.PI*1.3), br, 0.03, 0.012, 0, 0, 0, -0.6); put(TorG(0.006, 0.0013, 6, 16, Math.PI*1.3), br, -0.03, 0.012, 0, 0, Math.PI, -0.6);
+      put(SphG(0.021, 16, 12), 0xe8d03a, 0.012, 0.021, 0.038); put(TorG(0.021, 0.0016, 6, 28), 0xd4bb2a, 0.012, 0.021, 0.038, 0.5, 0.3, 0); put(TorG(0.021, 0.0016, 6, 28), 0xd4bb2a, 0.012, 0.021, 0.038, 1.4, 0, 0.6);
+      put(CylG(0.0008, 0.0008, 0.05, 4), 0xe8d03a, -0.012, 0.004, 0.03, Math.PI/2, 0, 1.1);
+      break; }
     case 'oilcan': put(CylG(0.034,0.034,0.085,16), c ? 'main' : 0x8e3a2c, 0,0.0425,0); put(CylG(0.035,0.035,0.006,16), 0x6a6f74, 0,0.087,0); put(CylG(0.004,0.009,0.05,8), 0x6a6f74, 0.02,0.1,0, 0,0,-0.7); put(TorG(0.022,0.003,6,16,Math.PI), 0x6a6f74, -0.005,0.088,0, 0,Math.PI/2,0); put(new THREE.BoxGeometry(0.05,0.03,0.002), 0xe7d9a8, 0,0.045,0.0345); break;
     case 'bundle': put(SphG(0.06,16,10), c ? 'main' : 0xd8c9a4, 0,0.04,0, 0,0,0, 1.15,0.7,1); put(SphG(0.018,10,8), c ? 'main' : 0xcbb995, 0,0.085,0); put(new THREE.ConeGeometry(0.014,0.04,8), c ? 'main' : 0xcbb995, 0.018,0.1,0, 0,0,-0.6); put(new THREE.ConeGeometry(0.014,0.04,8), c ? 'main' : 0xcbb995, -0.018,0.1,0, 0,0,0.6); break;
     case 'stick': put(CylG(0.008,0.01,0.34,6), c ? 'main' : 0x8a6a48, 0,0.008,0, 0,0,Math.PI/2); break;
@@ -5024,11 +5057,12 @@ let GIFTS = []; const giftGroup = new THREE.Group(); scene.add(giftGroup); let g
 function updateGifts(T){
   const key = JSON.stringify(GIFTS); if (key !== giftKey){ giftKey = key; while (giftGroup.children.length) giftGroup.remove(giftGroup.children[0]);
     let nBig = 0, nSmall = 0;
-    const BIGK = /^(toolchest|nailkeg|axe|saw|plank|paints|papers|canvases)$/, gT = (v, d) => { const t = Date.parse(v || ''); return isNaN(t) ? d : t; };
+    const BIGK = /^(toolchest|nailkeg|axe|saw|plank|studs|paints|papers|canvases)$/, gT = (v, d) => { const t = Date.parse(v || ''); return isNaN(t) ? d : t; };
     GIFTS.forEach((g, gi) => { const m = makeTreasure(g.kind, g.color), big = BIGK.test(g.kind), kk = GIFTS.filter((h, j) => j < gi && BIGK.test(h.kind) === big && gT(h.takenAt, Infinity) > gT(g.placedAt, 0)).length;
       if (big){ // too big for a basket: it stands on the ground beside the stump, at its real size, each in a spot of its own
         const a = -0.25 + (kk % 4)*0.62, r = 1.12 + (kk > 3 ? 0.45 : 0), x = GIFT_SPOT.x + Math.cos(a)*r, z = GIFT_SPOT.z + Math.sin(a)*r;
         m.scale.setScalar(1.2); m.position.set(x, Hm(x, z) + 0.004, z); m.rotation.set(0, -a + Math.PI/2 + 0.2, 0); }
+      else if (g.kind === 'cloth'){ m.scale.setScalar(1.7); const a = 2.2; m.position.set(GIFT_SPOT.x + Math.cos(a)*0.4, GIFT_SPOT.y - 0.06 + 0.002, GIFT_SPOT.z + Math.sin(a)*0.4); m.rotation.set(0, -a + 0.15, 0); }   // a bolt of cloth is too big for the basket: it lies folded on the stump top beside it
       else { const k = kk; m.scale.setScalar(g.kind === 'brushes' ? 1.25 : 1.7); m.position.set(GIFT_SPOT.x + (k%2 ? 0.07 : -0.05), GIFT_SPOT.y + k*0.03, GIFT_SPOT.z + (k%2 ? -0.04 : 0.03)); m.rotation.set(-0.35, 0.6 + k, 0.1); }
       m.userData.g = g; giftGroup.add(m); }); }
   for (const m of giftGroup.children){ const g = m.userData.g, a = Date.parse(g.placedAt || 0), b = g.takenAt ? Date.parse(g.takenAt) : Infinity; m.visible = (isNaN(a) || a <= T) && T < b; }
@@ -5141,7 +5175,7 @@ setTimeout(() => { const b = document.createElement('button'); b.className = 'bt
       `<button class="btn" style="margin-top:14px;width:100%">Close</button>`;
     card.scrollTop = 0; readCard.style.display = 'flex'; readCard.querySelector('button').onclick = () => { readCard.style.display = 'none'; }; }; }, 1200);
 /* ---- "His map": the sheet Gage draws on, shown as he has drawn it and filling in as he adds to it. It lives in gmap.js next to this page; this hands it what it needs from here. ---- */
-window.__GM = {CREEK, EDGE, CH, readCard, esc, GHAND, get ACTIVE(){ return ACTIVE; }, get RP_T(){ return RP_T; }, get PLACES(){ return PLACES; }, photosOf:id => photosOf(id), openPhoto:pid => photoOpen('gage', pid)};
+window.__GM = {makeTreasure, CREEK, EDGE, CH, readCard, esc, GHAND, get ACTIVE(){ return ACTIVE; }, get RP_T(){ return RP_T; }, get PLACES(){ return PLACES; }, photosOf:id => photosOf(id), openPhoto:pid => photoOpen('gage', pid)};
 { const s = document.createElement('script'); s.src = 'gmap.js'; document.head.appendChild(s); }
 /* ---- "His pictures": what he has taken with his pinhole camera. Each picture is saved as the moment the shutter was open, where the box sat and what it was pointed at; the page develops it by standing the forest still at that moment (its weather, its light, everything that was there) and looking out through the pinhole: wide, soft, brown, dark at the corners. ---- */
 const PHO = {img:{}, q:[], cur:null, real:{}, show:{}};
@@ -6612,7 +6646,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-06 d';
+const BUILD = '2026-12-06 e';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
