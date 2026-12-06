@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.8';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.9';
   var GAGE_M = 1.6002*0.67, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.8: shown at two thirds of life size, so he stands about 3 ft 6 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -164,6 +164,7 @@
         A.t0 = performance.now(); loadPlace(); makeCard();
         A.secs = {}; A.secN = 0; A.secShow = []; A.markT = 0;
         window.__arMark = function(label){ var n = performance.now(); if (label && A.markT) A.secs[label] = (A.secs[label] || 0) + n - A.markT; A.markT = n; };   // the page's sections, timed (see frame() in index.html)
+        A.face = null; visitStart();
         A.on = true; window.__arDraw = draw;
         r.setAnimationLoop(tick);
       });
@@ -172,6 +173,7 @@
   function stop(){
     var K = A.K; if (!K) return; var r = K.renderer, s = A.save;
     A.on = false; window.__arDraw = null; window.__arMark = null;
+    visitSend(true); A.visit = null; aurOff(); A.face = null;
     try { r.setAnimationLoop(null); } catch (e) {}
     unbake();
     if (A.card){ K.scene.remove(A.card.mesh); A.card.tex.dispose(); A.card.mesh.geometry.dispose(); A.card.mesh.material.dispose(); A.card = null; }
@@ -246,6 +248,7 @@
       if (p3 && !A.btn[k3]){ A.test = ((A.test || 0) + 1) % TESTS.length; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.lastNow = 0; A.gpuMs = 0; } A.btn[k3] = p3;
       if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; } if (p0 && !A.btn[k0] && !walk()) toggleTops(); A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
       hands.push(h); }
+    A.handRef = []; for (var hi = 0; hi < s.inputSources.length; hi++){ var hsrc = s.inputSources[hi]; if (!hsrc.gripSpace) continue; var hpz = f.getPose(hsrc.gripSpace, ref); if (hpz) A.handRef.push(hpz.transform.position); }   // (controllers or bare hands: where each one is, for the spirit glow)
     var held = hands.filter(function(h){ return h.grip && h.pos; });
     if (walk() && held.length > 1) held = held.slice(0, 1);   // (life size is not resized by hand)
     var mode = held.length >= 2 ? 2 : held.length;
@@ -494,7 +497,7 @@
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
     g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText(walk() ? 'Into the Forest: Gage\u2019s camp' : "Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER, W - 120, 56); g.fillStyle = '#efe6d6';
-    g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Lean close', 'to Gage to see what he is doing'], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
+    g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Come close', 'Gage turns to you; see what he is doing'], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
     L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
@@ -541,6 +544,77 @@
       if (walk() && L.dy == null){ var hb = new K.THREE.Box3(), hb1 = new K.THREE.Box3(); c.parts.Head.traverse(function(o){ if (o.isMesh && effVisible(o, K.scene)) hb.union(hb1.setFromObject(o, true)); }); L.dy = hb.isEmpty() ? 0.3*S : Math.max(0, hb.max.y - m.position.y); }   // (visible parts only)   // (his hair stands well above his head: the card goes over the tallest spike)
       var w = (walk() ? 0.4 : 0.15)*S; m.scale.set(w, w, w); m.position.y += walk() ? L.dy + (0.07 + 0.5*100/640)*S : 0.045*S; m.lookAt(cam); });
   }
+
+  /* ------------------------------------------------------------------ Into the Forest: you are a spirit of the forest (build 5.9)
+     Gage notices you when you come within about 2 m of him and turns to face you; he lets you go past 2.6 m.
+     Standing: his eyes and head come round first, then his body follows, with a small step in place while it turns.
+     Seated, crouched or at work: only his head turns (his hands stay on what they are doing). Asleep: he sleeps on.
+     All of it is laid over the pose the page gives him this frame and put back after drawing, so his story keeps control of where he goes.
+     Your hands carry a faint aurora (how a forest spirit looks to him), and your visits are logged for his hourly brain (owner devices only). */
+  function wrapA(a){ return Math.atan2(Math.sin(a), Math.cos(a)); }
+  function faceViewer(S, B0, dt, now){
+    var K = A.K, c = K.CH.gage, tk = c && c.tok, P = c && c.parts, g = c && c.group; A.faceSv = null;
+    if (!tk || !P || !P.Head || !g || !g.visible || !isFinite(tk.x)) { A.face = null; return; }
+    var F = A.face || (A.face = {e:0, body:0, ang:0, vel:0, hy:0, hp:0, near:false, since:0, step:0});
+    var cam = K.camera.position, dx = cam.x - g.position.x, dz = cam.z - g.position.z, dH = Math.hypot(dx, dz)/S;   // real meters, along the floor
+    var on = true; if (B0.oct){ var ldx = Math.abs(tk.x - B0.cx), ldz = Math.abs(tk.z - B0.cz); on = Math.max(ldx, ldz, (ldx + ldz)*0.7071) <= B0.R; }
+    var asleep = tk.pose === 'sleep';
+    if (!F.near && on && !asleep && dH < 2.0){ F.near = true; F.since = now; } else if (F.near && (!on || asleep || dH > 2.6)) F.near = false;
+    var want = F.near && now - F.since > 450 ? 1 : 0;   // a beat before he notices
+    F.e += (want - F.e)*Math.min(1, dt*(want > F.e ? 2.0 : 1.1));
+    var canBody = !tk.walking && (!tk.pose || tk.pose === 'stand');
+    F.body += ((canBody ? 1 : 0) - F.body)*Math.min(1, dt*1.5);
+    var base = g.rotation.y, diff = wrapA(Math.atan2(dx, dz) - base);
+    // the body: follows after the head, never faster than an easy turn, eased in and out
+    var tgt = diff*F.e*F.body, err = wrapA(tgt - F.ang), vMax = 1.7, acc = 5.0;
+    var vWant = Math.max(-vMax, Math.min(vMax, err*2.2)); F.vel += Math.max(-acc*dt, Math.min(acc*dt, vWant - F.vel)); F.ang += F.vel*dt;
+    // the head: what the body has not turned yet, within what a neck can do; it leads
+    var rem = wrapA(diff - F.ang), hyT = Math.max(-1.1, Math.min(1.1, rem));
+    var hw = P.Head.getWorldPosition(A.faceV || (A.faceV = new K.THREE.Vector3())), hpT = Math.max(-0.45, Math.min(0.35, -Math.atan2(cam.y - hw.y, Math.max(0.05, Math.hypot(cam.x - hw.x, cam.z - hw.z)))));
+    F.hy += (hyT - F.hy)*Math.min(1, dt*4.0); F.hp += (hpT - F.hp)*Math.min(1, dt*3.0);
+    if (F.e < 0.002 && Math.abs(F.ang) < 0.002){ F.ang = 0; F.vel = 0; return; }
+    var sv = A.faceSv = {gy:g.rotation.y, hx:P.Head.rotation.x, hy:P.Head.rotation.y};
+    g.rotation.y = base + F.ang;
+    P.Head.rotation.y = sv.hy + (F.hy - sv.hy)*F.e; P.Head.rotation.x = sv.hx + (F.hp - sv.hx)*F.e*0.8;
+    var sp = Math.abs(F.vel);   // a small step in place while he turns, so his feet do not just slide round
+    if (canBody && sp > 0.08 && P.LegL && P.LegR){ F.step += sp*dt*7; var k = Math.min(0.28, sp*0.3);
+      sv.ll = P.LegL.rotation.x; sv.lr = P.LegR.rotation.x; P.LegL.rotation.x += Math.max(0, Math.sin(F.step))*k; P.LegR.rotation.x += Math.max(0, -Math.sin(F.step))*k; }
+  }
+  function faceRestore(){ var s = A.faceSv; if (!s) return; var c = A.K.CH.gage, P = c.parts; c.group.rotation.y = s.gy; P.Head.rotation.x = s.hx; P.Head.rotation.y = s.hy; if (s.ll != null){ P.LegL.rotation.x = s.ll; P.LegR.rotation.x = s.lr; } A.faceSv = null; }
+
+  function auroraMat(T){
+    return new T.ShaderMaterial({uniforms:{t:{value:0}, op:{value:0}}, transparent:true, depthWrite:false, blending:T.AdditiveBlending, side:T.DoubleSide,
+      vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }',
+      fragmentShader:'uniform float t; uniform float op; varying vec2 vUv;\n' +
+        'void main(){ vec2 p = vUv*2.0 - 1.0; float r = length(p*vec2(1.0, 0.8)); float fall = smoothstep(1.0, 0.15, r);\n' +
+        ' float w = p.x*3.0 + sin(p.y*2.3 + t*0.7)*0.9 + sin(p.y*5.1 - t*1.1)*0.35;\n' +
+        ' float band = 0.55 + 0.45*sin(w + t*0.9); band *= 0.6 + 0.4*sin(p.y*7.0 + t*1.7 + p.x*2.0);\n' +
+        ' float h = clamp(0.5 + 0.5*p.y + 0.15*sin(w), 0.0, 1.0); vec3 col = mix(vec3(0.15, 0.95, 0.62), vec3(0.55, 0.35, 1.0), h);\n' +
+        ' gl_FragColor = vec4(col*fall*band*op, 1.0); }'});
+  }
+  function spiritHands(S, B0, YF, now, dayAmt){
+    var K = A.K, T = K.THREE; if (!A.aur){ A.aur = []; }
+    var hr = A.handRef || [], P = A.place, cam = K.camera.position;
+    while (A.aur.length < hr.length){ var m = new T.Mesh(new T.PlaneGeometry(1, 1.3), auroraMat(T)); m.userData.arOwn = true; m.frustumCulled = false; m.renderOrder = 15; m.name = 'ARSpirit'; K.scene.add(m); A.aur.push(m); }
+    var op = 0.16 + 0.2*(1 - Math.max(0, Math.min(1, dayAmt)));   // faint by day, a little brighter at night; never more than a glow
+    for (var i = 0; i < A.aur.length; i++){ var m2 = A.aur[i], h = hr[i]; if (!h){ m2.visible = false; continue; }
+      var v = (A.aurV || (A.aurV = new T.Vector3())).set(h.x - P.x, h.y - P.y, h.z - P.z).applyQuaternion(_qy).multiplyScalar(S); if (B0.oct && A.tiltQ) v.applyQuaternion(A.tiltQ); v.x += B0.cx; v.y += YF; v.z += B0.cz;
+      m2.position.copy(v); m2.lookAt(cam); m2.scale.setScalar(0.16*S); m2.visible = true; m2.material.uniforms.t.value = now/1000 + i*3.7; m2.material.uniforms.op.value = op; }
+  }
+  function aurOff(){ if (!A.aur) return; A.aur.forEach(function(m){ if (m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }); A.aur = null; }
+
+  // visits: logged only on the maker's own devices (the site's admin key is in this browser); strangers are never logged
+  function adminKey(){ try { return localStorage.getItem('forestAdmin') || ''; } catch (e) { return ''; } }
+  function visitStart(){ if (!walk() || !adminKey()) { A.visit = null; return; } var d = new Date();
+    A.visit = {id:d.toISOString().replace(/[-:.TZ]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 7), start:d.toISOString(), secs:0, nearSecs:0, faceSecs:0, closest:null, doing:[], asleep:false, sent:0}; }
+  function visitTick(dt, now){ var V = A.visit; if (!V) return; V.secs += dt; var K = A.K, c = K.CH.gage, tk = c && c.tok, F = A.face;
+    if (F && F.near){ V.nearSecs += dt; } if (F && F.e > 0.8) V.faceSecs += dt;
+    if (F && F.near && tk){ var d = Math.hypot(K.camera.position.x - c.group.position.x, K.camera.position.z - c.group.position.z)/(A.upmS || 1); if (V.closest == null || d < V.closest) V.closest = d; }
+    if (tk){ if (tk.pose === 'sleep') V.asleep = true; var txt = tk.doingTxt || ''; if (txt && V.doing[V.doing.length - 1] !== txt && V.doing.length < 8) V.doing.push(txt); }
+    if (now - V.sent > 60000){ V.sent = now; visitSend(false); } }
+  function visitSend(done){ var V = A.visit, key = adminKey(); if (!V || !key || V.secs < 5) return;
+    var body = {id:V.id, start:V.start, end:done ? new Date().toISOString() : null, last:new Date().toISOString(), secs:Math.round(V.secs), nearSecs:Math.round(V.nearSecs), faceSecs:Math.round(V.faceSecs), closestM:V.closest == null ? null : Math.round(V.closest*100)/100, doing:V.doing, gageAsleep:V.asleep, build:VER};
+    try { fetch('/api/spirits', {method:'POST', keepalive:true, headers:{'Content-Type':'application/json', 'X-Forest-Admin':key}, body:JSON.stringify(body)}).catch(function(){}); } catch (e) {} }
   /* the graphics chip's own time for each frame, where the browser offers a timer for it (the processor-side numbers cannot see it) */
   function gpuBegin(r){ var gl = r.getContext(); if (A.gpuExt === undefined){ try { A.gpuExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') || null; } catch (e) { A.gpuExt = null; } A.gpuQ = []; }
     if (!A.gpuExt || A.gpuQ.length > 3) return null; var q = gl.createQuery(); gl.beginQuery(A.gpuExt.TIME_ELAPSED_EXT, q); return q; }
@@ -601,11 +675,12 @@
     var tl = A.test || 0;
     A.save.grass.forEach(function(p){ if (tl >= 1){ if (p[0].count){ p[4] = p[0].count; p[0].count = 0; } } else if (p[4] != null){ p[0].count = p[4]; p[4] = null; } });
     if (A.bake) A.bake.meshes.forEach(function(m){ m.visible = tl < 2; });
+    if (walk()){ faceViewer(S, B0, Math.min(0.1, dt), now); spiritHands(S, B0, YF, now, dayAmt); visitTick(Math.min(0.1, dt), now); }
     var gq = gpuBegin(r), td0 = performance.now();
     try { if (tl >= 3){ A.empty = A.empty || new T.Scene(); if (A.card) A.empty.add(A.card.mesh); r.render(A.empty, K.camera); K.scene.add(A.card.mesh); } else r.render(K.scene, K.camera);
       labels(S, B0, now); if (A.dome){ A.dome.visible = A.dim > 0.02; }
       if (A.domeScene && A.domeScene.children.some(function(o){ return o.visible; }) || (A.dome && A.dim > 0.02)){ A.domeScene = A.domeScene || new T.Scene(); if (A.dome && A.dome.parent !== A.domeScene) A.domeScene.add(A.dome); var ac = r.autoClear, cp = r.clippingPlanes; r.autoClear = false; r.clippingPlanes = []; r.render(A.domeScene, K.camera); r.autoClear = ac; r.clippingPlanes = cp; } }   // the room dimmer: drawn after the forest, unclipped, only where the forest left the view open
-    finally { r.xr.enabled = false; }
+    finally { r.xr.enabled = false; faceRestore(); }
     gpuEnd(r, gq); A.tDraw = performance.now() - td0;
     A.info = {calls:r.info.render.calls, tris:r.info.render.triangles};
     return true;
