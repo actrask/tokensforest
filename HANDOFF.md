@@ -89,3 +89,12 @@ Not verified on screen: several new camera shots (bed close-up, over-shoulder, f
 - Gage's card fades in from 2.3 m away and is fully visible by 1.5 m. It floats above his tallest visible hair spike, measured once.
 - Mode switch: A.mode ('table' | 'walk'); walk() checks it. The 8 octagon edges are clipping planes, and the creek water gets a matching cutout in its own shader (arO uniform).
 - Cache tags: ar.js?v=57, world-loader.js?v=33.
+
+## Headset build 5.8 (ar.js only, plus version tags)
+- Into the Forest is now shown at two thirds of life size: GAGE_M = 1.6002*0.67, so Gage stands about 1.07 m (3 ft 6 in). Cam found life size much too large. The patch keeps its size on the floor (5 m across by default), so it now holds the whole camp, lean-to included.
+- Floor fix: the camp's ground slopes about 3 degrees downhill. In 5.7 the patch's lowest point sat on the floor, which lifted the fire area 7 in to 14 in above it.
+  - Now a flat plane is fitted to the ground in the patch (yb, ta, tb from walkCrop; floorAt()), and the whole camp is tipped (A.tiltQ) so that plane lies on the real floor.
+  - Measured: the ground is within 2 cm of the floor everywhere in the patch.
+  - The bottom clipping plane and the skirt follow the tilted plane.
+- Gage's card range: fully visible by 1.4 m, gone past 2.0 m.
+- Cache tags: ar.js?v=58, world-loader.js?v=34.

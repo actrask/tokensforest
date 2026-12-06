@@ -28,16 +28,20 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.7';
-  var GAGE_M = 1.6002, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale; the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.8';
+  var GAGE_M = 1.6002*0.67, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.8: shown at two thirds of life size, so he stands about 3 ft 6 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
+  function floorAt(B0, x, z){ return B0.yb + B0.ta*(x - B0.cx) + B0.tb*(z - B0.cz); }   // (Into the Forest: where your floor is, in the forest)
   function scaleS(B0){ return walk() ? A.upmS : B0.span/A.place.size; }
   var OCT = []; for (var oi = 0; oi < 8; oi++) OCT.push([Math.cos(oi*Math.PI/4), Math.sin(oi*Math.PI/4)]);
   function walkCrop(){   // the octagon of ground shown at life size; its lowest ground point is set on your floor
-    var K = A.K, R = A.walkR*A.upmS, cx = WALK.x, cz = WALK.z, lo = 1e9;
-    for (var j = -10; j <= 10; j++) for (var i = -10; i <= 10; i++){ var x = cx + R*i/10, z = cz + R*j/10; if (Math.max(Math.abs(x - cx), Math.abs(z - cz), (Math.abs(x - cx) + Math.abs(z - cz))*0.7071) > R) continue; lo = Math.min(lo, K.G(x, z)); }
-    return {x0:cx - R, x1:cx + R, z0:cz - R, z1:cz + R, cx:cx, cz:cz, span:2*R, R:R, yb:lo, oct:true, cave:full().cave};
+    var K = A.K, R = A.walkR*A.upmS, cx = WALK.x, cz = WALK.z, n = 0, sy = 0, sxy = 0, szy = 0, sxx = 0, szz = 0;
+    for (var j = -10; j <= 10; j++) for (var i = -10; i <= 10; i++){ var dx = R*i/10, dz = R*j/10; if (Math.max(Math.abs(dx), Math.abs(dz), (Math.abs(dx) + Math.abs(dz))*0.7071) > R) continue;
+      var y = K.G(cx + dx, cz + dz); n++; sy += y; sxy += dx*y; szy += dz*y; sxx += dx*dx; szz += dz*dz; }
+    // the camp's ground slopes gently downhill; it is fitted with a flat plane and the whole camp is tipped (a few degrees) so that plane lies on your floor
+    var c = sy/n, a = sxx ? sxy/sxx : 0, b = szz ? szy/szz : 0;
+    return {x0:cx - R, x1:cx + R, z0:cz - R, z1:cz + R, cx:cx, cz:cz, span:2*R, R:R, yb:c, ta:a, tb:b, oct:true, cave:full().cave};
   }   // (VER is shown on the button and the card, to tell which build a headset has loaded)
   // the part of the world shown: a square of ground, cut at the cliff's lip (or at the fence, until the cliff is found)
   var Z0 = -52, Z1 = 52, X1 = 52, YB = -1.6, YTOP = 8, MARGIN = 9, EARTH = [0.36, 0.30, 0.20], PATH = [0.50, 0.42, 0.29];   // (ground and path colors, linear)   // (YTOP: where the trees are cut when the treetops are off)
@@ -65,7 +69,7 @@
 
   /* ------------------------------------------------------------------ the button */
   var btn = null, btnW = null, bar = null, fsb = null;
-  function labelButtons(){ if (btn) btn.innerHTML = 'Tabletop<small>the forest on your table \u00b7 build ' + VER + '</small>'; if (btnW) btnW.innerHTML = 'Into the Forest<small>Gage\u2019s camp at life size, walk around it</small>'; }
+  function labelButtons(){ if (btn) btn.innerHTML = 'Tabletop<small>the forest on your table \u00b7 build ' + VER + '</small>'; if (btnW) btnW.innerHTML = 'Into the Forest<small>Gage\u2019s camp in your room, walk around it</small>'; }
   function showButton(xr){
     if (bar) return;
     var css = document.createElement('style');
@@ -98,7 +102,7 @@
     css.textContent = '#arLand{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:#1b1612 url(hero.jpg) center/cover no-repeat}#arLand:before{content:"";position:absolute;inset:0;background:rgba(20,16,12,.55)}#arLand .box{position:relative;text-align:center;color:#efe6d6;font:500 18px/1.4 system-ui,sans-serif;max-width:720px;padding:24px}#arLand h1{font:700 44px/1.1 Georgia,serif;margin:0 0 6px}#arLand p{margin:0 0 22px;opacity:.85}#arLand #arBar{position:static;transform:none;margin:0 auto 22px}#arLand .full{background:none;border:1px solid rgba(239,230,214,.5);color:#efe6d6;border-radius:999px;padding:8px 18px;font:500 14px system-ui,sans-serif;cursor:pointer}#arBack{position:fixed;z-index:60;right:12px;top:12px;padding:8px 16px;border:0;border-radius:999px;background:rgba(30,25,22,.82);color:#efe6d6;font:600 13px system-ui,sans-serif;cursor:pointer;display:none}body.arFull #arBack{display:block}#arLand,#arLand *,#arBack{visibility:visible!important}';   // (the title card hides every other button on the page; these stay)
     document.head.appendChild(css);
     land = document.createElement('div'); land.id = 'arLand'; land.style.setProperty('visibility', 'visible', 'important');
-    land.innerHTML = '<div class="box"><h1>Token\u2019s Forest</h1><p>Headset view. <b>Tabletop</b> puts the whole forest on a table in your room; <b>Into the Forest</b> sets Gage\u2019s camp on your floor at life size, to walk around. The full page is made for screens and runs slowly here.</p><button class="full" type="button">Open the full page anyway (slow in a headset)</button></div>';
+    land.innerHTML = '<div class="box"><h1>Token\u2019s Forest</h1><p>Headset view. <b>Tabletop</b> puts the whole forest on a table in your room; <b>Into the Forest</b> sets Gage\u2019s camp on your floor, to walk around. The full page is made for screens and runs slowly here.</p><button class="full" type="button">Open the full page anyway (slow in a headset)</button></div>';
     land.box = land.firstChild; land.full = land.box.querySelector('.full');
     land.full.addEventListener('click', function(e){ e.stopPropagation(); document.body.classList.add('arFull'); idleOff(); });
     document.body.appendChild(land);
@@ -469,7 +473,7 @@
     else { for (x = B0.x0; x <= B0.x1; x += st) pts.push([x, B0.z0 + e]); for (z = B0.z0; z <= B0.z1; z += st) pts.push([B0.x1 - e, z]);
       for (x = B0.x1; x >= B0.x0; x -= st) pts.push([x, B0.z1 - e]); for (z = B0.z1; z >= B0.z0; z -= st) pts.push([B0.x0 + e, z]); }
     var pos = [], idx = [];
-    pts.forEach(function(p, i){ var px = Math.max(B0.x0 + e, Math.min(B0.x1 - e, p[0])), pz = Math.max(B0.z0 + e, Math.min(B0.z1 - e, p[1])), y = Math.max(yb + 0.002, K.G(px, pz) - 0.02); pos.push(px, y, pz, px, yb + 0.002, pz);
+    pts.forEach(function(p, i){ var px = Math.max(B0.x0 + e, Math.min(B0.x1 - e, p[0])), pz = Math.max(B0.z0 + e, Math.min(B0.z1 - e, p[1])), yf = B0.oct ? floorAt(B0, px, pz) : yb, y = Math.max(yf + 0.002, K.G(px, pz) - 0.02); pos.push(px, y, pz, px, yf + 0.002, pz);
       if (i){ var a = (i - 1)*2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
     var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     var m = new T.Mesh(g, new T.MeshLambertMaterial({color:0x3b2d22, side:T.DoubleSide})); m.userData.arOwn = true; m.frustumCulled = false; m.name = 'ARSkirt'; K.scene.add(m); A.skirt = m;
@@ -494,7 +498,7 @@
     L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
-    g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (walk() ? 'Gage 5 ft 3 in \u00b7 ' + (A.walkR*2*3.281).toFixed(0) + ' ft across' : (P ? Math.round(P.size*39.37) + ' in across' : '')) + (B ? '' : ' · preparing the forest…'), 34, H - 58);
+    g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (walk() ? 'two thirds life size \u00b7 ' + (A.walkR*2*3.281).toFixed(0) + ' ft across' : (P ? Math.round(P.size*39.37) + ' in across' : '')) + (B ? '' : ' · preparing the forest…'), 34, H - 58);
     g.fillText('graphics chip: ' + (A.gpuExt ? (A.gpuMs ? A.gpuMs.toFixed(1) + ' ms' : 'measuring') : 'no timer on this device') + ' \u00b7 processor ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms', 34, H - 26);
     g.fillStyle = '#e9b866'; g.fillText('Test (right stick click): ' + TESTS[A.test || 0], 34, H - 92);
     g.fillStyle = 'rgba(239,230,214,0.75)'; var sh = A.secShow && A.secShow.length ? A.secShow : null; g.fillText('The page\u2019s slowest parts, each frame:' + (sh ? '' : ' measuring'), 34, H - 200);
@@ -531,11 +535,11 @@
       c.parts.Head.getWorldPosition(m.position); var on = tk.x >= B0.x0 && tk.x <= B0.x1 && tk.z >= B0.z0 && tk.z <= B0.z1;
       var d = m.position.distanceTo(cam)/S;   // real meters from your eyes to their head
       if (on && B0.oct){ var ldx = Math.abs(tk.x - B0.cx), ldz = Math.abs(tk.z - B0.cz); on = Math.max(ldx, ldz, (ldx + ldz)*0.7071) <= B0.R; }
-      var want = on ? Math.max(0, Math.min(1, walk() ? (2.3 - d)/0.8 : (0.5 - d)/0.16)) : 0;   // table: full by 34 cm, gone past 50 cm; life size: full by 1.5 m, gone past 2.3 m
+      var want = on ? Math.max(0, Math.min(1, walk() ? (2.0 - d)/0.6 : (0.5 - d)/0.16)) : 0;   // table: full by 34 cm, gone past 50 cm; life size: full by 1.5 m, gone past 2.3 m
       L.op += (want - L.op)*0.12; m.material.uniforms.op.value = L.op; m.visible = L.op > 0.01; if (!m.visible) return;
       var txt = tk.doingTxt || ''; if (txt !== L.txt){ L.txt = txt; drawLabel(L, id === 'gage' ? 'Gage' : 'Token', txt); }
       if (walk() && L.dy == null){ var hb = new K.THREE.Box3(), hb1 = new K.THREE.Box3(); c.parts.Head.traverse(function(o){ if (o.isMesh && effVisible(o, K.scene)) hb.union(hb1.setFromObject(o, true)); }); L.dy = hb.isEmpty() ? 0.3*S : Math.max(0, hb.max.y - m.position.y); }   // (visible parts only)   // (his hair stands well above his head: the card goes over the tallest spike)
-      var w = (walk() ? 0.5 : 0.15)*S; m.scale.set(w, w, w); m.position.y += walk() ? L.dy + (0.07 + 0.5*100/640)*S : 0.045*S; m.lookAt(cam); });
+      var w = (walk() ? 0.4 : 0.15)*S; m.scale.set(w, w, w); m.position.y += walk() ? L.dy + (0.07 + 0.5*100/640)*S : 0.045*S; m.lookAt(cam); });
   }
   /* the graphics chip's own time for each frame, where the browser offers a timer for it (the processor-side numbers cannot see it) */
   function gpuBegin(r){ var gl = r.getContext(); if (A.gpuExt === undefined){ try { A.gpuExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') || null; } catch (e) { A.gpuExt = null; } A.gpuQ = []; }
@@ -576,14 +580,15 @@
     planes[0].set(_p.set(1, 0, 0), -B0.x0); planes[1].set(_p.set(-1, 0, 0), B0.x1); planes[2].set(_p.set(0, 0, 1), -B0.z0); planes[3].set(_p.set(0, 0, -1), B0.z1); planes[4].set(_p.set(0, 1, 0), -YB); planes[5].set(_p.set(0, -1, 0), A.tops ? 500 : YTOP);
     if (B0.oct){ if (!A.octPl) A.octPl = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function(){ return new T.Plane(); });
       for (var oc = 0; oc < 8; oc++){ var nx = -OCT[oc][0], nz = -OCT[oc][1]; A.octPl[oc].set(_p.set(nx, 0, nz), B0.R - (nx*B0.cx + nz*B0.cz)); }   // eight straight edges around the camp
-      A.octPl[8].set(_p.set(0, 1, 0), -(B0.yb - 0.005)); r.clippingPlanes = A.octPl; A.cutO.value.set(B0.cx, B0.cz, B0.R, 1); }
+      if (!A.tiltN) A.tiltN = new T.Vector3(); A.tiltN.set(-B0.ta, 1, -B0.tb).normalize(); A.octPl[8].set(A.tiltN, -(A.tiltN.x*B0.cx + A.tiltN.y*B0.yb + A.tiltN.z*B0.cz) + 0.02*S); r.clippingPlanes = A.octPl; A.cutO.value.set(B0.cx, B0.cz, B0.R, 1); }   // (nothing is drawn more than 2 cm under your floor)
     else { r.clippingPlanes = planes; A.cutO.value.set(0, 0, 1e9, 0); }
     A.cutU.value.set(B0.x0, B0.x1, B0.z0, B0.z1);
     // the viewer as a giant: every eye's position times S, turned to the map; the view itself stays rigid
     r.setRenderTarget(A.rt); r.xr.enabled = true; r.xr.updateCamera(K.camera);
     var xc = r.xr.getCamera(), cams = [xc].concat(xc.cameras); _qy.setFromAxisAngle(_Y, -P.yaw);
+    if (B0.oct){ A.tiltQ = A.tiltQ || new T.Quaternion(); A.tiltQ.setFromUnitVectors(_Y, A.tiltN); }   // your floor laid along the camp's ground
     for (var i = 0; i < cams.length; i++){ var c = cams[i]; c.matrixWorld.decompose(_p, _q, _s);
-      _p.set(_p.x - P.x, _p.y - P.y, _p.z - P.z).applyQuaternion(_qy).multiplyScalar(S); _p.x += B0.cx; _p.y += YF; _p.z += B0.cz; _q.premultiply(_qy);
+      _p.set(_p.x - P.x, _p.y - P.y, _p.z - P.z).applyQuaternion(_qy).multiplyScalar(S); if (B0.oct) _p.applyQuaternion(A.tiltQ); _p.x += B0.cx; _p.y += YF; _p.z += B0.cz; _q.premultiply(_qy); if (B0.oct) _q.premultiply(A.tiltQ);
       c.matrixWorld.compose(_p, _q, _s.set(1, 1, 1)); c.matrixWorldInverse.copy(c.matrixWorld).invert();
       c.projectionMatrix.elements[14] *= S; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     xc.matrixWorld.decompose(K.camera.position, K.camera.quaternion, K.camera.scale); K.camera.updateMatrixWorld(true);
