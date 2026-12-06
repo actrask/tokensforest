@@ -141,3 +141,20 @@ Not changed: the passes themselves, resolution, shadow map sizes, any look-dev s
 ## Headset build 5.14
 - Into the Forest is now shown at 60% of life size: GAGE_M = 1.6002*0.603, so Gage stands about 0.96 m (3 ft 2 in). Cam asked for 10% smaller than two thirds. The patch stays 5 m across on the floor.
 - Cache tags: ar.js?v=515, world-loader.js?v=43.
+
+## Handover: the dev chat now owns the headset file too (Cam's call, 2026-12-06)
+From here on, every change to the site, ar.js included, comes from the dev chat. The headset chat makes no more edits. What it decided with Cam, still to do:
+- **Quest 3 only from now on.** Cam picks up a Quest 3 on 2026-12-06. When he's ready (not before; he's still testing on the Quest 2), freeze the then-current ar.js as the Quest 2 legacy build and put a "Quest 2 (legacy)" link on the headset front screen. All new work targets the Quest 3.
+- **First Quest 3 steps:**
+  - Have Cam read the fps on the card in both modes.
+  - Raise the framebuffer scale from 0.75 to 1.0.
+  - Give Token and Gage small live sun shadows (baked shadows only cover the still forest).
+  - Retune the night dimmer and the color grade for color passthrough.
+  - Check whether the Quest browser exposes depth sensing or plane/mesh detection to web pages; if it does, real furniture could hide the camp and the camp could snap into a real corner.
+- **Surfaces (Cam approved the direction): hybrid procedural PBR.**
+  - At load, render tileable color, normal and roughness maps procedurally (bark, soil, stone, grass, weathered wood, canvas) into one texture array.
+  - Sample them triplanar with mipmaps, keyed by a per-vertex material ID, so the fused forest stays at 2 draw calls.
+  - Add only 1 or 2 octaves of live noise for broad variation (moss, damp ground).
+  - Start with bark, soil and stone, and measure the fps cost before adding the rest. Keep the baked sky, sun and lamp lighting on top.
+- **Into the Forest scale is Cam's choice:** 60% of life size (GAGE_M = 1.6002*0.603), patch 5 m across. The ground is fitted with a plane and tipped 3.3 degrees so it lies on the floor (yb/ta/tb, floorAt, A.tiltQ).
+- **Testing:** the IWER emulator setup (Quest 2 profile, Playwright, swiftshader) was in the headset chat's workspace and is not in the repo.
