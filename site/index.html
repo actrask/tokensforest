@@ -1942,8 +1942,41 @@ const PROPS_GLB='Z2xURgIAAADUtQQAwFQAAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6Iktocm9
     for (let i=0;i<64;i++){ const e = root.getObjectByName('slot_' + String(i).padStart(2,'0')); if (!e) break; const p = new THREE.Vector3(); e.getWorldPosition(p); const q = new THREE.Quaternion(); e.getWorldQuaternion(q); BURROW.slots.push({p, yaw:new THREE.Euler().setFromQuaternion(q).y}); }
     const L = root.getObjectByName('Lamp'); if (L){ L.getWorldPosition(BURROW.lamp); lampLight.position.copy(BURROW.lamp); }
     { const bk = root.getObjectByName('Trunk'); if (bk && bk.material){ HOME_TREE.trunk.material = bk.material; for (const m of HOME_TREE.roots || []) m.material = bk.material; } }   // the trunk above and the roots wear the burrow's own bark, so its grain runs on across the seam (the bark is mapped in world space)
-    BURROW.ready = true; rebuildTreasures();
+    BURROW.ready = true; BURROW.root = root; rebuildTreasures(); setTimeout(wallRefresh, 1500);
   }, e => console.warn('burrow load failed', e));
+/* ---- Token's walls: the paintings he has hung inside his tree. Nothing is decided here: the page reads his own diary for the times he hung (pinned, pegged,
+   propped) a painting on a wall, and took one down, and puts up the very painting he named, drawn by paint.js just as it appears in "His paintings".
+   Each finds its place on the curved inside wall by measuring it from the middle of the room: the bare wall by his bed first, then the corners by the door, clear of his shelves, the door and the round window. ---- */
+const WALL = {grp:null, sig:'', loaded:false, SLOTS:[[186, 0.84], [160, 0.84], [208, 0.86], [136, 0.86], [174, 1.24], [148, 1.24], [198, 1.25], [36, 0.86], [24, 1.24], [124, 1.26]]};
+function wallHung(){ const C = CH.token, D = C && C.DIARY, col = window.__paintCollect, sh = window.__paintSheetOf; if (!D || !col || !sh) return [];
+  const list = col(), by = {}; list.forEach(p => by[p.key] = p); const hung = new Map();
+  const UP = /\b(hung|hang(s|ing)?|pinned|pin(s|ning)?|tacked|pegged|propped|stuck)\b/i, WALLW = /\bwalls?\b/i, DOWN = /\b(took|take[sn]?|taking|lifted|unpinned|pulled)\b[^.]*\b(down|off)\b/i;
+  Object.keys(D).filter(d => d >= '2026-11-21').sort().forEach(d => ((D[d] && D[d].entries) || []).slice().sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).forEach(e => {
+    if (!e.text || /^(internet|dream|visitor)$/.test(e.kind || '')) return;
+    for (const sn of e.text.split(/(?<=[.!?])\s+/)){ const low = sn.toLowerCase(), down = DOWN.test(sn) && WALLW.test(sn), up = !down && UP.test(sn) && WALLW.test(sn); if (!up && !down) continue;
+      const keys = new Set(); sn.split(/,|;|\band\b/).forEach(part => { const k = sh(part); if (k && by[k]) keys.add(k); });
+      list.forEach(p => { const tt = (p.title || '').toLowerCase(); if (tt.length > 4 && tt !== 'a painting' && low.includes(tt)) keys.add(p.key); });
+      keys.forEach(k => down ? hung.delete(k) : hung.set(k, e.at)); } }));
+  return [...hung.keys()].map(k => by[k]).filter(Boolean).slice(0, WALL.SLOTS.length); }
+function wallRefresh(){ if (!BURROW.ready || !BURROW.root || !window.__paintDraw) return;
+  if (!WALL.loaded && window.__paintLoad){ WALL.loaded = true; try { window.__paintLoad(() => { WALL.sig = ''; wallRefresh(); }); } catch (e) {} }
+  const hung = wallHung(), sig = hung.map(p => p.key + ':' + p.words.length).join('|'); if (sig === WALL.sig) return; WALL.sig = sig;
+  const root = BURROW.root; if (WALL.grp){ WALL.grp.traverse(o => { if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } if (o.geometry) o.geometry.dispose(); }); WALL.grp.parent && WALL.grp.parent.remove(WALL.grp); }
+  const grp = WALL.grp = new THREE.Group(); grp.name = 'TokenWalls'; root.add(grp); root.updateMatrixWorld(true);
+  const rc = new THREE.Raycaster(), inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), wallMs = []; root.traverse(o => { if (o.isMesh && /^Trunk(_[13])?$/.test(o.name)) wallMs.push(o); });
+  hung.forEach((p, i) => { const [deg, h] = WALL.SLOTS[i], a = deg*Math.PI/180, d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), o = new THREE.Vector3(TREE.x, Y0 + h, TREE.z);
+    rc.set(o, d); rc.far = 3; const hit = rc.intersectObjects(wallMs, false).find(x => x.distance > 1.1); if (!hit) return;
+    const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : d.clone().negate(); if (n.dot(d) > 0) n.negate();
+    const W = p.canvas ? 600 : 600, H = p.canvas ? 520 : 420, cv = document.createElement('canvas'); cv.width = W; cv.height = H; try { window.__paintDraw(cv, p); } catch (e) { return; }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const w = p.canvas ? 0.32 : 0.38, ht = w*H/W, pic = new THREE.Group(), face = new THREE.Mesh(new THREE.PlaneGeometry(w, ht), new THREE.MeshLambertMaterial({map:tex, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:0.09}));   /* (pale paper against dark bark: a touch of its own light so it reads in the dim room without glowing) */
+    patchRim(face.material, WORLD_MUL); face.receiveShadow = true; pic.add(face);
+    if (p.canvas){ face.position.z = 0.022; const bars = new THREE.Mesh(new THREE.BoxGeometry(w, ht, 0.02), TM(0xe6dcc6)); bars.position.z = 0.011; pic.add(bars); }   // a canvas: linen over its wooden stretcher, standing off the wall
+    else { face.position.z = 0.004; const thorn = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.02, 6), TM(0x5a3a22)); thorn.rotation.x = Math.PI/2; thorn.position.set(0, ht/2 - 0.022, 0.012); pic.add(thorn); }   // a sheet: pinned at the top with a rose thorn
+    const at = hit.point.clone().addScaledVector(n, 0.034);   /* (off the wall by the curve's bow across a sheet, so its corners stay clear of the bark) */ pic.position.copy(at); pic.lookAt(at.clone().add(n)); pic.rotateZ(((i*37) % 9 - 4)*0.006);
+    pic.applyMatrix4(inv); pic.userData.painting = p.key; grp.add(pic); });
+  window.__ev && window.__ev('walls', hung.map(p => p.key).join(',') || 'none'); }
+setInterval(wallRefresh, 20000); window.__wallHung = () => wallHung().map(p => p.key); window.__wallRefresh = () => { WALL.sig = ""; wallRefresh(); return WALL.grp ? WALL.grp.children.length : 0; };
 }
 
 /* ---- burrow mood lighting: a little oil lamp on the low shelf at the head of his bed, and moonlight pouring in through the doorway ---- */
@@ -6665,7 +6698,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-06 j';
+const BUILD = '2026-12-06 k';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

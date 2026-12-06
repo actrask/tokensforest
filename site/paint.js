@@ -289,5 +289,7 @@
     var tb = document.getElementById('pntTab'), th = document.getElementById('thingsTab'); if (!tb && th){ tb = document.createElement('button'); tb.className = 'tab'; tb.id = 'pntTab'; tb.dataset.t = 'paintings'; tb.textContent = 'his paintings'; th.parentNode.insertBefore(tb, th.nextSibling);
       tb.onclick = function(){ var d = document.getElementById('diary'); if (d) d.classList.remove('open'); open(); }; }
     if (tb) tb.style.display = who() === 'token' ? '' : 'none'; }, 1000);
-  window.__paintDraw = draw; window.__paintCollect = collect; window.__paintParse = function(w){ var t = subject(w).toLowerCase(); return {t:t, th:parse(t).map(function(o){ return o.k + (o.n > 1 ? 'x' + o.n : '') + (o.side.left ? ':L' : o.side.right ? ':R' : '') + (o.side.far ? ':far' : '') + (o.col ? o.col : ''); })}; };
+  /* (whose view it is can change at any time: the button and the tab follow it for as long as the page is open, not just its first minute) */
+  setInterval(function(){ var on = who() === 'token', b = document.getElementById('pntBtn'), tb = document.getElementById('pntTab'); if (b) b.style.display = on ? '' : 'none'; if (tb) tb.style.display = on ? '' : 'none'; }, 700);
+  window.__paintDraw = draw; window.__paintCollect = collect; window.__paintSheetOf = sheetOf; window.__paintLoad = loadDays; window.__paintParse = function(w){ var t = subject(w).toLowerCase(); return {t:t, th:parse(t).map(function(o){ return o.k + (o.n > 1 ? 'x' + o.n : '') + (o.side.left ? ':L' : o.side.right ? ':R' : '') + (o.side.far ? ':far' : '') + (o.col ? o.col : ''); })}; };
 })();
