@@ -39,7 +39,8 @@ async function load(){
   if (tts) return tts; if (loading) return loading;
   loading = (async () => {
     const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js');
-    let want = $('dev').value; if (want === 'auto') want = (navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null)) ? 'webgpu' : 'wasm';
+    let want = $('dev').value; const safari = /safari/i.test(navigator.userAgent) && !/chrome|chromium|crios|android/i.test(navigator.userAgent);
+    if (want === 'auto') want = (!safari && navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null)) ? 'webgpu' : 'wasm';   // (Safari's WebGPU hangs on this model: it gets the CPU path)
     status.textContent = 'Loading the voice model (' + want + ')…'; const t0 = performance.now();
     tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: want === 'webgpu' ? 'fp32' : 'q8', device: want });
     status.textContent = 'Model ready on ' + want + ' (' + ((performance.now() - t0)/1000).toFixed(1) + ' s to load). Tap a voice.'; tts.__dev = want; return tts; })();
@@ -60,8 +61,12 @@ for (const [id, what] of VOICES){
   btn.onclick = async () => {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();   // (unlock audio on this tap)
     btn.disabled = true; t.textContent = 'making…';
-    try { const m = await load(); const t0 = performance.now();
-      const r = await m.generate($('txt').value.trim() || 'Hello.', { voice: id, speed: +$('spd').value });
+    try { let m = await load(), t0 = performance.now();
+      const make = mm => mm.generate($('txt').value.trim() || 'Hello.', { voice: id, speed: +$('spd').value });
+      let r = await Promise.race([make(m), new Promise(res => setTimeout(() => res(null), m.__dev === 'webgpu' ? 20000 : 120000))]);
+      if (!r && m.__dev === 'webgpu'){   // WebGPU stalled on this device: fall back to the CPU and try once more
+        t.textContent = 'WebGPU stalled; switching to WASM…'; $('dev').value = 'wasm'; tts = null; loading = null; m = await load(); t0 = performance.now(); r = await make(m); }
+      if (!r) throw new Error('timed out');
       const ms = performance.now() - t0, secs = r.audio.length / r.sampling_rate;
       t.textContent = (ms/1000).toFixed(1) + ' s to make ' + secs.toFixed(1) + ' s of speech (' + m.__dev + ')';
       play(r.audio, r.sampling_rate);
