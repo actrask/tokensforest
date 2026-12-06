@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.12';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.13';
   var GAGE_M = 1.6002*0.67, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.8: shown at two thirds of life size, so he stands about 3 ft 6 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -534,7 +534,7 @@
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
     g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (walk() ? 'two thirds life size \u00b7 ' + (A.walkR*2*3.281).toFixed(0) + ' ft across' : (P ? Math.round(P.size*39.37) + ' in across' : '')) + (B ? '' : ' · preparing the forest…'), 34, H - 58);
-    g.fillText('graphics chip: ' + (A.gpuExt ? (A.gpuMs ? A.gpuMs.toFixed(1) + ' ms' : 'measuring') : 'no timer on this device') + ' \u00b7 processor ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms', 34, H - 26);
+    g.fillText('graphics chip: ' + (A.gpuExt ? (A.gpuMs ? A.gpuMs.toFixed(1) + ' ms' : 'measuring') : 'no timer on this device') + ' \u00b7 processor ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms' + (A.talk && A.talk.voiceDev ? ' \u00b7 voice ' + A.talk.voiceDev + (A.talk.voiceMs ? ' ' + (A.talk.voiceMs/1000).toFixed(1) + ' s' : ' ready') : (A.talk ? ' \u00b7 voice loading' : '')), 34, H - 26);
     g.fillStyle = '#e9b866'; g.fillText('Test (right stick click): ' + TESTS[A.test || 0], 34, H - 92);
     g.fillStyle = 'rgba(239,230,214,0.75)'; var sh = A.secShow && A.secShow.length ? A.secShow : null; g.fillText('The page\u2019s slowest parts, each frame:' + (sh ? '' : ' measuring'), 34, H - 200);
     if (sh) sh.forEach(function(x, i){ g.fillText(x[1].toFixed(1) + ' ms  ' + x[0], 54, H - 170 + i*26); });
@@ -658,12 +658,14 @@
   function talkInit(){
     if (A.talk || !adminKey()) return; var T = A.talk = {state:'idle', cap:'', capUntil:0, say:0, lvl:0};
     try { T.ctx = A.preCtx || new (window.AudioContext || window.webkitAudioContext)(); A.preCtx = null; T.ctx.resume(); } catch (e) { A.talk = null; return; }
-    var src = "import {KokoroTTS} from '" + KOKORO + "'; let tts = null;" +
-      "const ready = KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {dtype:'q8', device:'wasm'}).then(m => { tts = m; postMessage({ready:true}); }).catch(e => postMessage({error:String((e && e.message) || e)}));" +
-      "onmessage = async e => { try { await ready; const r = await tts.generate(e.data.text, {voice:e.data.voice, speed:e.data.speed || 1}); postMessage({id:e.data.id, audio:r.audio, rate:r.sampling_rate}, [r.audio.buffer]); } catch (err) { postMessage({id:e.data.id, error:String((err && err.message) || err)}); } };";
+    var src = "import {KokoroTTS} from '" + KOKORO + "'; let tts = null, dev = 'wasm';" +
+      "const M = 'onnx-community/Kokoro-82M-v1.0-ONNX', warm = m => Promise.race([m.generate('Hm.', {voice:'am_fenrir'}), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 15000))]);" +
+      "const ready = (async () => { if (self.navigator && navigator.gpu){ try { const a = await navigator.gpu.requestAdapter(); if (a){ const m = await KokoroTTS.from_pretrained(M, {dtype:'fp32', device:'webgpu'}); const t0 = performance.now(); await warm(m); tts = m; dev = 'webgpu'; postMessage({ready:true, dev, warmMs:performance.now() - t0}); return; } } catch (e) {} }" +
+      " const m = await KokoroTTS.from_pretrained(M, {dtype:'q8', device:'wasm'}); const t0 = performance.now(); await m.generate('Hm.', {voice:'am_fenrir'}); tts = m; postMessage({ready:true, dev, warmMs:performance.now() - t0}); })().catch(e => postMessage({error:String((e && e.message) || e)}));" +
+      "onmessage = async e => { const d = e.data; try { await ready; const t0 = performance.now(); const r = await tts.generate(d.text, {voice:d.voice, speed:d.speed || 1}); postMessage({id:d.id, part:d.part, last:d.last, audio:r.audio, rate:r.sampling_rate, ms:performance.now() - t0, dev}, [r.audio.buffer]); } catch (err) { postMessage({id:d.id, part:d.part, last:d.last, error:String((err && err.message) || err)}); } };";
     try { T.w = new Worker(URL.createObjectURL(new Blob([src], {type:'text/javascript'})), {type:'module'});
-      T.w.onmessage = function(e){ var d = e.data; if (d.ready){ T.voiceReady = true; return; } if (d.error && !d.id){ T.voiceErr = d.error; return; }
-        if (d.id !== T.say) return; if (d.error){ caption('(no voice: ' + d.error.slice(0, 60) + ') ' + T.reply, 9000); T.state = 'idle'; return; } speak(d); }; }
+      T.w.onmessage = function(e){ var d = e.data; if (d.ready){ T.voiceReady = true; T.voiceDev = d.dev; T.warmMs = d.warmMs; return; } if (d.error && !d.id){ T.voiceErr = d.error; return; }
+        if (d.id !== T.say) return; if (d.error){ if (d.last){ T.state = T.src ? T.state : 'idle'; } if (!d.part) caption('(no voice: ' + d.error.slice(0, 60) + ') ' + T.reply, 9000); return; } T.voiceMs = d.ms; speak(d); }; }
     catch (e) { T.voiceErr = String(e); }
     if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}}).then(function(st){
       if (A.talk !== T){ st.getTracks().forEach(function(t){ t.stop(); }); return; }
@@ -674,7 +676,7 @@
   function caption(s, ms){ var T = A.talk; if (!T) return; T.cap = s; T.capUntil = performance.now() + (ms || 6000); }
   function talkDown(){ var T = A.talk; if (!T) return;
     if (!T.mic){ caption(T.micErr ? 'Gage cannot hear you: ' + T.micErr.slice(0, 50) : 'Gage cannot hear you yet: on the front screen, tap "Let Gage hear you".', 6000); return; }
-    if (T.src){ try { T.src.stop(); } catch (e) {} } T.ctx.resume(); T.bufs = []; T.bufN = 0; T.state = 'listening'; caption('…', 60000); }
+    (T.srcs || []).forEach(function(x){ try { x.stop(); } catch (e) {} }); T.srcs = []; T.src = null; T.say++; T.ctx.resume(); T.bufs = []; T.bufN = 0; T.state = 'listening'; caption('…', 60000); }
   function wav16(bufs, rate){ var n = 0; bufs.forEach(function(b){ n += b.length; }); var all = new Float32Array(n), o = 0; bufs.forEach(function(b){ all.set(b, o); o += b.length; });
     var r = rate/16000, m = Math.floor(n/r), dv = new DataView(new ArrayBuffer(44 + m*2)), ws = function(p, s){ for (var i = 0; i < s.length; i++) dv.setUint8(p + i, s.charCodeAt(i)); };
     ws(0, 'RIFF'); dv.setUint32(4, 36 + m*2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, m*2, true);
@@ -688,13 +690,15 @@
         if (j.error){ T.state = 'idle'; caption('(' + j.error.slice(0, 90) + ')', 8000); return; }
         if (!j.reply){ T.state = 'idle'; caption('(he did not catch that)', 4000); return; }
         T.reply = j.reply; T.asleep = !!j.asleep; caption(j.reply, 30000);
-        if (T.w) T.w.postMessage({id:id, text:j.reply, voice:gageVoice(), speed:j.asleep ? 0.82 : 1}); else { T.state = 'idle'; caption(j.reply, 9000); } })
+        if (T.w){ var parts = j.reply.match(/[^.!?]+[.!?]*/g) || [j.reply]; parts = parts.map(function(x){ return x.trim(); }).filter(Boolean); T.queueEnd = 0; T.parts = parts.length;
+          parts.forEach(function(tx, k){ T.w.postMessage({id:id, part:k, last:k === parts.length - 1, text:tx, voice:gageVoice(), speed:j.asleep ? 0.82 : 1}); }); } else { T.state = 'idle'; caption(j.reply, 9000); } })
       .catch(function(e){ T.state = 'idle'; caption('(could not reach the forest)', 5000); }); }
   function speak(d){ var T = A.talk, c = T.ctx; c.resume();
     var b = c.createBuffer(1, d.audio.length, d.rate); b.copyToChannel(d.audio, 0); var s = c.createBufferSource(); s.buffer = b;
     if (!T.pan){ T.pan = c.createPanner(); T.pan.panningModel = 'HRTF'; T.pan.distanceModel = 'inverse'; T.pan.refDistance = 1; T.pan.rolloffFactor = 0.8;
       T.an = c.createAnalyser(); T.an.fftSize = 512; T.gain = c.createGain(); T.gain.connect(T.an); T.an.connect(T.pan); T.pan.connect(c.destination); T.td = new Float32Array(T.an.fftSize); }
-    T.gain.gain.value = T.asleep ? 0.55 : 1; s.connect(T.gain); T.src = s; T.state = 'speaking'; s.onended = function(){ if (T.src === s){ T.src = null; T.state = 'idle'; caption(T.reply, 5000); } }; s.start(); }
+    T.gain.gain.value = T.asleep ? 0.55 : 1; s.connect(T.gain); var at = Math.max(c.currentTime + 0.02, T.queueEnd || 0); T.queueEnd = at + b.duration; T.src = s; (T.srcs = T.srcs || []).push(s); T.state = 'speaking';
+    s.onended = function(){ if (T.src === s && d.last){ T.src = null; T.state = 'idle'; caption(T.reply, 5000); } }; s.start(at); }
   function talkTick(S){ var T = A.talk; if (!T || !T.ctx) return; var K = A.K, c = K.CH.gage, L = T.ctx.listener, cam = K.camera, s = 1/S;
     var p = cam.position, f = (A.tv1 || (A.tv1 = new K.THREE.Vector3())).set(0, 0, -1).applyQuaternion(cam.quaternion), u = (A.tv2 || (A.tv2 = new K.THREE.Vector3())).set(0, 1, 0).applyQuaternion(cam.quaternion);
     if (L.positionX){ L.positionX.value = p.x*s; L.positionY.value = p.y*s; L.positionZ.value = p.z*s; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = u.x; L.upY.value = u.y; L.upZ.value = u.z; }

@@ -134,3 +134,6 @@ Not changed: the passes themselves, resolution, shadow map sizes, any look-dev s
 
 ## Headset 5.12: the forest floor stays textured (2026-12-06)
 - The page's forest floor is procedural (procGround: material.userData.proc, no texture map), so bake() fused it into flat brown vertex color; every rebake (drift etc.) showed the live textured floor for a few seconds, then brown again. bake() now skips materials with userData.proc, so the floor always keeps its shader (Cam wants the textured look). Costs some fill rate on the Quest; the plain ARGround sheet still sits behind it.
+
+## Headset 5.13: Gage's voice comes sooner (2026-12-06)
+- The Kokoro worker tries WebGPU first (fp32; a 15 s warm-up limit, else WASM q8), warms up with a throwaway "Hm." on entering, and each reply is split into sentences that are made one by one and queued back to back (T.srcs), so he starts speaking after the first sentence. talk.js asks for a short first sentence and at most 35 words. The help card's last line shows the voice chip and the last sentence's time.
