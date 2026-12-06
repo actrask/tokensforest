@@ -212,7 +212,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=37"></script>
+<script src="world-loader.js?v=38"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -3810,6 +3810,7 @@ function gageFace(T, t){
     if (it && actsFor(it).includes('eat')) o = 0.2 + 0.4*Math.max(0, Math.sin(t*7));
     else if (/hang(ing)? (his )?weight|strain|cinch|crank/.test(txt)) c = Math.min(c, 0) - 0.1;
   }
+  if (window.__gageTalk > 0.02) o = Math.max(o, Math.min(1, window.__gageTalk));   // talking with a spirit in the headset (ar.js): his mouth opens with the loudness of his voice
   c = Math.max(-1, Math.min(1, c));
   M.c += (c - M.c)*0.06; M.o += (o - M.o)*0.35;
   if ((Math.abs(M.c - M.lc) > 0.02 || Math.abs(M.o - M.lo) > 0.04) && t - M.lt > 0.06){ M.lc = M.c; M.lo = M.o; M.lt = t; try { M.build(M.c, M.o); } catch (e) {} }

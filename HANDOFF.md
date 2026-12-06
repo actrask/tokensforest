@@ -125,3 +125,9 @@ Measured first (headless Chrome, CPU profile of the page's own work per frame; G
 - Sleep seating: the five downward rays test only meshes whose bounds are under the sleeper (outdoors the wide terrain is skipped; `G()` already gives the ground).
 - Director sight lines: `occNear` keeps the occluders' world bounds with the 12 s list and gives each ray only those near its line.
 Not changed: the passes themselves, resolution, shadow map sizes, any look-dev setting.
+
+## Talking with Gage (headset build 5.11, 2026-12-06) — all free
+- Cam chose free only: Cloudflare Workers AI (Whisper + @cf/meta/llama-3.3-70b-instruct-fp8-fast) within the 10,000 neurons/day free allowance, and Kokoro made in the browser (kokoro-js in a module worker, q8/wasm). Needs a Workers AI binding named AI on the tokensforest Pages project (GET /api/talk with X-Forest-Sync answers {ai:true} once it is on).
+- functions/api/talk.js: owner-only POST of a 16 kHz WAV (or JSON {text}) ?visit=<id> -> {heard, reply, asleep}. Gage's sheet is in the file (from gage/bible plus Cam's notes); his "now" comes from world:snapshot (plan item at this minute, mood, threads, projects, weather). Asleep: he stirs and mumbles (12 words at most). Each visit's exchanges kept in KV 'talk:<visit>' (60 days) for the brain (brain step not added yet).
+- ar.js: front screen "Let Gage hear you (microphone)" for paired devices (the permission is asked there, not in the headset). In Into the Forest hold A or X to talk (hand glow brightens while listening, Gage's card shows "…" then his words); the reply is spoken by Kokoro from his head's position (HRTF panner), quieter and slower when asleep; window.__gageTalk opens his mouth (hook in gageFace, index.html). Voice: localStorage gageVoice, default am_puck; sampler at /voices.
+- Cache tags: ar.js?v=511, world-loader.js?v=38.

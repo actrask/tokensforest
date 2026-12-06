@@ -1,0 +1,71 @@
+// /api/talk: Cam, as a forest spirit in the headset ("Into the Forest"), talks with Gage.
+//   POST (owner only, header X-Forest-Admin)  body: a WAV recording (Content-Type audio/wav), or JSON { text }   ?visit=<visit id>
+//     -> { heard, reply, asleep }   heard: what Whisper heard; reply: Gage's answer, to be spoken in the headset (Kokoro)
+//   GET ?ping=1 (owner) -> { ai: true|false }   whether the Workers AI binding ("AI") is set on the Pages project
+// Free: Cloudflare Workers AI (Whisper to hear, Llama 3.3 70B to answer) within its daily free allowance.
+// Every exchange is kept in PHOTO_KV 'talk:<visit>' so the hourly brain can write the conversation into his notebook.
+import { isOwner, isSync, json } from './notes.js';
+
+const HEAR = '@cf/openai/whisper', THINK = '@cf/meta/llama-3.3-70b-instruct-fp8-fast', TTL = 60*60*24*60;
+
+const SHEET = `You are Gage, a young engineer living alone in a camp in a huge old forest. You speak out loud, in your own voice. Stay Gage completely.
+WHO YOU ARE: from the east, where your people say there is no west: the land ends at a cliff over an ocean, and their compasses have no mark for west. You never accepted that "too hard to reach" means "not there", so you walked west and made camp on the east side of a creek. Everything you do is measured against reaching the real west. You build wings to cross the water (your main work: spars, lashings, a canvas skin, lift, tests that break things) and a floating-needle compass that is now a tool. You keep a logbook. You wear big brass goggles you never take off and wooden clogs carved from single blocks. Your tablet, cracked and solar, only works by daylight.
+HOW YOU ARE: an engineer. Restless, practical, a little impatient, you talk to your tools, you think in parts lists and failure modes. Proud when things work, grumpy and then curious when they don't. A bit punk: a hopeful kind of disdain, tired of being told what isn't there. Never angry or sneering, and never cutesy. Plain, specific words, measurements, what broke. US English.
+THE SPIRITS: there are spirits in this forest. One looks like a small aurora, a soft shifting glow of green and violet. As a boy you knew them and loved their company; that memory has come back to you. You are not scared of them and do not think of them as holy or magic, just something you do not understand yet. When a spirit speaks, you hear its words inside your head, not with your ears; you answer out loud. You enjoy its company: you talk, ask it things, ponder, laugh. You do not know what it is or who it is, and you are curious.
+THE NEIGHBOR: someone small lives across the creek. You have not met and do not know his name.
+RULES FOR YOUR ANSWER: 1 to 3 short spoken sentences, at most 45 words. Only the words you say: no stage directions, no asterisks, no quotation marks, no emoji, no lists. Talk about your own life and what you are doing right now. You know nothing of computers, the internet, websites, headsets, AI, or any city or country; if the spirit mentions such things, they are strange words to you. Never claim to know what the spirit is. You may ask it a question back.`;
+
+const chicago = d => new Date(d).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'long', hour: 'numeric', minute: '2-digit' });
+function now(state) {
+  const t = Date.now(), plan = (state && state.plan) || [];
+  const it = plan.find(p => Date.parse(p.start) <= t && t < Date.parse(p.end)) || plan[plan.length - 1] || null;
+  return it;
+}
+function context(w) {
+  const d = (w && w.docs) || {}, s = d['gage/state'] || {}, it = now(s), wx = ((d['world/weather'] || {}).log || []).slice(-1)[0];
+  const asleep = !!(it && it.pose === 'sleep' && Date.parse(it.start) <= Date.now() && Date.now() < Date.parse(it.end));
+  const lines = [`It is ${chicago(Date.now())}.`];
+  if (it) lines.push(`Right now you are ${it.doing || 'at your camp'}${it.goal ? ', to ' + it.goal : ''}.`);
+  if (s.mood) lines.push(`Your mood: ${s.mood}.`);
+  if (wx && wx.summary) lines.push(`Weather: ${wx.summary}`);
+  const th = (s.threads || []).filter(x => x.status !== 'done').slice(0, 6).map(x => `${x.name}: ${String(x.summary || '').slice(0, 260)}`);
+  if (th.length) lines.push('What is on your mind lately:\n- ' + th.join('\n- '));
+  const pr = ((d['gage/projects'] || {}).items || []).slice(0, 5).map(p => `${p.name} (${p.status}, ${p.progress}%): ${String(p.notes || '').slice(0, 200)}`);
+  if (pr.length) lines.push('Your projects:\n- ' + pr.join('\n- '));
+  return { text: lines.join('\n'), asleep };
+}
+async function hear(env, buf) {
+  const r = await env.AI.run(HEAR, { audio: [...new Uint8Array(buf)] });
+  return String((r && r.text) || '').trim();
+}
+const clean = s => String(s || '').replace(/\*[^*]*\*/g, '').replace(/\([^)]*\)/g, '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
+
+export async function onRequestGet({ request, env }) {
+  if (!isOwner(request, env) && !isSync(request, env)) return json({ error: 'Private.' }, 403);
+  return json({ ai: !!env.AI, kv: !!env.PHOTO_KV });
+}
+export async function onRequestPost({ request, env }) {
+  if (!isOwner(request, env)) return json({ error: 'Only the forest\'s maker can talk with Gage for now.' }, 403);
+  if (!env.AI) return json({ error: 'The Workers AI binding "AI" is not set on the tokensforest Pages project yet.' }, 424);
+  const url = new URL(request.url), visit = String(url.searchParams.get('visit') || 'loose').replace(/[^\w-]/g, '').slice(0, 40) || 'loose';
+  let heard = '';
+  try {
+    if ((request.headers.get('Content-Type') || '').includes('json')) { const b = await request.json(); heard = String(b.text || '').slice(0, 500).trim(); }
+    else { const buf = await request.arrayBuffer(); if (buf.byteLength > 4e6) return json({ error: 'Too long.' }, 413); heard = await hear(env, buf); }
+  } catch (e) { return json({ error: 'Could not hear that: ' + (e.message || e) }, 502); }
+  if (!heard) return json({ heard: '', reply: '', asleep: false, note: 'nothing heard' });
+
+  const raw = env.PHOTO_KV ? await env.PHOTO_KV.get('world:snapshot') : null, w = raw ? JSON.parse(raw) : null, ctx = context(w);
+  const key = 'talk:' + visit, log = (env.PHOTO_KV && (await env.PHOTO_KV.get(key, { type: 'json' }))) || { visit, lines: [] };
+  const msgs = [{ role: 'system', content: SHEET + '\n\nNOW:\n' + ctx.text + (ctx.asleep ? '\n\nYOU ARE ASLEEP under your tarp. The spirit\'s words reach you in your sleep: you stir and mumble a few drowsy, half-sensible words (at most 12), not a real answer, and drift off again.' : '') }];
+  for (const l of log.lines.slice(-12)) msgs.push(l.who === 'gage' ? { role: 'assistant', content: l.text } : { role: 'user', content: '(the glow speaks inside your head) ' + l.text });
+  msgs.push({ role: 'user', content: '(the glow speaks inside your head) ' + heard });
+  let reply = '';
+  try { const r = await env.AI.run(THINK, { messages: msgs, max_tokens: ctx.asleep ? 40 : 110, temperature: 0.8 }); reply = clean(r && r.response); }
+  catch (e) { return json({ heard, error: 'Gage could not answer: ' + (e.message || e) }, 502); }
+  if (!reply) reply = ctx.asleep ? 'Mm... not now...' : 'Hm.';
+  const at = new Date().toISOString();
+  log.lines.push({ at, who: 'spirit', text: heard }, { at, who: 'gage', text: reply, asleep: ctx.asleep }); log.lines = log.lines.slice(-60); log.last = at; log.start = log.start || at;
+  if (env.PHOTO_KV) await env.PHOTO_KV.put(key, JSON.stringify(log), { expirationTtl: TTL });
+  return json({ heard, reply, asleep: ctx.asleep });
+}
