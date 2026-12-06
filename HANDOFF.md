@@ -111,3 +111,7 @@ Not verified on screen: several new camera shots (bed close-up, over-shoulder, f
 - The headset front screen (ar.js makeLanding) shows "Pair this headset as yours" when the browser has no forestAdmin key: a big number pad; six digits are sent to /api/pair, which answers with the device key, saved as localStorage forestAdmin (same as #admin=...). Once paired the screen says so instead.
 - functions/api/pair.js: owner POST makes a code (KV 'pair:<code>', TTL 300); anyone POST {code} claims it once; 8 wrong tries per address per 10 minutes.
 - Cache tags: ar.js?v=510, world-loader.js?v=36.
+
+## Fireflies on screens, and the public world kept current hourly (2026-12-06)
+- Fireflies: on screens they are drawn in the particle layer (FLIES_P in index.html, rendered into rtP after pScene, depth-tested against rtC's depth texture), so the pencil lines and the night grade no longer turn them into gray specks. The headset still draws the scene's own FLIES. Mirrored into the artifact.
+- Public world: functions/api/world/patch.js (X-Forest-Sync) lets the hourly brain merge the "right now" into world:snapshot after each tick: world/state and gage/state fields (place, mood, needs, needsAt, plan, tick, lastTick, known, hobbies), new world/weather entries, world/features items. Brain paragraph "PUBLIC SITE". Cam's Sync button still brings the full archive. world-loader.js treats patchedAt/liveAt as fresh (v=37).

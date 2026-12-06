@@ -11,7 +11,7 @@
   function grab(u){ return fetch(u + '?t=' + Math.floor(Date.now()/600000), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ return j && j.docs ? j : null; }).catch(function(){ return null; }); }
   var FILM = (function(){ try { var m = /[?&]w=([\w.-]+)/.exec(document.currentScript.src); return m ? m[1] : null; } catch (e) { return null; } })();   // the film tool loads one exact snapshot
   function load(){ return (FILM ? grab(FILM) : grab('/api/world').then(function(j){ return j || grab(LIVE); }).then(function(j){ return j || grab('world.json'); })).then(function(j){
-      if (!j || !j.docs) return false; var s = j.exportedAt || JSON.stringify(j).length + ''; if (s === stamp) return false; stamp = s; DATA = j; try { showAsOf(); } catch (e) {} return true; }).catch(function(){ return false; }); }
+      if (!j || !j.docs) return false; var s = (j.patchedAt || '') + (j.exportedAt || JSON.stringify(j).length + ''); if (s === stamp) return false; stamp = s; DATA = j; try { showAsOf(); } catch (e) {} return true; }).catch(function(){ return false; }); }
   function docSnap(p){ var d = DATA.docs[p]; return {exists: !!d, id: p.split('/').pop(), data: function(){ return d; }, metadata: {fromCache:false}}; }
   function colSnap(p, order, lim){ var items = Object.keys(DATA.docs).filter(function(k){ return k.indexOf(p + '/') === 0 && k.split('/').length === 2; }).map(function(k){ var v = DATA.docs[k]; return {id: k.split('/')[1], data: function(){ return v; }}; });
     if (order){ items.sort(function(a, b){ var x = (a.data() || {})[order.f], y = (b.data() || {})[order.f]; x = x === undefined ? a.id : x; y = y === undefined ? b.id : y; return (x < y ? -1 : x > y ? 1 : 0) * (order.desc ? -1 : 1); }); }
@@ -26,7 +26,7 @@
   // "Forest as of ..." under the clock, so a stale copy reads as stale instead of as a sleepy forest
   var asOf = null;
   function showAsOf(){
-    var t = Date.parse(DATA.exportedAt || DATA.syncedAt || ''); if (isNaN(t)) return;
+    var t = Math.max(Date.parse(DATA.liveAt || '') || 0, Date.parse(DATA.exportedAt || DATA.syncedAt || '') || 0); if (!t) return; if (isNaN(t)) return;
     if (!asOf) { if (!document.body) { document.addEventListener('DOMContentLoaded', showAsOf); return; }
       asOf = document.createElement('div'); asOf.id = 'asOf'; document.body.appendChild(asOf);
       var css = document.createElement('style'); css.textContent = '#asOf{position:fixed;z-index:5;left:14px;top:58px;padding:4px 11px;border-radius:999px;background:rgba(30,25,22,.62);color:#efe6d6;font:600 12px/1.4 system-ui,sans-serif;pointer-events:none;transition:opacity .6s;max-width:70vw}#asOf.old{background:rgba(120,78,12,.82);color:#fff3dc} body.cine #asOf{opacity:0}'; document.head.appendChild(css);
