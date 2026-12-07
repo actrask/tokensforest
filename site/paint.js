@@ -23,13 +23,16 @@
     var w = m[1].toLowerCase(), n = ORD.indexOf(w) + 1 || parseInt(w, 10); return (m[2].toLowerCase() === 'canvas' ? 'c' : 's') + n; }
   function collect(){ var C = CH(), D = (C && C.DIARY) || {}, list = [], by = {};
     Object.keys(D).filter(function(d){ return d >= START; }).sort().forEach(function(d){ ((D[d] && D[d].entries) || []).forEach(function(e){
-      var t = (e.text || ''); if (!e.at || !PAINT.test(t) || e.kind === 'internet' || e.kind === 'dream') return;
-      if (!t.split(/(?<=[.!?])\s+/).some(function(x){ return PAINT.test(x) && !NOTP.test(x); })) return;
+      var t = (e.text || ''); if (!e.at || e.kind === 'internet' || e.kind === 'dream') return;
+      /* (an entry written while his plan says he is painting, about colors on the paper, is a painting too: "I mixed the yellow... on the paper") */
+      var mv = ((D[d] && D[d].moves) || []).filter(function(m){ return m.start <= e.at && e.at <= m.end && /\bpaint(ing|s)?\b/i.test(m.doing || ''); })[0], byMove = !!(mv && e.kind === 'did' && /\b(paper|sheet|brush|mixed|wash)\b/i.test(t));
+      if (!PAINT.test(t) && !byMove) return;
+      if (!byMove && !t.split(/(?<=[.!?])\s+/).some(function(x){ return PAINT.test(x) && !NOTP.test(x); })) return;
       if (NOTE.test(t.trim()) || e.kind === 'visitor') return;   // a note from his maker about the paints is not a painting
       if (LOOK.test(t.trim()) && !/\b(painted|dabbed|laid on)\b/i.test(t.split('.')[0])) return;   // holding a dry sheet up to the light is looking, not painting
       var key = sheetOf(t) || ('e' + e.at), p = by[key];
       if (!p){ p = by[key] = {key:key, at:e.at, title:e.title || 'A painting', words:[], canvas:/canvas/i.test(t)}; list.push(p); }
-      p.words.push(t); p.last = e.at; }); });
+      p.words.push(byMove && !PAINT.test(t) ? mv.doing.replace(/^painting/i, 'Painted') + '. ' + t : t); p.last = e.at; }); });
     return list.sort(function(a, b){ return Date.parse(b.at) - Date.parse(a.at); }); }
   function loadDays(cb){ var need = daysSince().filter(function(d){ var C = CH(); return !(C && C.DIARY && C.DIARY[d]); }), n = need.length;
     if (!n || !window.__dayDoc) return cb(); var left = n, t = setTimeout(cb, 6000), fin = function(){ if (--left <= 0){ clearTimeout(t); cb(); } };
