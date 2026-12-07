@@ -28,8 +28,8 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.18';
-  var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK_R0 = 2.5;   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.19';
+  var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK_R0 = 3.75;   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
   function floorAt(B0, x, z){ return B0.yb + B0.ta*(x - B0.cx) + B0.tb*(z - B0.cz); }   // (Into the Forest: where your floor is, in the forest)
@@ -176,7 +176,7 @@
       r.outputColorSpace = T.LinearSRGBColorSpace; r.toneMapping = T.CustomToneMapping;   // the page shows its picture ungraded-linear with an exposure; so does the table
       var ef = session.enabledFeatures, floorOK = ef ? (Array.prototype.indexOf.call(ef, 'local-floor') >= 0 && !/[#&]arnofloor/.test(location.hash)) : true; A.floorMode = floorOK ? 'local-floor' : 'local, floor estimated 1.6 m below the eyes';
       window.__ev && window.__ev('ar', 'reference space: ' + A.floorMode + (ef ? ' (enabled: ' + Array.prototype.join.call(ef, ', ') + ')' : ''));
-      r.xr.setReferenceSpaceType(floorOK ? 'local-floor' : 'local'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(0.75); } catch (e) {}   // (three quarters of the headset's full resolution: a phone-class chip)
+      r.xr.setReferenceSpaceType(floorOK ? 'local-floor' : 'local'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(Q3 ? 1.0 : 0.75); } catch (e) {}   /* (5.19: the Quest 3 draws at its full resolution) */   // (three quarters of the headset's full resolution: a phone-class chip)
       session.addEventListener('end', stop);
       return r.xr.setSession(session).then(function(){
         if (!floorOK){ try { var base = r.xr.getReferenceSpace(); r.xr.setReferenceSpace(base.getOffsetReferenceSpace(new XRRigidTransform({x:0, y:-1.6, z:0}))); } catch (e) { window.__ev && window.__ev('ar', 'floor offset failed: ' + (e && e.message || e)); } }   /* (the standing origin is at the eyes: the floor is put 1.6 m below them) */
@@ -251,8 +251,8 @@
 
   /* ------------------------------------------------------------------ where the table is */
   function loadPlace(){ var p = null; try { p = JSON.parse(localStorage.getItem(walk() ? WKEY : KEY) || 'null'); } catch (e) {}
-    A.place = {x:0, y:walk() ? 0 : 0.45, z:-0.8, yaw:0, size:(p && p.size) || 1.0}; A.walkR = Math.max(1.2, Math.min(5, (p && p.r) || WALK_R0)); A.stored = p; A.anchorTried = false; }
-  function savePlace(){ try { localStorage.setItem(walk() ? WKEY : KEY, JSON.stringify({size:A.place.size, r:A.walkR, uuid:A.stored && A.stored.uuid || null})); } catch (e) {} }
+    A.place = {x:0, y:walk() ? 0 : 0.45, z:-0.8, yaw:0, size:(p && p.size) || 1.0}; A.walkR = Math.max(1.2, Math.min(7.5, (p && p.r) ? (p.v >= 2 ? p.r : p.r*1.5) : WALK_R0));   /* (a size saved before 5.19 grows by half once) */ A.stored = p; A.anchorTried = false; }
+  function savePlace(){ try { localStorage.setItem(walk() ? WKEY : KEY, JSON.stringify({size:A.place.size, r:A.walkR, v:2, uuid:A.stored && A.stored.uuid || null})); } catch (e) {} }
   function restoreAnchor(){   // the headset remembers the spot between visits (a persistent anchor), where it can
     if (A.anchorTried) return; A.anchorTried = true; var s = A.session, p = A.stored;
     if (!p || !p.uuid || !s.restorePersistentAnchor) return;
@@ -266,7 +266,7 @@
     if (!pr || !pr.then) return;
     pr.then(function(a){ if (A.session !== s || want !== A.anchorWant){ try { a.delete(); } catch (e) {} return; }
       A.anchor = a;
-      if (a.requestPersistentHandle) a.requestPersistentHandle().then(function(uuid){ if (old && s.deletePersistentAnchor) s.deletePersistentAnchor(old).catch(function(){}); A.stored = {size:A.place.size, r:A.walkR, uuid:uuid}; savePlace(); }).catch(function(){});
+      if (a.requestPersistentHandle) a.requestPersistentHandle().then(function(uuid){ if (old && s.deletePersistentAnchor) s.deletePersistentAnchor(old).catch(function(){}); A.stored = {size:A.place.size, r:A.walkR, v:2, uuid:uuid}; savePlace(); }).catch(function(){});
     }).catch(function(){});
   }
   function yawOf(q){ return Math.atan2(2*(q.w*q.y + q.x*q.z), 1 - 2*(q.y*q.y + q.x*q.x)); }   // heading about the vertical
@@ -274,7 +274,7 @@
     var K = A.K, f = A.frame, s = A.session, ref = K.renderer.xr.getReferenceSpace(), P = A.place; if (!ref) return;
     // first frame with a head pose: set the map down in front of the viewer, at coffee-table height, until told otherwise
     if (!A.placed){ var vp = f.getViewerPose(ref); if (vp){ var o = vp.transform.orientation, hy = yawOf(o), hp = vp.transform.position;
-        if (walk()){ var ahead = A.walkR + 0.4; P.x = hp.x - Math.sin(hy)*ahead; P.z = hp.z - Math.cos(hy)*ahead; P.y = 0; }   // the camp on the floor just in front of you (its near edge 40 cm away); carry it into a corner with a grip
+        if (walk()){ P.x = hp.x; P.z = hp.z; P.y = 0; }   /* (5.19: you start in the middle of the patch, Cam 12-06; it was set out in front of you, its near edge 40 cm away) */   // the camp on the floor just in front of you (its near edge 40 cm away); carry it into a corner with a grip
         else { P.x = hp.x - Math.sin(hy)*0.9; P.z = hp.z - Math.cos(hy)*0.9; P.y = Math.max(0.3, Math.min(0.45, hp.y - 0.5)); }
         P.yaw = hy; A.placed = true; restoreAnchor(); } }
     var hands = [], st = {rx:0, ry:0, lx:0, ly:0};
@@ -306,7 +306,7 @@
     else {
       if (A.anchor && A.anchor.anchorSpace){ var ap = null; try { ap = f.getPose(A.anchor.anchorSpace, ref); } catch (e) {} if (ap){ P.x = ap.transform.position.x; P.y = ap.transform.position.y; P.z = ap.transform.position.z; P.yaw = yawOf(ap.transform.orientation); } }
       if (walk()){   // Into the Forest: you walk; the right stick only makes the patch smaller or larger to fit your room
-        if (st.ry){ A.walkR = Math.max(1.2, Math.min(5, A.walkR - st.ry*dt*0.8)); A.walkResize = performance.now(); A.crop = null; }
+        if (st.ry){ A.walkR = Math.max(1.2, Math.min(7.5, A.walkR - st.ry*dt*0.8)); A.walkResize = performance.now(); A.crop = null; }
         else if (A.walkResize && performance.now() - A.walkResize > 700){ A.walkResize = 0; savePlace(); A.snap = null; A.rebake = true; }
       }
       else if (st.rx || st.ry || st.lx || st.ly){
@@ -495,9 +495,9 @@
      shader samples them triplanar in world space, bends the normal for the sun, and adds two octaves of live noise for broad variation. The baked sky, sun and
      lamp light stay on top. Quest 3 only (or #arpbr to test elsewhere, #arpbr=0 to switch off): the Quest 2 keeps its plain fused colors. */
   var SURF_ON = (/Quest 3|Quest Pro/.test(navigator.userAgent) || /[#&]arpbr(?!=0)/.test(location.hash)) && !/[#&]arpbr=0/.test(location.hash);
-  var SURF_SETS = /[#&]arsurf=all/.test(location.hash) ? ['bark', 'soil', 'rock', 'wood', 'cloth', 'moss', 'metal'] : ['bark', 'soil', 'rock'];
+  var Q3 = /Quest 3|Quest Pro/.test(navigator.userAgent), SURF_SETS = (/[#&]arsurf=all/.test(location.hash) || (Q3 && !/[#&]arsurf=basic/.test(location.hash))) ? ['bark', 'soil', 'rock', 'wood', 'cloth', 'moss', 'metal'] : ['bark', 'soil', 'rock'];   /* (5.19: the Quest 3 held 90 fps with three, so it gets all seven; #arsurf=basic goes back to three) */
   function surfArrays(){ if (A.surf !== undefined) return A.surf; A.surf = null; var K = A.K, T = K.THREE; if (!SURF_ON || !K.PBRTEX || !K.renderer.capabilities.isWebGL2) return null;
-    var N = 512, L = SURF_SETS.length, alb = new Uint8Array(N*N*4*L), nrm = new Uint8Array(N*N*4*L), cv = document.createElement('canvas'); cv.width = cv.height = N; var g = cv.getContext('2d', {willReadFrequently:true}), t0 = performance.now();
+    var N = Q3 ? 1024 : 512, L = SURF_SETS.length, alb = new Uint8Array(N*N*4*L), nrm = new Uint8Array(N*N*4*L), cv = document.createElement('canvas'); cv.width = cv.height = N; var g = cv.getContext('2d', {willReadFrequently:true}), t0 = performance.now();
     try { SURF_SETS.forEach(function(set, li){ var tx = K.PBRTEX.get(set), o = li*N*N*4, rd = function(t){ g.clearRect(0, 0, N, N); g.drawImage(t.image, 0, 0, N, N); return g.getImageData(0, 0, N, N).data; };
         var a = rd(tx.map), r = rd(tx.rgh), n = rd(tx.nrm); for (var i = 0; i < N*N; i++){ var j = i*4; alb[o + j] = a[j]; alb[o + j + 1] = a[j + 1]; alb[o + j + 2] = a[j + 2]; alb[o + j + 3] = r[j]; nrm[o + j] = n[j]; nrm[o + j + 1] = n[j + 1]; nrm[o + j + 2] = n[j + 2]; nrm[o + j + 3] = 255; } }); }
     catch (e){ console.warn('surfaces', e); return null; }
@@ -509,15 +509,17 @@
   function surfMat(mt){ var S = A.surf; if (!S) return; var prev = mt.onBeforeCompile, key = mt.customProgramCacheKey;
     mt.onBeforeCompile = function(sh, rr){ if (prev) prev.call(this, sh, rr); sh.uniforms.tSA = {value:S.alb}; sh.uniforms.tSN = {value:S.nrm};
       sh.vertexShader = 'attribute vec2 surf; varying vec2 vSurf; varying vec3 vSP; varying vec3 vSN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = surf; vSP = (modelMatrix*vec4(transformed, 1.0)).xyz; vSN = normalize(mat3(modelMatrix)*objectNormal);');
-      sh.fragmentShader = 'precision mediump sampler2DArray;\nuniform sampler2DArray tSA, tSN; varying vec2 vSurf; varying vec3 vSP; varying vec3 vSN;\n' +
+      sh.fragmentShader = 'precision mediump sampler2DArray;\nuniform sampler2DArray tSA, tSN; varying vec2 vSurf; varying vec3 vSP; varying vec3 vSN; float sRough = 1.0;\n' +
         'float sH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7)))*43758.5453); }\n' +
         'float sN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return mix(mix(mix(sH(i), sH(i + vec3(1,0,0)), f.x), mix(sH(i + vec3(0,1,0)), sH(i + vec3(1,1,0)), f.x), f.y), mix(mix(sH(i + vec3(0,0,1)), sH(i + vec3(1,0,1)), f.x), mix(sH(i + vec3(0,1,1)), sH(i + vec3(1,1,1)), f.x), f.y), f.z); }\n' +
         'vec3 sW(){ vec3 w = pow(abs(normalize(vSN)), vec3(4.0)); return w/(w.x + w.y + w.z); }\n' +
         sh.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\n if (vSurf.x > -0.5){ vec3 w = sW(), p = vSP/abs(vSurf.y); float l = vSurf.x;\n' +
-          '  vec3 a = texture(tSA, vec3(p.zy, l)).rgb*w.x + texture(tSA, vec3(p.xz, l)).rgb*w.y + texture(tSA, vec3(p.xy, l)).rgb*w.z;\n' +
+          '  vec4 a4 = texture(tSA, vec3(p.zy, l))*w.x + texture(tSA, vec3(p.xz, l))*w.y + texture(tSA, vec3(p.xy, l))*w.z; vec3 a = a4.rgb; sRough = a4.a;\n' +
           '  a = vSurf.y < 0.0 ? a/max(textureLod(tSA, vec3(0.5, 0.5, l), 10.0).rgb, vec3(0.05)) : a*1.16;\n' +
           '  float bn = sN(vSP*0.31)*0.6 + sN(vSP*0.83)*0.4; diffuseColor.rgb *= a*(0.9 + 0.2*bn); }')
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n#if NUM_DIR_LIGHTS > 0\n if (vSurf.x > -0.5){ vec3 Ls = directionalLights[0].direction, Hh = normalize(Ls + normalize(vViewPosition)); float gl = exp2(9.0*(1.0 - sRough) + 1.0);\n' +
+          '  float sp = pow(max(dot(normal, Hh), 0.0), gl)*(gl + 2.0)/8.0*0.04*max(dot(normal, Ls), 0.0)*(1.0 - 0.6*sRough); reflectedLight.directDiffuse += directionalLights[0].color*sp; }\n#endif')   /* (a sun sheen from each surface's own roughness, added before the baked sun shadow is applied, so it is shaded like the rest of the sunlight) */
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (vSurf.x > -0.5){ vec3 w = sW(), p = vSP/abs(vSurf.y), N0 = normalize(vSN)*faceDirection; float l = vSurf.x;\n' +
           '  vec3 tx = texture(tSN, vec3(p.zy, l)).xyz*2.0 - 1.0, ty = texture(tSN, vec3(p.xz, l)).xyz*2.0 - 1.0, tz = texture(tSN, vec3(p.xy, l)).xyz*2.0 - 1.0;\n' +
           '  vec3 nx = vec3(tx.xy + N0.zy, abs(tx.z)*N0.x), ny = vec3(ty.xy + N0.xz, abs(ty.z)*N0.y), nz = vec3(tz.xy + N0.xy, abs(tz.z)*N0.z);\n' +
