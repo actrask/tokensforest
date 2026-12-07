@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.22';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.23';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -216,7 +216,7 @@
       r.outputColorSpace = T.LinearSRGBColorSpace; r.toneMapping = T.CustomToneMapping;   // the page shows its picture ungraded-linear with an exposure; so does the table
       var ef = session.enabledFeatures, floorOK = ef ? (Array.prototype.indexOf.call(ef, 'local-floor') >= 0 && !/[#&]arnofloor/.test(location.hash)) : true; A.floorMode = floorOK ? 'local-floor' : 'local, floor estimated 1.6 m below the eyes';
       window.__ev && window.__ev('ar', 'reference space: ' + A.floorMode + (ef ? ' (enabled: ' + Array.prototype.join.call(ef, ', ') + ')' : ''));
-      r.xr.setReferenceSpaceType(floorOK ? 'local-floor' : 'local'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(Q3 ? 1.0 : 0.75); } catch (e) {}   /* (5.19: the Quest 3 draws at its full resolution) */   // (three quarters of the headset's full resolution: a phone-class chip)
+      r.xr.setReferenceSpaceType(floorOK ? 'local-floor' : 'local'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(Q3 ? 1.0 : 0.75); } catch (e) {} A.aa = !/[#&]araa=0/.test(location.hash) && !!window.__glAttrs; (window.__glAttrs || []).forEach(function(a){ a.antialias = A.aa; }); var fm = /[#&]arfov=([0-9.]+)/.exec(location.hash); A.fov = fm ? Math.max(0, Math.min(1, +fm[1])) : (Q3 ? 0.25 : 1); try { r.xr.setFoveation(A.fov); } catch (e) {} window.__ev && window.__ev('ar', 'edges: ' + (A.aa ? '4x smoothing' : 'no smoothing') + ', foveation ' + A.fov);   /* (5.23: the headset gets 4x edge smoothing (#araa=0 turns it off) and, on Quest 3, a gentle foveation (0.25, was the library's 1.0: the edges of your view were drawn coarse); #arfov=0..1 to try others) */   /* (5.19: the Quest 3 draws at its full resolution) */   // (three quarters of the headset's full resolution: a phone-class chip)
       session.addEventListener('end', stop);
       return r.xr.setSession(session).then(function(){
         if (!floorOK){ try { var base = r.xr.getReferenceSpace(); r.xr.setReferenceSpace(base.getOffsetReferenceSpace(new XRRigidTransform({x:0, y:-1.6, z:0}))); } catch (e) { window.__ev && window.__ev('ar', 'floor offset failed: ' + (e && e.message || e)); } }   /* (the standing origin is at the eyes: the floor is put 1.6 m below them) */

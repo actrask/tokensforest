@@ -156,6 +156,8 @@
     body.cine .bars{height:14vh}
   }
 </style>
+<script>/* (headset 5.23) the 3D library reads the drawing context's settings once, when the page starts, and gives a headset 4x edge smoothing only if they say antialias; the page itself draws without it (its own post pass smooths edges). Keep those settings objects so the headset code can turn smoothing on for a headset session alone */
+(function(){ try { [window.WebGL2RenderingContext, window.WebGLRenderingContext].forEach(function(C){ if (!C || !navigator.xr) return; var o = C.prototype.getContextAttributes; C.prototype.getContextAttributes = function(){ var a = o.call(this); if (a) (window.__glAttrs = window.__glAttrs || []).push(a); return a; }; }); } catch (e) {} })();</script>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
@@ -6720,7 +6722,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-07 a';
+const BUILD = '2026-12-07 b';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
