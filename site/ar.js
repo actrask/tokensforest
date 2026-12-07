@@ -28,8 +28,8 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.21';
-  var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 3.75;   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.22';
+  var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
   function floorAt(B0, x, z){ return B0.yb + B0.ta*(x - B0.cx) + B0.tb*(z - B0.cz); }   // (Into the Forest: where your floor is, in the forest)
@@ -292,8 +292,8 @@
 
   /* ------------------------------------------------------------------ where the table is */
   function loadPlace(){ var p = null; try { p = JSON.parse(localStorage.getItem(walk() ? WKEY : KEY) || 'null'); } catch (e) {}
-    A.place = {x:0, y:walk() ? 0 : 0.45, z:-0.8, yaw:0, size:(p && p.size) || 1.0}; A.walkR = Math.max(1.2, Math.min(7.5, (p && p.r) ? (p.v >= 3 ? p.r : Math.max(WALK_R0, p.v >= 2 ? p.r : p.r*1.5)) : WALK_R0));   /* (5.21: a size saved before 5.21 is raised to at least 3.75 m once, Cam 12-06: the wider patch did not show on his Quest 3) */   /* (a size saved before 5.19 grows by half once) */ A.stored = p; A.anchorTried = false; }
-  function savePlace(){ try { localStorage.setItem(walk() ? WKEY : KEY, JSON.stringify({size:A.place.size, r:A.walkR, v:3, uuid:A.stored && A.stored.uuid || null})); } catch (e) {} }
+    A.place = {x:0, y:walk() ? 0 : 0.45, z:-0.8, yaw:0, size:(p && p.size) || 1.0}; A.walkR = Math.max(1.2, Math.min(15.24, (p && p.r) ? (p.v >= 4 ? p.r : Math.max(WALK_R0, p.v >= 2 ? p.r : p.r*1.5)) : WALK_R0));   /* (5.21: a size saved before 5.21 is raised to at least 3.75 m once, Cam 12-06: the wider patch did not show on his Quest 3) */   /* (a size saved before 5.19 grows by half once) */ A.stored = p; A.anchorTried = false; }
+  function savePlace(){ try { localStorage.setItem(walk() ? WKEY : KEY, JSON.stringify({size:A.place.size, r:A.walkR, v:4, uuid:A.stored && A.stored.uuid || null})); } catch (e) {} }
   function restoreAnchor(){   // the headset remembers the spot between visits (a persistent anchor), where it can
     if (A.anchorTried) return; A.anchorTried = true; var s = A.session, p = A.stored;
     if (!p || !p.uuid || !s.restorePersistentAnchor) return;
@@ -307,7 +307,7 @@
     if (!pr || !pr.then) return;
     pr.then(function(a){ if (A.session !== s || want !== A.anchorWant){ try { a.delete(); } catch (e) {} return; }
       A.anchor = a;
-      if (a.requestPersistentHandle) a.requestPersistentHandle().then(function(uuid){ if (old && s.deletePersistentAnchor) s.deletePersistentAnchor(old).catch(function(){}); A.stored = {size:A.place.size, r:A.walkR, v:3, uuid:uuid}; savePlace(); }).catch(function(){});
+      if (a.requestPersistentHandle) a.requestPersistentHandle().then(function(uuid){ if (old && s.deletePersistentAnchor) s.deletePersistentAnchor(old).catch(function(){}); A.stored = {size:A.place.size, r:A.walkR, v:4, uuid:uuid}; savePlace(); }).catch(function(){});
     }).catch(function(){});
   }
   function yawOf(q){ return Math.atan2(2*(q.w*q.y + q.x*q.z), 1 - 2*(q.y*q.y + q.x*q.x)); }   // heading about the vertical
@@ -347,7 +347,7 @@
     else {
       if (A.anchor && A.anchor.anchorSpace){ var ap = null; try { ap = f.getPose(A.anchor.anchorSpace, ref); } catch (e) {} if (ap){ P.x = ap.transform.position.x; P.y = ap.transform.position.y; P.z = ap.transform.position.z; P.yaw = yawOf(ap.transform.orientation); } }
       if (walk()){   // Into the Forest: you walk; the right stick only makes the patch smaller or larger to fit your room
-        if (st.ry){ A.walkR = Math.max(1.2, Math.min(7.5, A.walkR - st.ry*dt*0.8)); A.walkResize = performance.now(); A.crop = null; }
+        if (st.ry){ A.walkR = Math.max(1.2, Math.min(15.24, A.walkR - st.ry*dt*1.6)); A.walkResize = performance.now(); A.crop = null; }
         else if (A.walkResize && performance.now() - A.walkResize > 700){ A.walkResize = 0; savePlace(); A.snap = null; A.rebake = true; }
       }
       else if (st.rx || st.ry || st.lx || st.ly){
