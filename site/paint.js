@@ -34,6 +34,24 @@
       if (!p){ p = by[key] = {key:key, at:e.at, title:e.title || 'A painting', words:[], canvas:/canvas/i.test(t)}; list.push(p); }
       p.words.push(byMove && !PAINT.test(t) ? mv.doing.replace(/^painting/i, 'Painted') + '. ' + t : t); p.last = e.at; }); });
     return list.sort(function(a, b){ return Date.parse(b.at) - Date.parse(a.at); }); }
+  /* (12-07) his ink drawings: notebook pages he "drew" in his own acorn ink. Not part of the paintings gallery; the walls ask for them when he hangs one ("the old acorn-ink trunk") */
+  function inkList(){ var C = CH(), D = (C && C.DIARY) || {}, list = [];
+    Object.keys(D).sort().forEach(function(d){ ((D[d] && D[d].entries) || []).forEach(function(e){ var t = e.text || ''; if (!e.at || e.kind !== 'did' || !/^\s*(drew|sketched)\b/i.test(t) || PAINT.test(t.split('.')[0])) return;
+      list.push({key:'e' + e.at, at:e.at, title:e.title || 'A drawing', words:[t], ink:true}); }); });
+    return list; }
+  function inkDraw(cv, p){ var t = p.words.join(' '), tl = t.toLowerCase(), R = rngOf(p.key + 'ink'), W = cv.width, H = cv.height, g = cv.getContext('2d'), i, INK = '#4a3320';
+    g.fillStyle = '#ece1c8'; g.fillRect(0, 0, W, H); for (i = 0; i < 2200; i++){ g.fillStyle = 'rgba(110,90,60,' + (0.03 + 0.03*R()) + ')'; g.fillRect(R()*W, R()*H, 1 + R()*1.5, 1); }
+    var said = /['‘“"]([^'’”"]{3,40})['’”"]/.exec(t), yb = H*(said ? 0.84 : 0.9), yt = H*0.07;
+    if (/\b(trunk|tree)\b/.test(tl)){ var cx = W*0.42, wb = W*0.15, wt = W*0.105, lean = /lean/.test(tl) ? W*0.06 : W*0.015, side = function(sg){ var pts = []; for (i = 0; i <= 24; i++){ var u = i/24, y = yb + (yt - yb)*u, flare = Math.pow(1 - u, 5)*W*0.07; pts.push([cx + lean*u + sg*(wb + (wt - wb)*u + flare) + Math.sin(u*9 + sg)*3, y]); } return pts; };
+      var L = side(-1), Rr = side(1); stroke(g, R, L, INK, 6, 0.9); stroke(g, R, Rr, INK, 6, 0.9); stroke(g, R, L, INK, 2.5, 0.5);
+      for (i = 0; i < 46; i++){ var u = 0.04 + R()*0.92, y = yb + (yt - yb)*u, hw = (wb + (wt - wb)*u)*0.86, x = cx + lean*u + (R()*2 - 1)*hw, len = H*(0.03 + R()*0.06); line(g, R, x, y, x + (R() - 0.5)*5 + lean*len/(yb - yt), y - len, INK, 2 + R()*1.8, 0.45 + R()*0.3, 1.5); }   // bark: short broken strokes running up it
+      if (/scar/.test(tl)){ var sy = yb + (yt - yb)*0.46, sx = cx + lean*0.46 - wb*0.2, sp = []; for (i = 0; i <= 20; i++){ var a = i/20*Math.PI*2; sp.push([sx + Math.cos(a)*W*0.035, sy + Math.sin(a)*H*0.085]); } stroke(g, R, sp, INK, 4, 0.85); for (i = 0; i < 7; i++) line(g, R, sx - W*0.022, sy - H*0.06 + i*H*0.02, sx + W*0.022, sy - H*0.065 + i*H*0.02, INK, 1.8, 0.5, 1); }
+      line(g, R, W*0.08, yb + 3, W*0.92, yb + (R() - 0.5)*6, INK, 3.5, 0.7, 2);   // the ground
+      for (i = 0; i < 5; i++){ var rx = cx + (R()*2 - 1)*(wb + W*0.07); line(g, R, rx, yb, rx + (rx < cx ? -1 : 1)*W*(0.03 + R()*0.04), yb + H*0.012, INK, 1.6, 0.55, 1.5); }
+      if (/\b(straight line|line hanging|plumb|cord|string)\b/.test(tl)){ var topX = Rr[24][0] + 2, botX = topX; g.strokeStyle = rgba(INK, 0.95); g.lineWidth = 3.2; g.beginPath(); g.moveTo(topX, yt + 2); g.lineTo(botX, yb - H*0.05); g.stroke();   // the dead-straight line beside it: touching at the top, standing off at the bottom
+        g.fillStyle = rgba(INK, 0.85); g.beginPath(); g.ellipse(botX, yb - H*0.035, W*0.014, H*0.016, 0, 0, Math.PI*2); g.fill(); } }
+    else { var q = {key:p.key, at:p.at, title:p.title, words:p.words, canvas:false}; return draw(cv, q); }   // (any other drawing: the usual picture of what the words say)
+    if (said){ g.fillStyle = rgba(INK, 0.85); g.font = 'italic ' + Math.round(W*0.062) + 'px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.save(); g.translate(W/2, H*0.94); g.rotate(-0.012); g.fillText(said[1], 0, 0); g.restore(); } }
   function loadDays(cb){ var need = daysSince().filter(function(d){ var C = CH(); return !(C && C.DIARY && C.DIARY[d]); }), n = need.length;
     if (!n || !window.__dayDoc) return cb(); var left = n, t = setTimeout(cb, 6000), fin = function(){ if (--left <= 0){ clearTimeout(t); cb(); } };
     need.forEach(function(d){ try { window.__dayDoc('token', d, fin); } catch (e) { fin(); } }); }
@@ -166,7 +184,7 @@
     return {back:back || COL.brown, belly:/pale|paler/.test(t) ? '#d9d6cc' : null, silver:/silver/.test(t), spots:/spots?|speckle/.test(t) ? (/too big|too even/.test(t) ? 2 : 1) : 0, spotCol:/brown speckle/.test(t) ? COL.brown : null,
       bigTail:/tail (came out |is |was )?too big/.test(t), hard:/hard at the edges|flat/.test(t), hook:/thorn|hook/.test(t), dark:/so dark|like mud|darker/.test(t)}; }
 
-  function draw(cv, p){ var t = subject(p.words).toLowerCase(), R = rngOf(p.key + t.slice(0, 60)), W = cv.width, H = cv.height, g = cv.getContext('2d'), i, k;
+  function draw(cv, p){ if (p.ink) return inkDraw(cv, p); var t = subject(p.words).toLowerCase(), R = rngOf(p.key + t.slice(0, 60)), W = cv.width, H = cv.height, g = cv.getContext('2d'), i, k;
     var paper = p.canvas ? '#efe6d2' : mix('#f4eedf', '#efe3c8', R()*0.6); g.fillStyle = paper; g.fillRect(0, 0, W, H);
     if (cv.fine) g.globalAlpha = 0;   /* the full-size finish makes its own paper grain; these little flecks would come out as blocks there (still drawn, unseen, so the painting's random sequence stays the same) */
     for (i = 0; i < 2600; i++){ g.fillStyle = 'rgba(120,100,70,' + (0.025 + 0.03*R()) + ')'; g.fillRect(R()*W, R()*H, 1 + R()*1.5, 1); }   // paper tooth
@@ -193,6 +211,14 @@
       var e1 = vert ? rectPts(W*0.05, H*0.06, W*0.17, H*0.88, 8) : rectPts(W*0.04, H*0.06, W*0.92, bh, 12), e2 = vert ? rectPts(W*0.78, H*0.06, W*0.17, H*0.88, 8) : rectPts(W*0.04, H*0.94 - bh, W*0.92, bh, 12);
       if (yb || !bb) wash(g, R, e1, yb ? COL.yellow : c0, 0.17, 5, 5); if (bb && both || (bb && !yb)) wash(g, R, both ? e2 : e1, COL.blue, 0.17, 5, 5);
       if (both && !(yb && bb) && /other edge/.test(t)){ wash(g, R, e1, COL.yellow, 0.07, 3, 5); } }
+    else if (/\bfallen leaves\b|\bleaves (on|over|across) the ground\b/.test(t) && parse(t).every(function(o){ return o.k === 'leaf' || o.k === 'fire' || o.k === 'stones'; })){ done = true;   /* (12-07, "Yellow by day": the fallen leaves by the ring, lit from the side by a low sun; it used to come out as three small tan leaves on an empty sheet) */
+      var lyel = /yellow/.test(tt), base = lyel ? COL.yellow : (cols[0] || COL.orange), nl = 34;
+      wash(g, R, rectPts(W*0.05, H*0.2, W*0.9, H*0.66, 14), mix(COL.brown, paper, 0.55), 0.07, 3, 9);   // the ground under them, thin
+      for (k = 0; k < nl; k++){ var u = R(), lx2 = W*(0.1 + 0.8*R()), ly2 = H*(0.24 + 0.6*u), sz = W*(0.03 + 0.03*u + 0.012*R()), lc2 = R() < 0.22 ? mix(base, COL.brown, 0.55) : R() < 0.5 ? mix(base, COL.gold, 0.5) : base, ang2 = R()*Math.PI;
+        blob(g, R, lx2 + sz*0.5, ly2 + sz*0.28, sz*0.9, sz*0.3, '#5a4a3a', 0.05, 2);   // its shadow, thrown long to one side by the low sun
+        g.save(); g.translate(lx2, ly2); g.rotate(ang2); var lp = []; for (i = 0; i <= 16; i++){ var a2 = i/16*Math.PI*2, rr2 = 1 - 0.55*Math.pow(Math.abs(Math.sin(a2)), 0.7); lp.push([Math.cos(a2)*sz*(0.55 + 0.45*rr2), Math.sin(a2)*sz*0.42*(0.6 + 0.4*Math.abs(Math.cos(a2)))]); }
+        wash(g, R, lp, lc2, 0.26, 4, 2.5); line(g, R, -sz*1.05, 0, sz*0.95, 0, '#7a5a34', 1.1, 0.55, 0.6); g.restore(); }
+      if (/brown/.test(tt)) for (k = 0; k < 5; k++) blob(g, R, W*(0.15 + 0.7*R()), H*(0.3 + 0.5*R()), W*0.03, H*0.02, COL.brown, 0.08, 2); }
     else if (/\bplain\b.*\bwash\b|\bwash across\b|nothing else on it/.test(t)){ done = true; var wc = cols[0] || '#8b9096'; for (k = 0; k < 7; k++) wash(g, R, rectPts(W*0.06, H*(0.08 + k*0.12), W*0.88, H*0.13, 14), wc, 0.07 + 0.012*k, 2, 6); }
     else if (/\b(yellow|blue|red|green|orange) again\b|\bstayed (yellow|blue|red|green)\b/.test(t) && !parse(t).length){ done = true; blob(g, R, W*(0.4 + R()*0.2), H*(0.42 + R()*0.14), W*0.2, H*0.2, c0, 0.11, 7); }
 
@@ -294,5 +320,5 @@
     if (tb) tb.style.display = who() === 'token' ? '' : 'none'; }, 1000);
   /* (whose view it is can change at any time: the button and the tab follow it for as long as the page is open, not just its first minute) */
   setInterval(function(){ var on = who() === 'token', b = document.getElementById('pntBtn'), tb = document.getElementById('pntTab'); if (b) b.style.display = on ? '' : 'none'; if (tb) tb.style.display = on ? '' : 'none'; }, 700);
-  window.__paintDraw = draw; window.__paintCollect = collect; window.__paintSheetOf = sheetOf; window.__paintLoad = loadDays; window.__paintParse = function(w){ var t = subject(w).toLowerCase(); return {t:t, th:parse(t).map(function(o){ return o.k + (o.n > 1 ? 'x' + o.n : '') + (o.side.left ? ':L' : o.side.right ? ':R' : '') + (o.side.far ? ':far' : '') + (o.col ? o.col : ''); })}; };
+  window.__paintDraw = draw; window.__paintCollect = collect; window.__paintSheetOf = sheetOf; window.__paintLoad = loadDays; window.__paintInk = inkList; window.__paintParse = function(w){ var t = subject(w).toLowerCase(); return {t:t, th:parse(t).map(function(o){ return o.k + (o.n > 1 ? 'x' + o.n : '') + (o.side.left ? ':L' : o.side.right ? ':R' : '') + (o.side.far ? ':far' : '') + (o.col ? o.col : ''); })}; };
 })();

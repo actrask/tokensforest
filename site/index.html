@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=48"></script>
+<script src="world-loader.js?v=49"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -2012,13 +2012,20 @@ function wallWho(sn, at, list){ const low = sn.toLowerCase(), sh = window.__pain
   list.forEach(p => { const tt = (p.title || '').toLowerCase(); if (tt.length > 4 && tt !== 'a painting' && low.includes(tt)) found.add(p.key); });
   const named = /\b(painting|paintings|sheet|sheets|picture|pictures|canvas)\b/i.test(sn);
   const wds = p => ' ' + (p.title + ' ' + p.words.join(' ')).toLowerCase().replace(/[^a-z' -]/g, ' ') + ' ', has = (p, w) => { const t = wds(p); return t.includes(' ' + w + ' ') || t.includes(' ' + w + 's ') || (w.endsWith('s') && t.includes(' ' + w.slice(0, -1) + ' ')); };
-  const om = new RegExp('\\b(' + WALL_ORD.join('|') + ')\\s+([a-z]+)', 'g'); let m;
-  while ((m = om.exec(low))){ if (/^(sheet|canvas|page)s?$/.test(m[2])) continue; const of = before.filter(p => has(p, m[2])), n = WALL_ORD.indexOf(m[1]); if (of[n]) found.add(of[n].key); }
+  const OBJ = /\b(?:hung|hang|hangs|hanging|tucked|stood|propped|leaned|pinned|tacked|pegged|set|put)\s+(?:up\s+)?(?:the|my|a|an|that|this|both|one|two)\s+([a-z' -]+?)(?=\s+(?:on|onto|from|under|beneath|beside|into|in|to|with|above|over|against|up|where|so|by|at|and|between|across)\b|[,.;:]|$)/, om2 = OBJ.exec(low);
+  const om = new RegExp('\\b(' + WALL_ORD.join('|') + ')\\s+([a-z]+)', 'g'), ordIn = om2 ? om2[1] : low; let m;   /* ("the second fish" counts his paintings of fish; an ordinal elsewhere in the sentence, "a second little forked hook", is about something else) */
+  while ((m = om.exec(ordIn))){ if (/^(sheet|canvas|page)s?$/.test(m[2])) continue; const of = before.filter(p => !p.ink && has(p, m[2])), n = WALL_ORD.indexOf(m[1]); if (of[n]) found.add(of[n].key); }
+  if (!found.size){   /* (12-07) what he hung is the thing named right after the verb ("hung the old acorn-ink trunk on a second hook...": the old acorn-ink trunk), its last word counting most; the rest of the sentence (hooks, cords, "beside the yellow leaves") used to outvote it and pick a wrong sheet */
+    const ow = om2 ? (om2[1].match(/[a-z]+/g) || []).filter(w => w.length > 2 && !WALL_STOP.has(w) && !/^(painting|paintings|sheet|sheets|picture|pictures|old|new|dry|little|second|first|other)$/.test(w)) : [];
+    if (ow.length){ const head = ow[ow.length - 1], inky = /\bink\b/.test(om2[1]); let best = null, bs = 0;
+      before.forEach(p => { if (!has(p, head)) return; let sc = 3 + ow.slice(0, -1).reduce((a, w) => a + (has(p, w) ? 1 : 0), 0) + (inky && p.ink ? 1 : 0) + (/\b(painted|drew|sketched)\b[^.]{0,40}\b/.test(wds(p)) && new RegExp('\\b(painted|drew|sketched)\\b[^.]{0,60}\\b' + head).test(wds(p)) ? 2 : 0); if (sc >= bs){ bs = sc; best = p; } });
+      if (best) found.add(best.key); } }
   if (!found.size){ const cw = (low.match(/[a-z]+/g) || []).filter(w => w.length > 2 && !WALL_STOP.has(w)); let best = null, bs = 0;
     before.forEach(p => { const sc = cw.reduce((a, w) => a + (has(p, w) ? 1 : 0), 0); if (sc > bs || (sc === bs && sc > 0)){ bs = sc; best = p; } }); if (best && bs >= (named ? 1 : 2)) found.add(best.key); }
   return [...found]; }
 function wallHung(){ const C = CH.token, D = C && C.DIARY, col = window.__paintCollect; if (!D || !col) return [];
-  const list = col(), by = {}; list.forEach(p => by[p.key] = p); const hung = new Map();
+  const list = col().slice(), by = {}; if (window.__paintInk) for (const q of window.__paintInk()) if (!list.some(p => p.key === q.key)) list.push(q);   /* (his ink drawings can be hung too) */
+  list.forEach(p => by[p.key] = p); const hung = new Map();
   const UP = /\b(hung|hang(s|ing)?|tucked|stood|propped|leaned|pinned|tacked|pegged)\s+(the|my|it|them|up|a|both|one|two|that|this)\b|\b(set|put) (it |them |the \w+ )?up\b/i, WHERE = /\b(walls?|wood|shelf|rail|cords?|crack|bed|hooks?)\b/i, DOWN = /\b(took|take[sn]?|taking|lifted|unpinned|pulled)\b[^.]*\b(down|off)\b/i, DRY = /\bto dry\b|\bdrying\b/i;
   Object.keys(D).filter(d => d >= '2026-11-21').sort().forEach(d => ((D[d] && D[d].entries) || []).slice().sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).forEach(e => {
     if (!e.text || e.kind !== 'did') return;
@@ -2036,11 +2043,11 @@ function wallRefresh(){ if (!BURROW.ready || !BURROW.root || !window.__paintDraw
   const cordMat = TM(0x7a6448), n = {rail:0, bed:0, lean:0};
   /* rail: on two cords from the front edge of his top shelf (back wall, its top about 1.3 up, its edge 1.31 out), two side by side under it; bed: tucked into the wood above his bed (the left wall); lean: stood on the low ledge by the bed, its back to the wood */
   const RAIL = [[263.5], [276.5], [250], [290]], BED = [[176, 0.98], [160, 0.98], [192, 0.98], [176, 1.3], [160, 1.3]], LEAN = [[196], [208], [150]];
-  hung.forEach((h, i) => { const p = h.p, W = 600, H = p.canvas ? 520 : 420, cv = document.createElement('canvas'); cv.width = W; cv.height = H; try { window.__paintDraw(cv, p); } catch (e) { return; }
+  hung.forEach((h, i) => { const p = h.p, W = 600, H = p.ink ? 800 : p.canvas ? 520 : 420, cv = document.createElement('canvas'); cv.width = W; cv.height = H; try { window.__paintDraw(cv, p); } catch (e) { return; }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const how = h.how, w = how === 'rail' ? 0.3 : p.canvas ? 0.32 : 0.36, ht = w*H/W, pic = new THREE.Group(), face = new THREE.Mesh(new THREE.PlaneGeometry(w, ht), new THREE.MeshLambertMaterial({map:tex, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:0.09}));   /* (pale paper against dark bark: a touch of light from the day outside so it reads in the dim room; at night only the room's own light, see wallLight) */
+    const how = h.how, w = p.ink ? 0.16 : how === 'rail' ? 0.3 : p.canvas ? 0.32 : 0.36, ht = w*H/W, pic = new THREE.Group(), face = new THREE.Mesh(new THREE.PlaneGeometry(w, ht), new THREE.MeshBasicMaterial({map:tex}));   /* (12-07, Cam: "they show blank": lit like the wall, the pale paper went to full white by day and the picture was lost. The paper now carries its own level, set from the time of day below, so the painting always reads) */   /* (pale paper against dark bark: a touch of light from the day outside so it reads in the dim room; at night only the room's own light, see wallLight) */
     WALL.faces = WALL.faces || []; WALL.faces.push(face.material);
-    patchRim(face.material, WORLD_MUL); face.receiveShadow = true; pic.add(face); if (p.canvas){ const bars = new THREE.Mesh(new THREE.BoxGeometry(w, ht, 0.02), TM(0xe6dcc6)); bars.position.z = -0.011; pic.add(bars); }
+    face.material.color.setScalar(WALL.lvl()); pic.add(face); if (p.canvas){ const bars = new THREE.Mesh(new THREE.BoxGeometry(w, ht, 0.02), TM(0xe6dcc6)); bars.position.z = -0.011; pic.add(bars); }
     let deg, at, nrm;
     if (how === 'rail'){ const sl = RAIL[n.rail++ % RAIL.length]; deg = sl[0]; const a = deg*Math.PI/180, r = 1.29, top = Y0 + 1.2; at = new THREE.Vector3(TREE.x + Math.cos(a)*r, top - ht/2, TREE.z + Math.sin(a)*r); nrm = new THREE.Vector3(-Math.cos(a), 0, -Math.sin(a));
       for (const sx of [-1, 1]){ const cl = 1.3 - 0.015 - top, cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, cl + 0.01, 4), cordMat); cord.position.set(sx*(w/2 - 0.03), ht/2 + cl/2, 0.002); pic.add(cord); }   // two short cords up to the shelf's edge
@@ -2052,7 +2059,7 @@ function wallRefresh(){ if (!BURROW.ready || !BURROW.root || !window.__paintDraw
     pic.position.copy(at); pic.lookAt(at.clone().add(nrm)); if (how === 'lean') pic.rotateX(-0.2); else if (how === 'bed') pic.rotateX(-0.05); pic.rotateZ(((i*37) % 7 - 3)*0.006);
     pic.applyMatrix4(inv); pic.userData.painting = p.key; pic.userData.how = how; grp.add(pic); });
   window.__ev && window.__ev('walls', hung.map(h => h.p.key + ' ' + h.how).join(', ') || 'none'); }
-setInterval(wallRefresh, 20000); setInterval(() => { for (const m of WALL.faces || []) m.emissiveIntensity = 0.09*dayAmt; }, 1000);   /* (the paper's touch of daylight goes with the day: at night it takes only the lamp's light) */ window.__wallHung = () => wallHung().map(h => [h.p.key, h.p.title, h.how, h.at, h.sn]); window.__wallRefresh = () => { WALL.sig = ""; wallRefresh(); return WALL.grp ? WALL.grp.children.length : 0; };
+setInterval(wallRefresh, 20000); WALL.lvl = () => 0.2 + 0.36*dayAmt; setInterval(() => { for (const m of WALL.faces || []) m.color.setScalar(WALL.lvl()); }, 1000);   /* (the paper's touch of daylight goes with the day: at night it takes only the lamp's light) */ window.__wallHung = () => wallHung().map(h => [h.p.key, h.p.title, h.how, h.at, h.sn]); window.__wallRefresh = () => { WALL.sig = ""; wallRefresh(); return WALL.grp ? WALL.grp.children.length : 0; };
 }
 
 /* ---- burrow mood lighting: a little oil lamp on the low shelf at the head of his bed, and moonlight pouring in through the doorway ---- */
@@ -6775,7 +6782,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-07 c';
+const BUILD = '2026-12-07 d';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
