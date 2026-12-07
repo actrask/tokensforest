@@ -28,8 +28,8 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.19';
-  var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK_R0 = 3.75;   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.20';
+  var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 3.75;   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
   function floorAt(B0, x, z){ return B0.yb + B0.ta*(x - B0.cx) + B0.tb*(z - B0.cz); }   // (Into the Forest: where your floor is, in the forest)
@@ -85,7 +85,9 @@
       btn.addEventListener('click', function(e){ e.stopPropagation(); start('table'); });
       btnW = document.createElement('button'); btnW.id = 'arWalk'; btnW.type = 'button';
       btnW.addEventListener('click', function(e){ e.stopPropagation(); start('walk'); });
-      labelButtons(); bar.appendChild(btn); bar.appendChild(btnW); }
+      btnS = document.createElement('button'); btnS.id = 'arStory'; btnS.type = 'button'; btnS.innerHTML = 'Gage\u2019s day<small>told aloud, you go where he goes</small>';
+      btnS.addEventListener('click', function(e){ e.stopPropagation(); storyStart(); });
+      labelButtons(); bar.appendChild(btn); bar.appendChild(btnW); bar.appendChild(btnS); }
     document.body.appendChild(bar);
   }
   function say(t){ var b = walk() ? btnW : btn; if (b){ b.innerHTML = t; } }
@@ -145,6 +147,43 @@
   navigator.xr.isSessionSupported('immersive-ar').then(function(ok){ whenBody(function(){ showButton(!!ok); if (HEADSET){ makeLanding(); idleOn(); } }); }).catch(function(){ whenBody(function(){ showButton(false); if (HEADSET){ makeLanding(); idleOn(); } }); });
 
   /* ------------------------------------------------------------------ start / stop */
+  /* ---- Gage's day, in the forest: his last whole day is told aloud (the page's own narration and replay), and Into the Forest follows the telling. Whenever he leaves the
+     patch, or settles somewhere new, it all fades to black, the patch moves to where he is now, you are stood on clear ground a little way off facing him, and it fades back.
+     Started from the landing screen because the voice may only start from a tap. The trigger pauses and resumes the telling. ---- */
+  var btnS = null;
+  function chiDayNow(){ return new Intl.DateTimeFormat('en-CA', {timeZone:'America/Chicago', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date()); }
+  function storyStart(){ var F = window.__forest; if (!F || !F.days || A.on || A.session) return; var N = F.days('gage') || {}, today = chiDayNow();
+    var ds = Object.keys(N).filter(function(d){ return N[d] && N[d].text && d < today; }).sort().reverse().slice(0, 6);   // newest whole day first
+    var go = function(day){ A.storyWant = {who:'gage', day:day}; try { F.play('gage', day); } catch (e) { console.warn('[ar] story', e); }
+      window.__ev && window.__ev('ar', 'Gage’s day in the forest: ' + day); start('walk'); };
+    /* only a day the narrator has recorded can be told (a day retold since its recording waits for the next night's): the newest one with its recording */
+    var tryDay = function(i){ if (i >= ds.length){ if (btnS) btnS.innerHTML = 'No recorded day yet<small>the narrator records each night</small>'; return; }
+      var day = ds[i]; fetch('audio/gage-' + day + '-' + F.fnv(N[day].text.trim()) + '.mp3', {method:'HEAD', cache:'no-store'}).then(function(r){ if (r.ok) go(day); else tryDay(i + 1); }).catch(function(){ tryDay(i + 1); }); };
+    if (btnS) btnS.innerHTML = 'Finding his day…'; tryDay(0); }
+  function storyFree(x, z, gy){ var K = A.K, y = K.G(x, z); if (y < -0.35 || Math.abs(y - gy) > 0.45) return false;
+    var O = K.OBST || []; for (var i = 0; i < O.length; i++){ var o = O[i]; if (Math.hypot(o.x - x, o.z - z) < (o.r || 0.3) + 0.3) return false; } return true; }
+  function storySpot(G, face){ var D = 1.4*A.upmS, gy = A.K.G(G.x, G.z);   // in front of his face first, then round him either way
+    for (var k = 0; k < 12; k++){ var a = face + (k % 2 ? 1 : -1)*Math.ceil(k/2)*Math.PI/6, x = G.x + Math.sin(a)*D, z = G.z + Math.cos(a)*D; if (storyFree(x, z, gy)) return {x:x, z:z}; }
+    return {x:G.x + Math.sin(face)*D, z:G.z + Math.cos(face)*D}; }
+  function storyMove(G, face, ref, f){ var P = A.place, vp = f.getViewerPose(ref); if (!vp) return false; var hp = vp.transform.position, hy = yawOf(vp.transform.orientation);
+    var U = storySpot(G, face), vx = G.x - U.x, vz = G.z - U.z, d = Math.hypot(vx, vz)/A.upmS, hv = Math.atan2(-vx, -vz);   // (the heading from your new spot to him, in the world)
+    WALK.x = G.x; WALK.z = G.z; P.yaw = hy - hv; P.x = hp.x - Math.sin(hy)*d; P.z = hp.z - Math.cos(hy)*d; P.y = 0;   // he is put d meters in front of where you face; the patch is centered on him
+    A.crop = null; if (A.bake) unbake(); A.snap = null; A.rebake = false; A.lastBake = 0; A.anchor = null; A.anchorWant++;
+    A.story.at = {x:G.x, z:G.z}; A.story.moves++; window.__ev && window.__ev('ar', 'story move ' + A.story.moves + ' to ' + G.x.toFixed(1) + ', ' + G.z.toFixed(1)); return true; }
+  function storyStep(now){ var S = A.story, F = window.__forest, K = A.K, T = K.THREE; if (!S || !walk()) return;
+    if (!A.veil){ A.veil = new T.Mesh(new T.SphereGeometry(0.25, 16, 8), new T.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0, side:T.BackSide, depthTest:false, depthWrite:false, fog:false})); A.veil.userData.arOwn = true; A.veil.renderOrder = 99999; A.veil.frustumCulled = false; K.scene.add(A.veil); }
+    var on = F && F.on && F.on(); if (!on && !S.over && now - S.t0 > 4000){ S.over = true; A.cardOn = true; }
+    if (!S.fade && (S.over || !on || F.time() < 0.3)) return;   /* (the first move waits for the telling to have put him where its first moment is; when it is all told, you stay where it ended) */
+    var g = K.CH && K.CH.gage && K.CH.gage.group; if (!g) return; var G = g.getWorldPosition(new T.Vector3()), face = g.rotation.y;
+    var fd = S.fade; if (fd){ var e = now - fd.t;
+      if (fd.ph === 'out'){ A.veil.material.opacity = Math.min(1, e/260); if (e >= 260){ if (storyMove(fd.G, fd.face, K.renderer.xr.getReferenceSpace(), A.frame)){ fd.ph = 'hold'; fd.t = now; } } }
+      else if (fd.ph === 'hold'){ A.veil.material.opacity = 1; if ((A.bake && !A.rebake && now - fd.t > 300) || e > 3500){ fd.ph = 'in'; fd.t = now; } }
+      else { A.veil.material.opacity = Math.max(0, 1 - e/340); if (e >= 340){ S.fade = null; A.veil.material.opacity = 0; } }
+      return; }
+    if (now - S.chk < 400) return; S.chk = now;
+    var moved = S.last ? Math.hypot(G.x - S.last.x, G.z - S.last.z) : 9; S.last = {x:G.x, z:G.z}; if (moved < 0.04) S.still += 0.4; else S.still = 0;
+    var fromC = Math.hypot(G.x - WALK.x, G.z - WALK.z), R = A.walkR*A.upmS, fromAt = S.at ? Math.hypot(G.x - S.at.x, G.z - S.at.z) : 99;
+    if (!S.at || fromC > 0.8*R || (fromAt > 1.5 && S.still >= 1.6)) S.fade = {ph:'out', t:now, G:{x:G.x, z:G.z}, face:face}; }
   function start(mode){
     var K = window.__arKit; if (!K || A.on || A.session) return;
     A.mode = mode === 'walk' ? 'walk' : 'table'; A.K = K; A.upmS = upm();
@@ -158,7 +197,8 @@
     var ask = function(i){ return navigator.xr.requestSession('immersive-ar', cfgs[i]).catch(function(e){ if (i + 1 < cfgs.length && e && e.name === 'NotSupportedError'){ window.__ev && window.__ev('ar', 'session ask ' + (i + 1) + ' refused (' + e.name + '), asking without requiring the floor'); return ask(i + 1); } throw e; }); };
     ask(0).then(function(session){
       A.K = K; A.session = session; var r = K.renderer, T = K.THREE;
-      try { var F = window.__forest; if (F && F.on && F.on()) F.stop(); } catch (e) {}   // a day being told stops: the table shows the forest as it is now
+      try { var F = window.__forest; if (F && F.on && F.on() && !A.storyWant) F.stop(); } catch (e) {}   // (unless the telling is what was asked for)
+      A.story = A.storyWant && A.mode === 'walk' ? {who:A.storyWant.who, day:A.storyWant.day, t0:performance.now(), chk:0, last:null, still:0, at:null, moves:0, fade:null, over:false} : null; A.storyWant = null;   // a day being told stops: the table shows the forest as it is now
       A.save = {free:K.FREE.on, dir:K.DIR.on, peek:K.PEEK.on, bg:K.scene.background, cs:r.outputColorSpace, tm:r.toneMapping, ex:r.toneMappingExposure,
                 near:K.camera.near, far:K.camera.far, clip:r.clippingPlanes, auto:r.xr.cameraAutoUpdate, hour:window.__hour,
                 sun:{l:K.sun.shadow.camera.left, r:K.sun.shadow.camera.right, t:K.sun.shadow.camera.top, b:K.sun.shadow.camera.bottom, nb:K.sun.shadow.normalBias, au:K.sun.shadow.autoUpdate},
@@ -206,13 +246,14 @@
         A.on = true; window.__arDraw = draw;
         r.setAnimationLoop(tick);
       });
-    }).catch(function(e){ console.warn('[ar] could not start', e); if (A.session){ try { A.session.end(); } catch (x) {} } A.session = null; if (btn){ btn.disabled = false; var em = String(e && (e.name ? e.name + ': ' : '') + (e && e.message || e)).slice(0, 120); say('Could not open AR<small>' + em + '</small>'); if (btnW) btnW.disabled = false;
+    }).catch(function(e){ console.warn('[ar] could not start', e); if (A.storyWant){ try { window.__forest.stop(); } catch (x) {} A.storyWant = null; } if (A.session){ try { A.session.end(); } catch (x) {} } A.session = null; if (btn){ btn.disabled = false; var em = String(e && (e.name ? e.name + ': ' : '') + (e && e.message || e)).slice(0, 120); say('Could not open AR<small>' + em + '</small>'); if (btnW) btnW.disabled = false;
         if (window.__sendLog){ window.__ev && window.__ev('ar', 'could not start: ' + em); window.__sendLog(function(h){ var m = /<b[^>]*>([A-Z0-9]{4,8})<\/b>/.exec(h); if (m) say('Could not open AR<small>' + em + '<br>log code ' + m[1] + ' (tap again to retry)</small>'); }); } } });   /* (a failed start sends the log by itself; its code shows on the button) */
   }
   function stop(){
     var K = A.K; if (!K) return; var r = K.renderer, s = A.save;
     A.on = false; window.__arDraw = null; window.__arMark = null;
     visitSend(true); A.visit = null; aurOff(); A.face = null; talkOff();
+    if (A.story){ try { window.__forest.stop(); } catch (e) {} A.story = null; } WALK.x = WALK0.x; WALK.z = WALK0.z; if (A.veil){ if (A.veil.parent) A.veil.parent.remove(A.veil); A.veil.geometry.dispose(); A.veil.material.dispose(); A.veil = null; }
     try { r.setAnimationLoop(null); } catch (e) {}
     unbake();
     if (A.card){ K.scene.remove(A.card.mesh); A.card.tex.dispose(); A.card.mesh.geometry.dispose(); A.card.mesh.material.dispose(); A.card = null; }
@@ -285,7 +326,7 @@
       var k4 = 'a' + src.handedness, k5 = 'b' + src.handedness, p4 = !!(b[4] && b[4].pressed), p5 = !!(b[5] && b[5].pressed);
       var k0 = 't' + src.handedness, p0 = !!(b[0] && b[0].pressed), k3 = 's' + src.handedness, p3 = !!(b[3] && b[3].pressed);
       if (p3 && !A.btn[k3]){ A.test = ((A.test || 0) + 1) % TESTS.length; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.lastNow = 0; A.gpuMs = 0; } A.btn[k3] = p3;
-      if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; } if (p0 && !A.btn[k0] && !walk()) toggleTops(); if (walk()){ if (p4 && !A.btn[k4]) talkDown(); else if (!p4 && A.btn[k4]) talkUp(); } A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
+      if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; } if (p0 && !A.btn[k0] && !walk()) toggleTops(); if (p0 && !A.btn[k0] && walk() && A.story){ try { var au = window.__forest.audio; if (au.paused) au.play(); else au.pause(); } catch (e) {} } if (walk()){ if (p4 && !A.btn[k4]) talkDown(); else if (!p4 && A.btn[k4]) talkUp(); } A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
       hands.push(h); }
     A.handRef = []; for (var hi = 0; hi < s.inputSources.length; hi++){ var hsrc = s.inputSources[hi]; if (!hsrc.gripSpace) continue; var hpz = f.getPose(hsrc.gripSpace, ref); if (hpz) A.handRef.push(hpz.transform.position); }   // (controllers or bare hands: where each one is, for the spirit glow)
     var held = hands.filter(function(h){ return h.grip && h.pos; });
@@ -573,7 +614,7 @@
   function drawCard(){
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
-    g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText(walk() ? 'Into the Forest: Gage\u2019s camp' : "Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER, W - 120, 56); g.fillStyle = '#efe6d6';
+    g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText(walk() ? (A.story ? 'Gage\u2019s day, ' + A.story.day.slice(5).replace('-', '/') + (A.story.over ? ': all told' : (function(){ try { return window.__forest.audio.paused ? ': paused (trigger)' : ': being told'; } catch (e) { return ''; } })()) : 'Into the Forest: Gage\u2019s camp') : "Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER, W - 120, 56); g.fillStyle = '#efe6d6';
     g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Come close', 'Gage turns to you; see what he is doing'], ['Hold A or X', 'talk to Gage'], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
     L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
@@ -766,7 +807,7 @@
     if (!A.inXR){ A.chainDead = true; return true; }   // the page's own loop: let it rest while the headset has the picture
     var K = A.K, T = K.THREE, r = K.renderer, P = A.place, now = performance.now();
     if (!_p){ _p = new T.Vector3(); _q = new T.Quaternion(); _s = new T.Vector3(1, 1, 1); _qy = new T.Quaternion(); _Y = new T.Vector3(0, 1, 0); planes = [0, 1, 2, 3, 4, 5].map(function(){ return new T.Plane(); }); }
-    input(Math.min(0.1, dt));
+    input(Math.min(0.1, dt)); if (A.story) storyStep(now);
     var B0 = bounds(), S = scaleS(B0), YF = B0.oct ? B0.yb : YB;
     // fuse the still forest: watch for a second first, so anything in motion is left live
     if (!A.snap){ snapshot(); }
@@ -804,6 +845,7 @@
       c.matrixWorld.compose(_p, _q, _s.set(1, 1, 1)); c.matrixWorldInverse.copy(c.matrixWorld).invert();
       c.projectionMatrix.elements[14] *= S; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
     xc.matrixWorld.decompose(K.camera.position, K.camera.quaternion, K.camera.scale); K.camera.updateMatrixWorld(true);
+    if (A.veil) A.veil.position.copy(K.camera.position);
     if (A.dome){ A.dome.position.copy(K.camera.position); A.dome.scale.setScalar(6*S); A.dome.material.opacity = A.dim; }
     { var hz = K.post.uniforms.hazeCol && K.post.uniforms.hazeCol.value, dC = Math.hypot(K.camera.position.x - B0.cx, K.camera.position.y - YB, K.camera.position.z - B0.cz); if (hz) A.fog.color.copy(hz); if (walk()){ A.fog.near = 1.5*S; A.fog.far = A.fog.near + 22*S; } else { A.fog.near = Math.max(0, dC - B0.span*0.45); A.fog.far = A.fog.near + B0.span*1.6; } }   // (at life size the haze is light: the patch is only a few steps across)
     // the card stands at the far edge of the map, facing the viewer
