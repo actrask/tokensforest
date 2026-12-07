@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.24';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.25';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -186,7 +186,7 @@
     if (!S.at || fromC > 0.8*R || (fromAt > 1.5 && S.still >= 1.6)) S.fade = {ph:'out', t:now, G:{x:G.x, z:G.z}, face:face}; }
   function start(mode){
     var K = window.__arKit; if (!K || A.on || A.session) return;
-    A.mode = mode === 'walk' ? 'walk' : 'table'; A.K = K; A.upmS = upm();
+    A.mode = mode === 'walk' ? 'walk' : 'table'; A.K = K; A.upmS = upm(); A.natOn = A.mode === 'walk' && (/[#&]arlook=page/.test(location.hash) || (Q3 && !/[#&]arlook=old/.test(location.hash)));   /* (5.25, Cam 12-06: on Quest 3, Into the Forest shows the page's own scene: its real objects, materials, ground and sun shadows, not the fused low-detail copy made for the Quest 2; #arlook=old brings that back, #arlook=page forces the new one on any headset) */
     if (A.mode === 'walk' && adminKey()){ try { A.preCtx = new (window.AudioContext || window.webkitAudioContext)(); A.preCtx.resume(); } catch (e) { A.preCtx = null; } }   // (sound may only start from this tap)
     if (btn) btn.disabled = true; if (btnW) btnW.disabled = true;
     clearTimeout(idle.timer);
@@ -206,6 +206,7 @@
       A.cutU = {value:new T.Vector4(-1e9, 1e9, -1e9, 1e9)}; A.cutO = {value:new T.Vector4(0, 0, 1e9, 0)};
       // the page's last pass (exposure, and the yellow-orange of sunlit ground pulled back) never runs in the headset: the same grade is done inside every material instead, as the renderer's "custom tone mapping"
       A.save.chunk = T.ShaderChunk.tonemapping_pars_fragment;
+      if (A.natOn){ A.save.shChunk = T.ShaderChunk.shadowmap_pars_fragment; T.ShaderChunk.shadowmap_pars_fragment = A.save.shChunk.replace('#define PCSS_BS 16', '#define PCSS_BS 6').replace('#define PCSS_FS 32', '#define PCSS_FS 12'); }   /* (page look: the page's soft sun shadows, with 18 lookups a pixel in place of 48) */
       var C = T.ShaderChunk; A.save.fogChunks = [C.fog_pars_vertex, C.fog_vertex, C.fog_pars_fragment, C.fog_fragment];   // atmosphere: aerial haze across the depth of the table and a low mist on the forest floor (thicker in the creek bed), worked out in each material's own fog step
       C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vArW;\n#endif';
       C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z;\n #ifdef USE_INSTANCING\n vArW = (modelMatrix*instanceMatrix*vec4(transformed, 1.0)).xyz;\n #else\n vArW = (modelMatrix*vec4(transformed, 1.0)).xyz;\n #endif\n#endif';
@@ -222,13 +223,13 @@
         if (!floorOK){ try { var base = r.xr.getReferenceSpace(); r.xr.setReferenceSpace(base.getOffsetReferenceSpace(new XRRigidTransform({x:0, y:-1.6, z:0}))); } catch (e) { window.__ev && window.__ev('ar', 'floor offset failed: ' + (e && e.message || e)); } }   /* (the standing origin is at the eyes: the floor is put 1.6 m below them) */
         K.FREE.on = true; K.DIR.on = false; K.PEEK.on = false;
         K.camera.near = 0.05; K.camera.far = 30;   // real meters, for the headset
-        var sc = K.sun.shadow.camera; sc.left = -62; sc.right = 62; sc.top = 62; sc.bottom = -62; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = 0.11; K.sun.shadow.autoUpdate = false;
+        var sc = K.sun.shadow.camera; if (!A.natOn){ sc.left = -62; sc.right = 62; sc.top = 62; sc.bottom = -62; sc.updateProjectionMatrix(); K.sun.shadow.normalBias = 0.11; } K.sun.shadow.autoUpdate = false;   /* (page look: the page's own shadow camera, 22 each way, which its soft-shadow filter is built around) */
         if (K.WX_LEAVES && K.WX_LEAVES.mesh){ A.save.leaves = [K.WX_LEAVES.mesh, K.WX_LEAVES.mesh.layers.mask]; K.WX_LEAVES.mesh.layers.set(31); }   // no falling leaves on the table
-        K.sun.castShadow = false;   // no shadow map in the headset (redrawing it cost the headset its smoothness in build 5.4): sun and shadow are worked out once for each point of the fused forest instead, see relight()   // the sun (or moon) throws shadows on the table with the engine's standard soft filter: the page's own soft shadows look up the shadow map 48 times a pixel, far too dear for a headset
+        K.sun.castShadow = !!A.natOn;   // no shadow map in the headset (redrawing it cost the headset its smoothness in build 5.4): sun and shadow are worked out once for each point of the fused forest instead, see relight()   // the sun (or moon) throws shadows on the table with the engine's standard soft filter: the page's own soft shadows look up the shadow map 48 times a pixel, far too dear for a headset
         K.scene.traverse(function(o){
           if (o.isMesh && !o.isInstancedMesh && o.material && o.material.isMeshBasicMaterial && o.material.map && o.material.blending === T.AdditiveBlending && !o.userData.arOwn){ var gp = o.geometry; if (!gp.boundingSphere) gp.computeBoundingSphere(); if (gp.boundingSphere.radius > 1.2){ A.save.pools.push([o, o.layers.mask]); o.layers.set(31); } }   // the lanterns' painted light pools on the ground: the baked lamp light takes their place here (on top of it they read as stray white shapes)
           if (o.isLight && o !== K.sun && !o.isHemisphereLight && !o.isAmbientLight){ A.save.lit.push([o, o.visible]); o.visible = false; }   // one sun (or moon) and the sky light the table; the twenty small lights are left out
-          if (o.isMesh && !o.isInstancedMesh && o.material && o.material.userData && o.material.userData.proc && o.geometry){ var gg = o.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius > 20){ A.save.ground.push([o, o.layers.mask]); o.layers.set(31); } }   // the wide ground (240,000 triangles, a costly coat) is left out: a light sheet of the same shape stands in for it
+          if (!A.natOn && o.isMesh && !o.isInstancedMesh && o.material && o.material.userData && o.material.userData.proc && o.geometry){ var gg = o.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius > 20){ A.save.ground.push([o, o.layers.mask]); o.layers.set(31); } }   // the wide ground (240,000 triangles, a costly coat) is left out: a light sheet of the same shape stands in for it
           if (o.isLight && o !== K.sun && o.castShadow && o.shadow){ A.save.lights.push([o, o.shadow.autoUpdate]); o.shadow.autoUpdate = false; }   // only the sun (or moon) throws shadows on the table
           if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.tDiffuse){ A.save.mirrors.push([o, o.onBeforeRender]); o.onBeforeRender = function(){}; }   // the water keeps its last reflection: no mirror passes in the headset
           if (o.isInstancedMesh && (o.count > 100 || o.userData.grassTile) && !(K.WX_LEAVES && o === K.WX_LEAVES.mesh)){ A.save.grass.push([o, o.count]); }
@@ -263,6 +264,7 @@
     K.scene.fog = null; A.fog = null; if (A.dome){ if (A.dome.parent) A.dome.parent.remove(A.dome); A.dome.geometry.dispose(); A.dome.material.dispose(); A.dome = null; }
     if (s){
       if (s.chunk) K.THREE.ShaderChunk.tonemapping_pars_fragment = s.chunk;
+      if (s.shChunk) K.THREE.ShaderChunk.shadowmap_pars_fragment = s.shChunk;
       if (s.fogChunks){ var C2 = K.THREE.ShaderChunk; C2.fog_pars_vertex = s.fogChunks[0]; C2.fog_vertex = s.fogChunks[1]; C2.fog_pars_fragment = s.fogChunks[2]; C2.fog_fragment = s.fogChunks[3]; }
       K.FREE.on = s.free; K.DIR.on = s.dir; K.PEEK.on = s.peek; K.scene.background = s.bg;
       r.outputColorSpace = s.cs; r.toneMapping = s.tm; r.toneMappingExposure = s.ex; r.clippingPlanes = s.clip; r.xr.cameraAutoUpdate = s.auto; r.xr.enabled = false;
@@ -271,7 +273,7 @@
       s.lights.forEach(function(p){ p[0].shadow.autoUpdate = p[1]; }); s.mirrors.forEach(function(p){ p[0].onBeforeRender = p[1]; }); s.grass.forEach(function(p){ if (p[2]){ p[0].instanceMatrix.array.set(p[2]); p[0].instanceMatrix.needsUpdate = true; if (p[3] && p[0].instanceColor){ p[0].instanceColor.array.set(p[3]); p[0].instanceColor.needsUpdate = true; } } p[0].count = p[1]; });
       if (s.leaves) s.leaves[0].layers.mask = s.leaves[1];
       if (s.pools) s.pools.forEach(function(p){ p[0].layers.mask = p[1]; });
-      K.sun.castShadow = s.sunCast; if (s.sunRadius != null) K.sun.shadow.radius = s.sunRadius; s.lit.forEach(function(p){ p[0].visible = p[1]; }); s.ground.forEach(function(p){ p[0].layers.mask = p[1]; });
+      K.sun.castShadow = s.sunCast; if (s.sunRadius != null) K.sun.shadow.radius = s.sunRadius; s.lit.forEach(function(p){ p[0].visible = p[1]; if (p[3] != null) p[0].castShadow = p[3]; }); s.ground.forEach(function(p){ p[0].layers.mask = p[1]; });
       s.cuts.forEach(function(p){ p[0].vertexShader = p[1]; p[0].fragmentShader = p[2]; delete p[0].uniforms.arB; delete p[0].uniforms.arO; delete p[0].userData.arCut; p[0].needsUpdate = true; });
     }
     K.camera.position.set(2.5, 1.9, -0.6); K.camera.quaternion.identity(); K.camera.scale.set(1, 1, 1); K.controls.target.set(0.15, 0.6, -5.2);
@@ -394,9 +396,10 @@
       // off the table, hidden by the cave's veil, or too small to see at this size: not drawn at all
       var off = !isLive && r < 20 && (c.x + r < B0.x0 || c.x - r > B0.x1 || c.z + r < B0.z0 || c.z - r > B0.z1);
       var veiled = !isLive && B0.cave && r < 20 && Math.hypot(c.x - K.CAVE.x, c.z - K.CAVE.z) < 9.5;
-      var tiny = !isLive && !o.isInstancedMesh && r < rMin;
+      var tiny = !A.natOn && !isLive && !o.isInstancedMesh && r < rMin;
       if (!off && !isLive && !o.isInstancedMesh && r >= 20){ if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox).applyMatrix4(o.matrixWorld); off = box.max.x < B0.x0 || box.min.x > B0.x1 || box.max.z < B0.z0 || box.min.z > B0.z1; }   // (a wide thing wholly off the square: the sea, the cliff)
       if (off || veiled || tiny){ hidden.set(o, o.layers.mask); skipped++; return; }
+      if (A.natOn) return;   /* (page look: everything on the patch is drawn as the page draws it) */
       if (o.isInstancedMesh || o.isSkinnedMesh || isLive || A.demoted.has(o) || r >= 60) return;   // (the tall trunks, some 23 across, are fused too: left out, they kept the page's bark texture)
       var m = o.material; if (!m || Array.isArray(m)) return;
       if (!(m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial)) return;
@@ -446,7 +449,9 @@
     A.bake = {meshes:meshes, hidden:hidden, mats:mats, n:src.length, tris:Math.round(tris), skipped:skipped, ms:Math.round(performance.now() - t0), aoMs:Math.round(performance.now() - tAO)};
     A.relit = null; A.relitAt = 0;
     A.bakedSize = A.place.size; A.lastBake = performance.now(); A.rebake = false; A.shadowT = -99; A.fpsN = 0; A.fpsT = 0; A.lastNow = 0;
-    sides(); buildSkirt(B0); buildSheet(B0); A.relit = null; A.relitAt = 0;
+    sides(); buildSkirt(B0); if (!A.natOn) buildSheet(B0); A.relit = null; A.relitAt = 0;
+    if (A.natOn){ var cand = [], lv = new T.Vector3(); A.save.lit.forEach(function(p){ var L = p[0]; p[2] = false; if (!(L.isPointLight || L.isSpotLight) || !p[1]) return; L.getWorldPosition(lv); var dd = Math.hypot(lv.x - B0.cx, lv.z - B0.cz); if (dd < B0.R + 2) cand.push([dd, p]); });
+      cand.sort(function(a, b){ return a[0] - b[0]; }).slice(0, 3).forEach(function(c){ var p = c[1]; p[2] = true; if (p[3] == null) p[3] = p[0].castShadow; p[0].castShadow = false; }); }   /* (page look: the three lamps or fires nearest the middle of the patch light it, without shadow maps of their own) */
   }
   /* sun and lamp light, worked out per point of the fused forest and the ground (no shadow map, no extra lights in the headset):
      sun visibility is found by walking toward the sun over the height map; each lamp or fire on the square adds its light by distance and facing.
@@ -614,7 +619,7 @@
   function drawCard(){
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
-    g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText(walk() ? (A.story ? 'Gage\u2019s day, ' + A.story.day.slice(5).replace('-', '/') + (A.story.over ? ': all told' : (function(){ try { return window.__forest.audio.paused ? ': paused (trigger)' : ': being told'; } catch (e) { return ''; } })()) : 'Into the Forest: Gage\u2019s camp') : "Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER, W - 120, 56); g.fillStyle = '#efe6d6';
+    g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText(walk() ? (A.story ? 'Gage\u2019s day, ' + A.story.day.slice(5).replace('-', '/') + (A.story.over ? ': all told' : (function(){ try { return window.__forest.audio.paused ? ': paused (trigger)' : ': being told'; } catch (e) { return ''; } })()) : 'Into the Forest: Gage\u2019s camp') : "Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER + (A.natOn ? ' \u00b7 page look' : ''), W - (A.natOn ? 250 : 120), 56); g.fillStyle = '#efe6d6';
     g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Come close', 'Gage turns to you; see what he is doing'], ['Hold A or X', adminKey() ? 'talk to Gage' : (A.pairNote && performance.now() - A.pairNote < 12000 ? 'not paired: exit, tap Pair on the front screen' : 'talk to Gage (pair this headset first)')], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
     L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
@@ -825,7 +830,8 @@
     A.dim = walk() ? 0.1 + 0.4*(1 - Math.max(0, Math.min(1, dayAmt))) : 0.16 + 0.78*(1 - Math.max(0, Math.min(1, dayAmt)));   // (when you walk about, your room is dimmed at most halfway: you need to see where you step)   // your room dims as night falls (a dark see-through shell around you, behind the forest)
     if (!A.fog){ A.fog = new T.Fog(0xffffff, 1, 2); }   // atmosphere: the page's own haze color, laid across the depth of the table (the far side reads farther away)
     K.scene.fog = A.fog;
-    for (var li = 0; li < A.save.lit.length; li++) A.save.lit[li][0].visible = false;
+    for (var li = 0; li < A.save.lit.length; li++){ var lp = A.save.lit[li]; lp[0].visible = !!(A.natOn && lp[2] && lp[0].intensity > 0.001); }
+    if (A.natOn){ A.shN = (A.shN | 0) + 1; if (A.shN % 2 === 0) K.sun.shadow.needsUpdate = true; }   /* (page look: the sun's shadow map is redrawn every other frame) */
     // one light throws shadows over the whole table, refreshed now and then (the forest is still; only two small figures move)
     var sd = K.sunDir; K.sun.position.set(B0.cx + sd.x*90, sd.y*90, B0.cz + sd.z*90); K.sun.target.position.set(B0.cx, 0, B0.cz); K.sun.target.updateMatrixWorld();
     relightStep(now);

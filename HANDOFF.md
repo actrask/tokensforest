@@ -170,3 +170,13 @@ From here on, every change to the site, ar.js included, comes from the dev chat.
 - Landing button "Gage's day" (`#arStory`): picks the newest whole day whose recording exists (HEAD `audio/gage-<day>-<fnv(text)>.mp3`; a day retold since its recording waits for the next night's), starts the page's narration from the tap (`__forest.play`) and enters Into the Forest with `A.story` set. `start()` no longer stops the telling when it was asked for.
 - `storyStep()` (each frame in walk mode): once the telling has started, it watches Gage's world position; when he leaves 80% of the patch radius, or settles (still 1.6 s) more than 1.5 units from where the patch was last centered, a black veil (camera-attached sphere, depthTest off) fades in, `storyMove()` re-centers `WALK` on him, stands you on clear ground 1.4 m from him (in front of his face first; `OBST` footprints, creek below y −0.35 and steps over 0.45 refused), turns the world so you face him, unbakes, and the veil lifts once the patch has rebaked (or after 3.5 s). After the telling ends you stay put. Trigger pauses and resumes; the card shows the day and its state. Leaving the session stops the telling and puts `WALK` back on the camp.
 - The page passes `OBST` in `window.__arKit` for this.
+
+## Quest 3 rewrite, step 1: the page's own look in the headset (5.25, Dec 6)
+Cam: "re-write the VR mode optimized for a quest 3 headset. Disregard what the look ended up with us trying to optimize the world for the quest 2 ... Use the standard iPad/desktop look and adapt that to look as close as possible in the quest 3."
+- `A.natOn` (Into the Forest on Quest 3/Pro; `#arlook=old` brings the fused copy back, `#arlook=page` forces the new path on any headset). The card says "page look".
+- In this mode `bake()` only hides what is off the patch or veiled; nothing is fused, no stand-in ground sheet (the page's real ground stays), no per-point relight.
+- The sun keeps its shadow map (page's own 22-unit shadow camera, redrawn every other frame); the page's PCSS chunk is swapped to 6+12 lookups for the session (`A.save.shChunk`, restored on exit).
+- The three lamps/fires nearest the patch middle stay on (no shadow maps of their own); the rest stay off.
+- 4x MSAA and foveation 0.25 as in 5.23.
+- Emulator: no errors, 438 draw calls, about 720k triangles a frame (both eyes + shadow pass) on the 50 ft patch. NOT yet measured on the real headset.
+- Step 2 (not done): the page's ink lines, hatching, haze and grade live in the full-screen post pass, which the headset does not run. Plan: rebuild them inside the materials (or a cheap per-eye pass if the frame rate allows). Tabletop still uses the old fused path.
