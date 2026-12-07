@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=46"></script>
+<script src="world-loader.js?v=47"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -1442,6 +1442,7 @@ function scatter(geo, mat, n, sMin, sMax, avoidPaths=true, tilt=0.3){
     let kc = 1; for (const [cx, cz, cr] of CLEARINGS){ const q = Math.hypot(x - cx, z - cz)/cr; if (q < 1) kc = Math.min(kc, q < 0.8 ? 0 : (q - 0.8)/0.2); }   // nothing grows up through the camp, the fire ring or the work spots (thinning at the edge of each clearing); every other plant stays exactly where it was
     d.position.set(x, Hm(x,z) - 0.01, z); d.rotation.set((rnd()-.5)*tilt, rnd()*6.28, (rnd()-.5)*tilt); d.scale.set(s*kc,s*(0.8+rnd()*0.6)*kc,s*kc);
     if (Math.abs(x - CREEK.cx(z)) < CREEK.hw(z) + CREEK.BANK*0.7 || Math.hypot(x - CREEK.POOLC.x, z - CREEK.POOLC.z) < CREEK.POOLC.r + 0.5) d.scale.set(0.0001, 0.0001, 0.0001);   // nor in the creek or on its cut banks
+    if (((x + 37.6)/4.9)**2 + ((z + 24.6)/4.6)**2 < 1) d.scale.set(0.0001, 0.0001, 0.0001);   /* nor inside the cave's chamber (12-06; its numbers, since the cave is built further down) */
     d.updateMatrix(); im.setMatrixAt(c++, d.matrix);
   }
   for (const [k, L] of B){ const t = new THREE.InstancedMesh(geo, mat, L.length); L.forEach((m, i) => t.setMatrixAt(i, m)); t.count = L.length; t.computeBoundingSphere(); if (t.boundingSphere) t.boundingSphere.radius += 0.8;   // (room for the wind's sway)
@@ -1836,7 +1837,7 @@ function mkDuffel(canvas, leather){
 }
 /* ------------------------------------------------------------------ the west: cliff, sea, and a cave in the rocks */
 PLACES.cliff = {name:'the cliff edge', x:EDGE(-8)+1.6, z:-8, hidden:true};
-PLACES.cave = {name:'the cave in the rocks', x:-32.3, z:-24.2, hidden:true};
+PLACES.cave = {name:'the cave in the rocks', x:-37.2, z:-24.3, hidden:true};   /* (12-06: inside the chamber now, under the ceiling pools; was at the mouth, -32.3) */
 const CAVE = {x:-37, z:-24.6};
 {
   let s3 = 4242; const r3 = () => (s3 = (s3 * 16807) % 2147483647) / 2147483647;
@@ -1901,12 +1902,63 @@ const CAVE = {x:-37, z:-24.6};
   const seaMat = new THREE.MeshLambertMaterial({color:0x3f95d0, emissive:0x1d5f8c}); const sea = new THREE.Mesh(seaGeo, seaMat); sea.receiveShadow = true; scene.add(sea); window.__sea = sea;
   // the cave: a hump of old rock with a dark mouth facing east, toward the forest
   const y = Hm(CAVE.x, CAVE.z);
-  add(wobble(DodecaG(1, 2), 0.14, 0.9), cliffRock, CAVE.x - 0.6, y + 0.4, CAVE.z, {s:[4.6, 3.1, 4.2], ry:0.3});
-  add(wobble(DodecaG(1, 1), 0.18), cliffDark, CAVE.x - 1.8, y + 2.6, CAVE.z + 1.8, {s:[2.2, 1.8, 2.4], ry:1.1});
-  const mouth = add(new THREE.CircleGeometry(1.15, 24, 0, Math.PI), new THREE.MeshBasicMaterial({color:0x0d0b0a}), CAVE.x + 4.15, y + 0.02, CAVE.z + 0.4, {ry:Math.PI/2 + 0.08, cast:false});
-  mouth.scale.set(1, 1.35, 1);
+  /* (12-06, Cam: "the liquid can be found on the ceiling of a cave near you") the hump is a hollow shell now: an outer skin of the cliff's rock and,
+     a hand inside it, the chamber's own darker wall (both faces drawn, so the gap between them never shows sky); the arch facing the forest is cut
+     out of both, so you can see and walk in. On the chamber's low ceiling, in hollows near the walls, lie pools of a clear liquid lighter than air:
+     its free surface is flat and level and faces DOWN, and now and then a bead rises from the floor and joins a pool (it drips upward). All of it
+     stays hidden until the cave is known. */
+  const CAVE_S = [4.6, 3.1, 4.2], CAVE_RY = 0.3, CAVE_C = new THREE.Vector3(CAVE.x - 0.6, y + 0.4, CAVE.z);
+  const caveShell = (k) => {   // the hump as a sphere (wobbled like the old one) with the arch cut out; k scales it (1.06 outside, 1 inside)
+    const g = wobble(new THREE.SphereGeometry(1, 56, 30), 0.14, 0.9).toNonIndexed(), P = g.attributes.position, keep = [], v = new THREE.Vector3(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), CAVE_RY);
+    for (let t = 0; t < P.count; t += 3){
+      v.set(0, 0, 0); for (let j = 0; j < 3; j++) v.x += P.getX(t + j)/3, v.y += P.getY(t + j)/3, v.z += P.getZ(t + j)/3;
+      v.multiply(new THREE.Vector3(CAVE_S[0]*k, CAVE_S[1]*k, CAVE_S[2]*k)).applyQuaternion(q);   // the triangle's middle, as an offset from the hump's center
+      const h = v.y + 0.4, dz = (v.z - 0.4)/1.2;   // height above the ground; across the arch (1.2 each side)
+      if (v.x > 1.5 && Math.abs(dz) < 1 && h < 1.6*Math.sqrt(1 - dz*dz)) continue;   // the arch: 2.4 wide, 1.6 high, facing east
+      for (let j = 0; j < 3; j++) keep.push(P.getX(t + j), P.getY(t + j), P.getZ(t + j));
+    }
+    const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); o.computeVertexNormals(); return o;
+  };
+  const caveIn = cliffDark.clone(); caveIn.side = THREE.DoubleSide; caveIn.color.multiplyScalar(0.42); caveIn.roughness = 1;
+  add(caveShell(1.06), cliffRock, CAVE_C.x, CAVE_C.y, CAVE_C.z, {s:[CAVE_S[0]*1.06, CAVE_S[1]*1.06, CAVE_S[2]*1.06], ry:CAVE_RY}).name = 'CaveOuter';
+  const caveWall = add(caveShell(1), caveIn, CAVE_C.x, CAVE_C.y, CAVE_C.z, {s:CAVE_S, ry:CAVE_RY}); caveWall.name = 'CaveWall';
+  { // the chamber's floor: dark trodden earth over the ground inside, following its shape
+    const fg = new THREE.CircleGeometry(1, 40, 0, Math.PI*2), P = fg.attributes.position, q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), CAVE_RY), v = new THREE.Vector3();
+    fg.rotateX(-Math.PI/2);
+    for (let i = 0; i < P.count; i++){ v.set(P.getX(i)*CAVE_S[0]*0.99, 0, P.getZ(i)*CAVE_S[2]*0.99).applyQuaternion(q); P.setXYZ(i, CAVE_C.x + v.x, Hm(CAVE_C.x + v.x, CAVE_C.z + v.z) + 0.015, CAVE_C.z + v.z); }
+    fg.computeVertexNormals(); const fm = new THREE.MeshStandardMaterial({color:0x2a231d, roughness:1, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2});
+    const fl = new THREE.Mesh(fg, fm); fl.name = 'CaveFloor'; fl.receiveShadow = true; if (!GHOST) scene.add(fl);
+  }
+  add(wobble(DodecaG(1, 1), 0.18), cliffDark, CAVE.x - 1.8, y + 4.4, CAVE.z + 1.8, {s:[2.2, 1.8, 2.4], ry:1.1});
+  { // the ceiling pools: found by looking straight up from the floor; each lies flat under the rock, its edge running up into the slope as water does in a hollow
+    caveWall.updateMatrixWorld(true); const rc = new THREE.Raycaster(), up = new THREE.Vector3(0, 1, 0), fx = new THREE.Group(); fx.name = 'CaveLiquid'; fx.visible = false;
+    const liq = new THREE.MeshStandardMaterial({color:0xd6e6f2, metalness:0.9, roughness:0.06, emissive:0x86b6dc, emissiveIntensity:0.85, transparent:true, opacity:0.88, side:THREE.DoubleSide, depthWrite:false});
+    const pools = [], spots = [[-2.9, 0.9, 0.42], [-2.4, -1.7, 0.36], [-3.4, -0.6, 0.3], [-1.2, 2.9, 0.34], [-0.4, -2.95, 0.28], [-3.1, 1.9, 0.24]];   // (offsets from the chamber's middle, toward the back and sides where the ceiling comes down low; radius)
+    spots.forEach(([dx, dz, r], i) => {
+      const fxp = CAVE_C.x + dx, fzp = CAVE_C.z + dz, gy = Hm(fxp, fzp); rc.set(new THREE.Vector3(fxp, gy + 0.2, fzp), up); const hit = rc.intersectObject(caveWall, false)[0]; if (!hit) return;
+      const pts = []; for (let k = 0; k < 14; k++){ const a = k/14*Math.PI*2, rr = r*(0.78 + 0.22*Math.sin(a*3 + i) + 0.08*Math.cos(a*5 + i*2)); pts.push(new THREE.Vector2(Math.cos(a)*rr, Math.sin(a)*rr)); }
+      const g = new THREE.ShapeGeometry(new THREE.Shape(pts), 2); g.rotateX(Math.PI/2);   // flat, facing down
+      const m = new THREE.Mesh(g, liq); m.position.set(fxp, hit.point.y - 0.035 - r*0.12, fzp); m.renderOrder = 3; m.userData.ph = i*1.7; fx.add(m); pools.push({m, x:fxp, z:fzp, y:m.position.y, floor:gy});
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(r*0.92, 18, 6, 0, Math.PI*2, Math.PI*0.55, Math.PI*0.45), liq); lens.scale.set(1, 0.16, 1); lens.position.copy(m.position); lens.position.y += 0.005; fx.add(lens);   // a shallow belly so the pool has thickness at its middle
+    });
+    const beadG = new THREE.SphereGeometry(0.035, 10, 8), beads = [];
+    for (let b = 0; b < 4; b++){ const bm = new THREE.Mesh(beadG, liq); bm.userData.p = pools[b % Math.max(1, pools.length)]; bm.userData.t0 = b*2.3; fx.add(bm); beads.push(bm); }
+    fx.userData.tick = (t) => {   // pools breathe a little; beads leave the floor, rise slowly, quicken and vanish into their pool
+      for (const p of pools) p.m.position.y = p.y + Math.sin(t*0.7 + p.m.userData.ph)*0.004;
+      liq.emissiveIntensity = 0.8 + 0.12*Math.sin(t*0.5);
+      for (const bm of beads){ const p = bm.userData.p; if (!p){ bm.visible = false; continue; } const u = ((t + bm.userData.t0) % 9)/9, rise = Math.min(1, Math.max(0, (u - 0.15)/0.85));
+        bm.visible = u > 0.05; bm.position.set(p.x + Math.sin(bm.userData.t0*3)*0.12*(1 - rise), p.floor + 0.04 + (p.y - p.floor - 0.06)*rise*rise, p.z + Math.cos(bm.userData.t0*3)*0.12*(1 - rise)); bm.scale.setScalar(u < 0.15 ? u/0.15 : 1); }
+    };
+    if (!GHOST) scene.add(fx); window.__caveFx = fx; window.__caveLow = pools.length ? Math.min(...pools.map(p => p.y - p.floor)) : null;
+    // a flat stone under the lowest pool, so someone his size can stand on it and reach
+    const lo = pools.slice().sort((a, b) => (a.y - a.floor) - (b.y - b.floor))[0];
+    if (lo) add(wobble(DodecaG(1, 1), 0.1), cliffDark, lo.x, lo.floor + 0.12, lo.z, {s:[0.45, 0.22, 0.4], ry:0.7}).name = 'CaveStep';
+  }
   for (let i=0;i<9;i++){ const a = -1.2 + i*0.3; add(wobble(DodecaG(1,1),0.15), cliffDark, CAVE.x + 4.15 + Math.cos(a)*0.2, y + Math.max(0.1, Math.sin(i/8*Math.PI)*1.6), CAVE.z + 0.4 + Math.sin(a)*1.35, {s:[0.35+r3()*0.2, 0.3+r3()*0.2, 0.35+r3()*0.2], ry:r3()*6}); }
-  OBST.push({x:CAVE.x - 0.4, z:CAVE.z, r:3.7});
+  { // the chamber's walls, not its floor, keep walkers out: a ring of footprints just inside the wall, left open at the arch (it used to be one solid circle)
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), CAVE_RY), v = new THREE.Vector3();
+    for (let k = 0; k < 28; k++){ const a = k/28*Math.PI*2; v.set(Math.cos(a)*CAVE_S[0]*0.97, 0, Math.sin(a)*CAVE_S[2]*0.97).applyQuaternion(q); if (v.x > 2 && Math.abs(v.z - 0.4) < 2.2) continue; OBST.push({x:CAVE_C.x + v.x, z:CAVE_C.z + v.z, r:0.75}); }
+  }
 }
 /* ------------------------------------------------------------------ Token */
 let token = new THREE.Group(); scene.add(token);
@@ -6681,7 +6733,8 @@ function frame(){
   scene.overrideMaterial = null; scene.background = bg; if (window.CREEK_WATER) CREEK_WATER.visible = true; if (pool){ pool.visible = true; pool.material.uniforms.time.value = t; } updateCreekWater(t); emitRipples(t); wetStep(dt); FISH.mesh.visible = true; fishStep(t, dt);
   post.uniforms.invProj.value.copy(camera.projectionMatrixInverse); post.uniforms.camWorld.value.copy(camera.matrixWorld); post.uniforms.viewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); post.uniforms.time.value = t;
   { const K = new Set([...(CH.token.STATE?.known || []), ...(CH.gage.STATE?.known || [])]), v = post.uniforms.veil.value;
-    v.x += ((K.has('cliff') ? 0 : 1) - v.x) * Math.min(1, dt*0.5); v.y += ((K.has('cave') ? 0 : 1) - v.y) * Math.min(1, dt*0.5); }
+    v.x += ((K.has('cliff') ? 0 : 1) - v.x) * Math.min(1, dt*0.5); v.y += ((K.has('cave') ? 0 : 1) - v.y) * Math.min(1, dt*0.5);
+    if (window.__caveFx){ const fx = window.__caveFx; fx.visible = K.has('cave') || /[#&]cave\b/.test(location.hash); if (fx.visible) fx.userData.tick(performance.now()/1000); } }
   pMat.uniforms.tDepth.value = rtC.depthTexture;
   if (!BENCH.off.extras){ renderer.setRenderTarget(rtP); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(pScene, camera); renderer.setClearColor(0xffffff, 1); }
   if (fliesOn && !BENCH.off.extras){ const fu = FLIES_P.mat.uniforms; fu.tDepth.value = rtC.depthTexture; fu.res.value.set(rtP.width, rtP.height); const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(FLIES_P.scene, camera); renderer.autoClear = ac; }
@@ -6722,7 +6775,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-07 b';
+const BUILD = '2026-12-07 c';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
