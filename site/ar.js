@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.28';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.29';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -622,7 +622,23 @@
   /* (5.27) the first test (log 3XJEDR) showed the page's surface shaders are the cost: 21 fps with shadows and lamps off, 87 with plain surfaces. This round measures which part of them,
      and tries a first set of light surfaces: the same colors, pictures and lights, computed the cheap way. Columns: name, surfaces (0 page, 1 light), ground (0 page, 1 light, 2 hidden),
      environment light, page patches stripped, sun shadows, lamps, usable (0 = measuring only). */
-  var NB = [['lamps, no sun shadows', 1, 1, 1, 0, 0, 1, 1], ['lamps and sun shadows', 1, 1, 1, 0, 1, 1, 1], ['no lamps, no shadows (measuring only)', 1, 1, 1, 0, 0, 0, 0], ['page surfaces and ground (measuring only)', 0, 0, 1, 0, 0, 1, 0]], NBKEY = 'forestARnat3';
+  var NB = [['lamps and sun shadows', 1, 1, 1, 0, 1, 1, 1, 0.25], ['lamps and sun shadows, softer view edges', 1, 1, 1, 0, 1, 1, 1, 0.6], ['lamps, no sun shadows, softer view edges', 1, 1, 1, 0, 0, 1, 1, 0.6], ['no lamps, no shadows (measuring only)', 1, 1, 1, 0, 0, 0, 0, 0.25]], NBKEY = 'forestARnat4';
+  /* (5.29) log PGR5EK: shadows are nearly free now, lamps are the cost (66 fps without, about 43 with): each lamp was worked out for every pixel of every leaf and blade, hidden ones too.
+     Lamp light on the light surfaces is now worked out at the corners of each shape and blended across it; only the ground, where the pool of light shows, still does it per pixel. The real lamps are switched off for these surfaces. */
+  var LAMP_U = null, LAMP_GLSL = 'uniform vec3 lampP[3]; uniform vec3 lampC[3]; uniform vec2 lampD[3];\n',
+      LAMP_AT = 'float at = 1.0/max(pow(d, lampD[i].y), 0.01); if (lampD[i].x > 0.0){ float q = d/lampD[i].x; q = clamp(1.0 - q*q*q*q, 0.0, 1.0); at *= q*q; }';
+  function lampU(){ if (!LAMP_U){ var T = A.K.THREE; LAMP_U = {lampP:{value:[new T.Vector3(), new T.Vector3(), new T.Vector3()]}, lampC:{value:[new T.Vector3(), new T.Vector3(), new T.Vector3()]}, lampD:{value:[new T.Vector2(), new T.Vector2(), new T.Vector2()]}}; } return LAMP_U; }
+  function lampPatch(m, ground){ var U = lampU(); m.onBeforeCompile = function(sh){ sh.uniforms.lampP = U.lampP; sh.uniforms.lampC = U.lampC; sh.uniforms.lampD = U.lampD;
+      if (ground){ sh.uniforms.gTex = A.lt.gU.gTex; sh.uniforms.gO = A.lt.gU.gO; sh.uniforms.gS = A.lt.gU.gS;
+        sh.vertexShader = 'varying vec2 vGW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vGW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+        sh.fragmentShader = LAMP_GLSL + 'uniform sampler2D gTex; uniform vec2 gO; uniform float gS; varying vec2 vGW;\n' + sh.fragmentShader.replace('#include <map_fragment>', '{ vec2 guv = (vGW - gO)/gS; diffuseColor.rgb *= texture2D(gTex, vec2(guv.x, 1.0 - guv.y)).rgb; }')
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n for (int i = 0; i < 3; i++){ vec3 lv = (viewMatrix * vec4(lampP[i], 1.0)).xyz + vViewPosition; float d = length(lv); float nl = max(dot(normal, lv/max(d, 1e-4)), 0.0); ' + LAMP_AT + ' reflectedLight.directDiffuse += lampC[i]*(nl*at) * diffuseColor.rgb * RECIPROCAL_PI; }'); }
+      else { sh.vertexShader = LAMP_GLSL + 'varying vec3 vLamp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n { vLamp = vec3(0.0); vec3 nV = normalize(transformedNormal);\n for (int i = 0; i < 3; i++){ vec3 lv = (viewMatrix * vec4(lampP[i], 1.0)).xyz - mvPosition.xyz; float d = length(lv); float nl = dot(nV, lv/max(d, 1e-4));\n#ifdef DOUBLE_SIDED\n nl = abs(nl)*0.85;\n#else\n nl = max(nl, 0.0);\n#endif\n ' + LAMP_AT + ' vLamp += lampC[i]*(nl*at); } }');
+        sh.fragmentShader = 'varying vec3 vLamp;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse += vLamp * diffuseColor.rgb * RECIPROCAL_PI;'); } };
+    m.customProgramCacheKey = function(){ return ground ? 'ar-ground2' : 'ar-lite'; }; }
+  function lampTick(){ if (!LAMP_U) return; var U = LAMP_U, n = 0, i, L = A.save.lit, on = A.natLamps !== false; for (i = 0; i < L.length && n < 3; i++){ var p = L[i], l = p[0]; if (!p[2] || !p[1] || !on || !(l.intensity > 0.001)) continue;
+      l.getWorldPosition(U.lampP.value[n]); U.lampC.value[n].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity); U.lampD.value[n].set(l.distance || 0, l.decay == null ? 2 : l.decay); n++; }
+    for (; n < 3; n++) U.lampC.value[n].set(0, 0, 0); }
   /* (5.28) log VT6KTN: the page's ground is the big cost (15 fps with it, 62 with it hidden; light surfaces 22 with the page ground, 84 with a plain one). So the page's ground is painted once,
      from straight above, into a picture, and the headset's ground shows that picture: the same soil, paths and leaf litter for the price of one lookup. Painted again when the patch moves or changes size. */
   function groundBake(){ var K = A.K, T = K.THREE, r = K.renderer, B = A.crop, lt = A.lt; if (!B || !lt) return false; var key = B.cx.toFixed(2) + '|' + B.cz.toFixed(2) + '|' + B.R.toFixed(2); if (lt.gKey === key) return true;
@@ -632,10 +648,7 @@
     if (!lt.gRT){ lt.gRT = new T.WebGLRenderTarget(N, N, {depthBuffer:true, generateMipmaps:true, minFilter:T.LinearMipmapLinearFilter, magFilter:T.LinearFilter}); lt.gRT.texture.colorSpace = T.SRGBColorSpace; lt.gRT.texture.anisotropy = 4;
       lt.gU = {gTex:{value:lt.gRT.texture}, gO:{value:new T.Vector2()}, gS:{value:1}}; lt.gAmb = new T.AmbientLight(0xffffff, Math.PI); lt.gAmb.layers.set(LYR); lt.gCam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 400); lt.gCam.layers.set(LYR);
       lt.gmat = new T.MeshLambertMaterial({color:0xffffff}); lt.gmat.name = 'ground (painted)';
-      lt.gmat.onBeforeCompile = function(sh){ sh.uniforms.gTex = lt.gU.gTex; sh.uniforms.gO = lt.gU.gO; sh.uniforms.gS = lt.gU.gS;
-        sh.vertexShader = 'varying vec2 vGW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vGW = (modelMatrix * vec4(transformed, 1.0)).xz;');
-        sh.fragmentShader = 'uniform sampler2D gTex; uniform vec2 gO; uniform float gS; varying vec2 vGW;\n' + sh.fragmentShader.replace('#include <map_fragment>', '{ vec2 guv = (vGW - gO)/gS; diffuseColor.rgb *= texture2D(gTex, vec2(guv.x, 1.0 - guv.y)).rgb; }'); };
-      lt.gmat.customProgramCacheKey = function(){ return 'ar-ground'; }; }
+      lampPatch(lt.gmat, true); }
     var cam = lt.gCam; cam.left = -Rr; cam.right = Rr; cam.top = Rr; cam.bottom = -Rr; cam.position.set(B.cx, (B.yb || 0) + 120, B.cz); cam.up.set(0, 0, -1); cam.lookAt(B.cx, (B.yb || 0), B.cz); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
     ms.forEach(function(x){ x[0].material = x[4]; x[0].visible = true; x[0].layers.enable(LYR); });
     var sv = {env:K.scene.environment, fog:K.scene.fog, bg:K.scene.background, om:K.scene.overrideMaterial, xe:r.xr.enabled, rt:r.getRenderTarget(), au:r.shadowMap.autoUpdate, cc:r.getClearColor(new T.Color()), ca:r.getClearAlpha()};
@@ -654,7 +667,7 @@
   function liteOf(m){ if (m.userData && m.userData.proc && A.lt.gmat && A.lt.gKey) return A.lt.gmat; var L = A.lt.map.get(m); if (L) return L; var T = A.K.THREE;
     L = new T.MeshLambertMaterial({color:m.color ? m.color.clone() : 0xffffff, map:m.map || null, vertexColors:m.vertexColors, side:m.side, transparent:m.transparent, opacity:m.opacity, alphaTest:m.alphaTest, alphaMap:m.alphaMap || null,
       emissive:m.emissive ? m.emissive.clone() : 0x000000, emissiveMap:m.emissiveMap || null, emissiveIntensity:m.emissiveIntensity, flatShading:m.flatShading, depthWrite:m.depthWrite, depthTest:m.depthTest, fog:m.fog, name:(m.name || '') + ' (light)'});
-    L.visible = m.visible; A.lt.map.set(m, L); return L; }
+    L.visible = m.visible; lampPatch(L, false); A.lt.map.set(m, L); return L; }
   function liteSet(objOn, ground){ var K = A.K, lt = A.lt = A.lt || {map:new Map(), save:new Map(), gv:new Map(), std:new Set()};
     K.scene.traverse(function(o){ if (!o.isMesh || !o.material) return; var orig = lt.save.get(o) || o.material, arr = Array.isArray(orig), ms = arr ? orig : [orig], isG = false, ch = false;
       var out = ms.map(function(m){ if (!m || !m.isMeshStandardMaterial) return m; lt.std.add(m); var g = !!(m.userData && m.userData.proc); if (g) isG = true; var want = g ? ground === 1 : objOn; if (want){ ch = true; return liteOf(m); } return m; });
@@ -667,7 +680,7 @@
   function nbApply(c){ var K = A.K, T = K.THREE; A.lt = A.lt || {map:new Map(), save:new Map(), gv:new Map(), std:new Set()}; if (c[2] === 1) groundBake();
     liteSet(!!c[1], c[2]); stripSet(!!c[4]);
     if (A.envSave === undefined) A.envSave = K.scene.environment; K.scene.environment = c[3] ? A.envSave : null;
-    K.sun.castShadow = !!c[5]; if (c[5]) K.sun.shadow.needsUpdate = true; A.natLamps = !!c[6]; A.test = 0; A.nbCur = c;
+    K.sun.castShadow = !!c[5]; if (c[5]) K.sun.shadow.needsUpdate = true; A.natLamps = !!c[6]; A.test = 0; A.nbCur = c; if (c[8] != null && !/[#&]arfov=/.test(location.hash)){ try { K.renderer.xr.setFoveation(c[8]); A.fov = c[8]; } catch (e) {} }
     var sh = K.sun.shadow; if (c[1] && !A.radSave){ A.radSave = [sh.radius]; Object.defineProperty(sh, 'radius', {get:function(){ return 1; }, set:function(v){ A.radSave[0] = v; }, configurable:true}); }   /* (light surfaces: the sun's and moon's shadows take the plain filter, a few lookups, in place of the page's soft-shadow search at night) */
     else if (!c[1] && A.radSave){ delete sh.radius; sh.radius = A.radSave[0]; A.radSave = null; } }
   function nbOff(){ try { if (A.radSave){ delete A.K.sun.shadow.radius; A.K.sun.shadow.radius = A.radSave[0]; A.radSave = null; } if (A.glow){ A.K.scene.remove(A.glow.grp); A.glow.list.forEach(function(x){ x[0].material.dispose(); }); A.glow.tex.dispose(); A.glow = null; } if (!A.lt) return; if (A.lt.gRT) A.lt.gRT.dispose(); liteSet(false, 0); stripSet(false); if (A.envSave !== undefined){ A.K.scene.environment = A.envSave; A.envSave = undefined; } A.lt.map.forEach(function(L){ L.dispose(); }); A.lt = null; } catch (e) {} }
@@ -677,17 +690,17 @@
     if (A.lt && A.lt.amb){ if (A.lt.hemi === undefined){ A.lt.hemi = null; A.K.scene.traverse(function(o){ if (o.isHemisphereLight && !A.lt.hemi) A.lt.hemi = o; }); } if (A.lt.hemi){ A.lt.amb.intensity = 0.3*A.lt.hemi.intensity/1.25; A.lt.amb.color.copy(A.lt.hemi.color); } }   /* (the fill goes with the sky's own light through the day) */
     if (nb.done || !A.bake || A.rebake || A.grab || now - A.lastBake < 4000) return;
     if (nb.saved){ nbApply(NB[nb.saved.pick]); nb.done = true; A.nbMsg = 'Using: ' + NB[nb.saved.pick][0] + ' (' + nb.saved.fps + ' fps when measured)'; return; }
-    if (nb.i < 0 || now - nb.t0 > 4500){
+    if (nb.i < 0 || now - nb.t0 > 5500){
       if (nb.i >= 0){ var fps = nb.n/Math.max(0.001, (now - nb.t1)/1000); nb.res.push([NB[nb.i][0], Math.round(fps), A.msAll ? +A.msAll.toFixed(1) : null]); window.__ev && window.__ev('ar', 'bench ' + NB[nb.i][0] + ': ' + Math.round(fps) + ' fps' + (A.msAll ? ', processor ' + A.msAll.toFixed(1) + ' ms' : '')); }
       nb.i++;
-      if (nb.i >= NB.length){ var pick = nb.res[1][1] >= 60 ? 1 : 0;   /* (lamps always stay: Cam, "the light from the fire ... permanently goes away") */
+      if (nb.i >= NB.length){ var f = function(i){ return nb.res[i][1]; }, pick = f(0) >= 70 ? 0 : f(1) >= 70 ? 1 : f(2) >= 70 ? 2 : (f(1) > f(0) + 3 ? (f(2) > f(1) + 8 ? 2 : 1) : (f(2) > f(0) + 8 ? 2 : 0));   /* (the first that holds 70; if none does, shadows are given up only for a clear gain; lamps always stay) */
         nbApply(NB[pick]); nb.done = true; try { localStorage.setItem(NBKEY, JSON.stringify({v:VER, pick:pick, fps:nb.res[pick][1], res:nb.res})); } catch (e) {}
         window.__ev && window.__ev('ar', 'bench done: using ' + NB[pick][0] + ' at ' + nb.res[pick][1] + ' fps; ' + JSON.stringify(nb.res));
         A.nbMsg = 'Measured. Using: ' + NB[pick][0] + ', ' + nb.res[pick][1] + ' fps'; A.cardOn = true; A.cardSet = false;
         if (window.__sendLog) try { window.__sendLog(function(h){ var m = /<b[^>]*>([A-Z0-9]{4,8})<\/b>/.exec(String(h)); if (m) A.nbMsg += ' · log ' + m[1]; }); } catch (e) {}
         return; }
       nbApply(NB[nb.i]); nb.t0 = now; nb.t1 = 0; nb.n = 0; A.nbMsg = 'Measuring ' + (nb.i + 1) + ' of ' + NB.length + ': ' + NB[nb.i][0]; }
-    else if (now - nb.t0 > 2000){ if (!nb.t1) nb.t1 = now; else nb.n++; } }
+    else if (now - nb.t0 > 3000){ if (!nb.t1) nb.t1 = now; else nb.n++; } }   /* (three seconds to settle: the first setup was measured while shaders were still being prepared) */
   function drawCard(){
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
@@ -902,8 +915,8 @@
     A.dim = walk() ? 0.1 + 0.4*(1 - Math.max(0, Math.min(1, dayAmt))) : 0.16 + 0.78*(1 - Math.max(0, Math.min(1, dayAmt)));   // (when you walk about, your room is dimmed at most halfway: you need to see where you step)   // your room dims as night falls (a dark see-through shell around you, behind the forest)
     if (!A.fog){ A.fog = new T.Fog(0xffffff, 1, 2); }   // atmosphere: the page's own haze color, laid across the depth of the table (the far side reads farther away)
     K.scene.fog = A.fog;
-    for (var li = 0; li < A.save.lit.length; li++){ var lp = A.save.lit[li]; lp[0].visible = !!(A.natOn && A.natLamps !== false && lp[2] && lp[0].intensity > 0.001); }
-    if (A.natOn){ A.shN = (A.shN | 0) + 1; if (A.shN % (A.radSave ? 4 : 2) === 0 && K.sun.castShadow) K.sun.shadow.needsUpdate = true; natBench(now); if (A.lt && A.lt.gKey && A.nbCur && A.nbCur[2] === 1 && A.bake && !A.rebake) groundBake(); glowTick(); }   /* (page look: the sun's shadow map is redrawn every other frame) */
+    for (var li = 0; li < A.save.lit.length; li++){ var lp = A.save.lit[li]; lp[0].visible = !!(A.natOn && A.natLamps !== false && lp[2] && lp[0].intensity > 0.001 && !(A.nbCur && A.nbCur[1])); }
+    if (A.natOn){ A.shN = (A.shN | 0) + 1; if (A.shN % (A.radSave ? 4 : 2) === 0 && K.sun.castShadow) K.sun.shadow.needsUpdate = true; natBench(now); if (A.lt && A.lt.gKey && A.nbCur && A.nbCur[2] === 1 && A.bake && !A.rebake) groundBake(); glowTick(); lampTick(); }   /* (page look: the sun's shadow map is redrawn every other frame) */
     // one light throws shadows over the whole table, refreshed now and then (the forest is still; only two small figures move)
     var sd = K.sunDir; K.sun.position.set(B0.cx + sd.x*90, sd.y*90, B0.cz + sd.z*90); K.sun.target.position.set(B0.cx, 0, B0.cz); K.sun.target.updateMatrixWorld();
     relightStep(now);
