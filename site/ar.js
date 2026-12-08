@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.25';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.26';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -239,7 +239,7 @@
               mm.vertexShader = 'varying vec3 arW;\n' + mm.vertexShader.replace(re, function(x){ return x + ' arW = (modelMatrix*vec4(position, 1.0)).xyz;'; });
               mm.fragmentShader = 'varying vec3 arW; uniform vec4 arB; uniform vec4 arO;\n' + mm.fragmentShader.replace(re, function(x){ return x + ' if (arW.x < arB.x || arW.x > arB.y || arW.z < arB.z || arW.z > arB.w) discard; if (arO.w > 0.5){ vec2 arD = abs(arW.xz - arO.xy); if (max(max(arD.x, arD.y), (arD.x + arD.y)*0.70711) > arO.z) discard; }'; }); mm.needsUpdate = true; } }
         });
-        A.crop = null; A.demoted = new WeakSet(); A.drifts = new WeakMap(); A.lastNow = 0; A.tier = 1; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.slow = 0; A.bake = null; A.shadowT = -99; A.chainDead = false; A.placed = false; A.grab = null; A.anchor = null; A.day = false; A.tops = walk(); A.test = 0;
+        A.nb = null; A.natLamps = undefined; A.nbMsg = ''; A.cardSet = false; A.crop = null; A.demoted = new WeakSet(); A.drifts = new WeakMap(); A.lastNow = 0; A.tier = 1; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.slow = 0; A.bake = null; A.shadowT = -99; A.chainDead = false; A.placed = false; A.grab = null; A.anchor = null; A.day = false; A.tops = walk(); A.test = 0;
         A.t0 = performance.now(); loadPlace(); makeCard();
         A.secs = {}; A.secN = 0; A.secShow = []; A.markT = 0;
         window.__arMark = function(label){ var n = performance.now(); if (label && A.markT) A.secs[label] = (A.secs[label] || 0) + n - A.markT; A.markT = n; };   // the page's sections, timed (see frame() in index.html)
@@ -264,6 +264,7 @@
     K.scene.fog = null; A.fog = null; if (A.dome){ if (A.dome.parent) A.dome.parent.remove(A.dome); A.dome.geometry.dispose(); A.dome.material.dispose(); A.dome = null; }
     if (s){
       if (s.chunk) K.THREE.ShaderChunk.tonemapping_pars_fragment = s.chunk;
+      K.scene.overrideMaterial = null; A.test = 0;
       if (s.shChunk) K.THREE.ShaderChunk.shadowmap_pars_fragment = s.shChunk;
       if (s.fogChunks){ var C2 = K.THREE.ShaderChunk; C2.fog_pars_vertex = s.fogChunks[0]; C2.fog_vertex = s.fogChunks[1]; C2.fog_pars_fragment = s.fogChunks[2]; C2.fog_fragment = s.fogChunks[3]; }
       K.FREE.on = s.free; K.DIR.on = s.dir; K.PEEK.on = s.peek; K.scene.background = s.bg;
@@ -328,7 +329,7 @@
       var k4 = 'a' + src.handedness, k5 = 'b' + src.handedness, p4 = !!(b[4] && b[4].pressed), p5 = !!(b[5] && b[5].pressed);
       var k0 = 't' + src.handedness, p0 = !!(b[0] && b[0].pressed), k3 = 's' + src.handedness, p3 = !!(b[3] && b[3].pressed);
       if (p3 && !A.btn[k3]){ A.test = ((A.test || 0) + 1) % TESTS.length; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.lastNow = 0; A.gpuMs = 0; } A.btn[k3] = p3;
-      if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; } if (p0 && !A.btn[k0] && !walk()) toggleTops(); if (p0 && !A.btn[k0] && walk() && A.story){ try { var au = window.__forest.audio; if (au.paused) au.play(); else au.pause(); } catch (e) {} } if (walk()){ if (p4 && !A.btn[k4]) talkDown(); else if (!p4 && A.btn[k4]) talkUp(); } A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
+      if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; A.cardSet = false; } if (p0 && !A.btn[k0] && !walk()) toggleTops(); if (p0 && !A.btn[k0] && walk() && A.story){ try { var au = window.__forest.audio; if (au.paused) au.play(); else au.pause(); } catch (e) {} } if (walk()){ if (p4 && !A.btn[k4]) talkDown(); else if (!p4 && A.btn[k4]) talkUp(); } A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
       hands.push(h); }
     A.handRef = []; for (var hi = 0; hi < s.inputSources.length; hi++){ var hsrc = s.inputSources[hi]; if (!hsrc.gripSpace) continue; var hpz = f.getPose(hsrc.gripSpace, ref); if (hpz) A.handRef.push(hpz.transform.position); }   // (controllers or bare hands: where each one is, for the spirit glow)
     var held = hands.filter(function(h){ return h.grip && h.pos; });
@@ -616,17 +617,36 @@
     var mesh = new T.Mesh(new T.PlaneGeometry(1, 520/768), mat); mesh.userData.arOwn = true; mesh.frustumCulled = false; mesh.renderOrder = 999; mesh.name = 'ARCard'; K.scene.add(mesh);
     A.card = {c:c, tex:tex, mesh:mesh, at:0}; drawCard();
   }
+  /* (5.26, Cam 12-07: the page look ran "well below 25fps" and he could not read the numbers) the headset finds the slow part itself. Once per build, a few seconds after the forest is ready,
+     it runs six setups for four seconds each, keeps the richest one that holds 60 frames a second, writes every result into the log and sends it. #arbench runs it again. */
+  var NB = [['everything', 1, 1, 0, 0], ['no sun shadows', 0, 1, 0, 0], ['no lamps', 1, 0, 0, 0], ['no shadows or lamps', 0, 0, 0, 0], ['plain surfaces (measuring only)', 0, 0, 1, 0], ['nothing drawn (measuring only)', 0, 0, 0, 1]], NBKEY = 'forestARnat';
+  function nbApply(c){ var K = A.K; K.sun.castShadow = !!c[1]; if (c[1]) K.sun.shadow.needsUpdate = true; A.natLamps = !!c[2];
+    if (c[3]){ A.nbFlat = A.nbFlat || new K.THREE.MeshLambertMaterial({color:0x9a917f}); K.scene.overrideMaterial = A.nbFlat; } else K.scene.overrideMaterial = null; A.test = c[4] ? 3 : 0; }
+  function natBench(now){ var nb = A.nb; if (!nb){ nb = A.nb = {i:-1, res:[], done:false}; var sv = null; try { sv = JSON.parse(localStorage.getItem(NBKEY) || 'null'); } catch (e) {}
+      if (sv && sv.v === VER && !/[#&]arbench/.test(location.hash)){ nbApply(NB[sv.pick]); nb.done = true; A.nbMsg = 'Using: ' + NB[sv.pick][0] + ' (' + sv.fps + ' frames a second when measured)'; } return; }
+    if (nb.done || !A.bake || A.rebake || A.grab || now - A.lastBake < 4000) return;
+    if (nb.i < 0 || now - nb.t0 > 4000){
+      if (nb.i >= 0){ var fps = nb.n/Math.max(0.001, (now - nb.t1)/1000); nb.res.push([NB[nb.i][0], Math.round(fps), A.gpuMs ? +A.gpuMs.toFixed(1) : null, A.msAll ? +A.msAll.toFixed(1) : null]); window.__ev && window.__ev('ar', 'bench ' + NB[nb.i][0] + ': ' + Math.round(fps) + ' fps' + (A.gpuMs ? ', chip ' + A.gpuMs.toFixed(1) + ' ms' : '') + (A.msAll ? ', processor ' + A.msAll.toFixed(1) + ' ms' : '')); }
+      nb.i++;
+      if (nb.i >= NB.length){ var pick = 3, i; for (i = 0; i < 4; i++) if (nb.res[i][1] >= 60){ pick = i; break; } if (pick === 3 && nb.res[3][1] < 60){ var best = 0; for (i = 1; i < 4; i++) if (nb.res[i][1] > nb.res[best][1] + 3) best = i; pick = best; }
+        nbApply(NB[pick]); nb.done = true; try { localStorage.setItem(NBKEY, JSON.stringify({v:VER, pick:pick, fps:nb.res[pick][1], res:nb.res})); } catch (e) {}
+        var info = A.K.renderer.info.render; window.__ev && window.__ev('ar', 'bench done: using ' + NB[pick][0] + ' at ' + nb.res[pick][1] + ' fps; ' + info.calls + ' draw calls, ' + info.triangles + ' triangles; ' + JSON.stringify(nb.res));
+        A.nbMsg = 'Measured. Using: ' + NB[pick][0] + ', ' + nb.res[pick][1] + ' frames a second'; A.cardOn = true; A.cardSet = false;
+        if (window.__sendLog) try { window.__sendLog(function(h){ var m = /<b[^>]*>([A-Z0-9]{4,8})<\/b>/.exec(String(h)); if (m) A.nbMsg += ' · log ' + m[1]; }); } catch (e) {}
+        return; }
+      nbApply(NB[nb.i]); nb.t0 = now; nb.t1 = 0; nb.n = 0; A.gpuMs = 0; A.nbMsg = 'Measuring ' + (nb.i + 1) + ' of ' + NB.length + ': ' + NB[nb.i][0]; }
+    else if (now - nb.t0 > 1500){ if (!nb.t1) nb.t1 = now; else nb.n++; } }
   function drawCard(){
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
     g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText(walk() ? (A.story ? 'Gage\u2019s day, ' + A.story.day.slice(5).replace('-', '/') + (A.story.over ? ': all told' : (function(){ try { return window.__forest.audio.paused ? ': paused (trigger)' : ': being told'; } catch (e) { return ''; } })()) : 'Into the Forest: Gage\u2019s camp') : "Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER + (A.natOn ? ' \u00b7 page look' : ''), W - (A.natOn ? 250 : 120), 56); g.fillStyle = '#efe6d6';
-    g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Come close', 'Gage turns to you; see what he is doing'], ['Hold A or X', adminKey() ? 'talk to Gage' : (A.pairNote && performance.now() - A.pairNote < 12000 ? 'not paired: exit, tap Pair on the front screen' : 'talk to Gage (pair this headset first)')], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
+    g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Come close', 'Gage turns to you; see what he is doing'], ['B or Y', 'show or hide this card'], ['Hold A or X', adminKey() ? 'talk to Gage' : (A.pairNote && performance.now() - A.pairNote < 12000 ? 'not paired: exit, tap Pair on the front screen' : 'talk to Gage (pair this headset first)')], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
     L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
     g.fillText((A.fps ? Math.round(A.fps) + ' frames a second' : 'measuring') + ' · detail ' + ['full', 'normal', 'low'][A.tier] + ' · ' + (walk() ? '60% of life size \u00b7 ' + (A.walkR*2*3.281).toFixed(0) + ' ft across' : (P ? Math.round(P.size*39.37) + ' in across' : '')) + (B ? '' : ' · preparing the forest…'), 34, H - 58);
     g.fillText('graphics chip: ' + (A.gpuExt ? (A.gpuMs ? A.gpuMs.toFixed(1) + ' ms' : 'measuring') : 'no timer on this device') + ' \u00b7 processor ' + (A.msAll ? A.msAll.toFixed(1) : '?') + ' ms' + (A.talk && A.talk.voiceDev ? ' \u00b7 voice ' + A.talk.voiceDev + (A.talk.voiceMs ? ' ' + (A.talk.voiceMs/1000).toFixed(1) + ' s' : ' ready') : (A.talk ? ' \u00b7 voice loading' : '')), 34, H - 26);
-    g.fillStyle = '#e9b866'; g.fillText('Test (right stick click): ' + TESTS[A.test || 0], 34, H - 92);
+    g.fillStyle = '#e9b866'; g.fillText(A.nbMsg ? A.nbMsg : 'Test (right stick click): ' + TESTS[A.test || 0], 34, H - 92);
     g.fillStyle = 'rgba(239,230,214,0.75)'; var sh = A.secShow && A.secShow.length ? A.secShow : null; g.fillText('The page\u2019s slowest parts, each frame:' + (sh ? '' : ' measuring'), 34, H - 200);
     if (sh) sh.forEach(function(x, i){ g.fillText(x[1].toFixed(1) + ' ms  ' + x[0], 54, H - 170 + i*26); });
     C.tex.needsUpdate = true;
@@ -821,7 +841,7 @@
     // frame rate, and stepping the detail down if the headset cannot keep up
     A.fpsN++; A.fpsT += A.lastNow ? (now - A.lastNow)/1000 : 0; A.lastNow = now;
     if (A.fpsT > 2){ A.fps = A.fpsN/A.fpsT; A.fpsN = 0; A.fpsT = 0;
-      if (A.bake && !A.rebake && !A.grab && now - A.lastBake > 5000){ if (A.fps < 30) A.slow++; else A.slow = 0; if (A.slow >= 2 && A.tier < 2 && !FIX){ A.tier++; A.slow = 0; A.snap = null; A.rebake = true; } } }
+      if (A.bake && !A.rebake && !A.grab && now - A.lastBake > 5000){ if (A.fps < 30) A.slow++; else A.slow = 0; if (A.slow >= 2 && A.tier < 2 && !FIX && !A.natOn){ A.tier++; A.slow = 0; A.snap = null; A.rebake = true; } } }
     if (A.card && now - A.card.at > 1000){ A.card.at = now; drawCard(); }
     // the page's own camera tricks stay out of it
     K.OCC.a.value.set(0, -999, 0); K.OCC.b.value.set(0, -999, 0);
@@ -830,8 +850,8 @@
     A.dim = walk() ? 0.1 + 0.4*(1 - Math.max(0, Math.min(1, dayAmt))) : 0.16 + 0.78*(1 - Math.max(0, Math.min(1, dayAmt)));   // (when you walk about, your room is dimmed at most halfway: you need to see where you step)   // your room dims as night falls (a dark see-through shell around you, behind the forest)
     if (!A.fog){ A.fog = new T.Fog(0xffffff, 1, 2); }   // atmosphere: the page's own haze color, laid across the depth of the table (the far side reads farther away)
     K.scene.fog = A.fog;
-    for (var li = 0; li < A.save.lit.length; li++){ var lp = A.save.lit[li]; lp[0].visible = !!(A.natOn && lp[2] && lp[0].intensity > 0.001); }
-    if (A.natOn){ A.shN = (A.shN | 0) + 1; if (A.shN % 2 === 0) K.sun.shadow.needsUpdate = true; }   /* (page look: the sun's shadow map is redrawn every other frame) */
+    for (var li = 0; li < A.save.lit.length; li++){ var lp = A.save.lit[li]; lp[0].visible = !!(A.natOn && A.natLamps !== false && lp[2] && lp[0].intensity > 0.001); }
+    if (A.natOn){ A.shN = (A.shN | 0) + 1; if (A.shN % 2 === 0 && K.sun.castShadow) K.sun.shadow.needsUpdate = true; natBench(now); }   /* (page look: the sun's shadow map is redrawn every other frame) */
     // one light throws shadows over the whole table, refreshed now and then (the forest is still; only two small figures move)
     var sd = K.sunDir; K.sun.position.set(B0.cx + sd.x*90, sd.y*90, B0.cz + sd.z*90); K.sun.target.position.set(B0.cx, 0, B0.cz); K.sun.target.updateMatrixWorld();
     relightStep(now);
@@ -856,7 +876,7 @@
     { var hz = K.post.uniforms.hazeCol && K.post.uniforms.hazeCol.value, dC = Math.hypot(K.camera.position.x - B0.cx, K.camera.position.y - YB, K.camera.position.z - B0.cz); if (hz) A.fog.color.copy(hz); if (walk()){ A.fog.near = 1.5*S; A.fog.far = A.fog.near + 22*S; } else { A.fog.near = Math.max(0, dC - B0.span*0.45); A.fog.far = A.fog.near + B0.span*1.6; } }   // (at life size the haze is light: the patch is only a few steps across)
     // the card stands at the far edge of the map, facing the viewer
     if (A.card){ var m = A.card.mesh; m.visible = A.cardOn; if (A.cardOn){ var w = (walk() ? 0.6 : 0.42)*S, back = P.size*0.5 + 0.06;
-        if (walk()) m.position.set(B0.cx, YF + 1.35*S, B0.cz - B0.R - 0.05*S); else m.position.set(B0.cx, YB + (0.22 + 0.42*520/768/2)*S, B0.cz - back*S); m.scale.set(w, w, w);
+        if (walk()){ var cp = K.camera.position, far = Math.hypot(cp.x - m.position.x, cp.z - m.position.z); if (!A.cardSet || far > 2.4*S || far < 0.35*S){ var fw = new K.THREE.Vector3(); K.camera.getWorldDirection(fw); fw.y = 0; if (fw.lengthSq() < 0.01) fw.set(0, 0, -1); fw.normalize(); m.position.set(cp.x + fw.x*1.15*S, cp.y - 0.28*S, cp.z + fw.z*1.15*S); A.cardSet = true; } }   /* (5.26: in Into the Forest the card floats an arm and a bit in front of you and comes along when you walk off; it used to stand at the north edge of the patch, out of sight at 50 ft) */ else m.position.set(B0.cx, YB + (0.22 + 0.42*520/768/2)*S, B0.cz - back*S); m.scale.set(w, w, w);
         m.rotation.set(0, Math.atan2(K.camera.position.x - m.position.x, K.camera.position.z - m.position.z), 0); } }
     var tl = A.test || 0;
     A.save.grass.forEach(function(p){ if (tl >= 1){ if (p[0].count){ p[4] = p[0].count; p[0].count = 0; } } else if (p[4] != null){ p[0].count = p[4]; p[4] = null; } });
