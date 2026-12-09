@@ -195,3 +195,9 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
   5. Wind sway back on plants (the light twins dropped the page's vertex sway).
   6. Passthrough edge: the patch blending into the room instead of a hard rim.
   7. Tabletop mode on the same path.
+
+### Headset 6.2 / page build 2026-12-09 d (Dec 8, measured over USB on the Quest 3)
+- Lamp and fire light: 561 of 592 drawn objects (characters too) carry the page's plain Lambert/Phong surfaces, which had no lamp light. `lampChain(m)` in vr.js now adds it after each surface's own shader edits (`m.__lc` holds what to restore; `lampSweep(true)` every 3 s picks up new surfaces, `lampSweep(false)` on leaving).
+- Joining: the page's own batcher (`BT`, `batchTick`) runs in the Quest 3 look when `window.__btVR` is set by ar.js (off with `#arjoin=0`). There it (a) folds each object's color into a `color` attribute so objects differing only by color join (`btFoldMat`, `b.fold`, `b.cols`), (b) includes the camp's `featGroup`, (c) uses one 64 m cell. ar.js `bake()` and vr.js `nbApply()` call `window.__btAll(false)` first.
+- Result at 50 ft, lamps + sun shadows: 421 objects in 32 batches, draws per pass about 400 -> 160, 77 -> 81 fps (with lamp light now on everything). Artifact mirrored at version 1796793123-06ef.
+- Still drawn alone: 54 metal objects (`userData.occ`), characters, transparent things. Next in the plan: normal detail; ink/hatch/grade; haze, shafts, motes, sparks.
