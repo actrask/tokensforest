@@ -313,12 +313,14 @@
   function addBtn(){ var bs = document.getElementById('btns'); if (!bs || document.getElementById('pntBtn')) return !!bs;
     var b = document.createElement('button'); b.className = 'btn light'; b.id = 'pntBtn'; b.textContent = 'His paintings';
     var after = document.getElementById('phoBtn'); bs.insertBefore(b, after ? after.nextSibling : null); b.onclick = open; return true; }
-  var tries = 0, iv = setInterval(function(){ tries++; if (addBtn() || tries > 60){ if (tries > 60) clearInterval(iv); } var b = document.getElementById('pntBtn'), ph = document.getElementById('phoBtn'); if (b && ph && ph.nextSibling !== b) ph.parentNode.insertBefore(b, ph.nextSibling);   /* keep it right under "His pictures" (that button is added late) */ if (b) b.style.display = who() === 'token' ? '' : 'none';
+  var tries = 0, iv = setInterval(function(){ tries++; if (addBtn() || tries > 60){ if (tries > 60) clearInterval(iv); } var b = document.getElementById('pntBtn'), ph = document.getElementById('phoBtn'); if (b && ph && ph.nextSibling !== b) ph.parentNode.insertBefore(b, ph.nextSibling);   /* keep it right under "His pictures" (that button is added late) */ vis(b, who() === 'token');
     /* and in his Details panel, as a tab beside "his things" */
     var tb = document.getElementById('pntTab'), th = document.getElementById('thingsTab'); if (!tb && th){ tb = document.createElement('button'); tb.className = 'tab'; tb.id = 'pntTab'; tb.dataset.t = 'paintings'; tb.textContent = 'his paintings'; th.parentNode.insertBefore(tb, th.nextSibling);
       tb.onclick = function(){ var d = document.getElementById('diary'); if (d) d.classList.remove('open'); open(); }; }
-    if (tb) tb.style.display = who() === 'token' ? '' : 'none'; }, 1000);
+    vis(tb, who() === 'token'); }, 1000);
   /* (whose view it is can change at any time: the button and the tab follow it for as long as the page is open, not just its first minute) */
-  setInterval(function(){ var on = who() === 'token', b = document.getElementById('pntBtn'), tb = document.getElementById('pntTab'); if (b) b.style.display = on ? '' : 'none'; if (tb) tb.style.display = on ? '' : 'none'; }, 700);
+  /* (12-08, Cam: "Token's paintings are still showing up on Gage's menu": the Details tabs are styled display:inline-block !important, which beat the plain inline hide. The hide is marked important too now) */
+  var vis = function(e, on){ if (!e) return; if (on) e.style.removeProperty('display'); else e.style.setProperty('display', 'none', 'important'); };
+  setInterval(function(){ var on = who() === 'token'; vis(document.getElementById('pntBtn'), on); vis(document.getElementById('pntTab'), on); }, 400);
   window.__paintDraw = draw; window.__paintCollect = collect; window.__paintSheetOf = sheetOf; window.__paintLoad = loadDays; window.__paintInk = inkList; window.__paintParse = function(w){ var t = subject(w).toLowerCase(); return {t:t, th:parse(t).map(function(o){ return o.k + (o.n > 1 ? 'x' + o.n : '') + (o.side.left ? ':L' : o.side.right ? ':R' : '') + (o.side.far ? ':far' : '') + (o.col ? o.col : ''); })}; };
 })();

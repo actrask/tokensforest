@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.30';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '5.31';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -177,7 +177,7 @@
     var g = K.CH && K.CH.gage && K.CH.gage.group; if (!g) return; var G = g.getWorldPosition(new T.Vector3()), face = g.rotation.y;
     var fd = S.fade; if (fd){ var e = now - fd.t;
       if (fd.ph === 'out'){ A.veil.material.opacity = Math.min(1, e/260); if (e >= 260){ if (storyMove(fd.G, fd.face, K.renderer.xr.getReferenceSpace(), A.frame)){ fd.ph = 'hold'; fd.t = now; } } }
-      else if (fd.ph === 'hold'){ A.veil.material.opacity = 1; if ((A.bake && !A.rebake && now - fd.t > 300) || e > 3500){ fd.ph = 'in'; fd.t = now; } }
+      else if (fd.ph === 'hold'){ A.veil.material.opacity = 1; window.__arCut = (window.__arCut || 0) + 1;   /* (the light may move to the new hour only while the view is black) */ if ((A.bake && !A.rebake && now - fd.t > 300) || e > 3500){ fd.ph = 'in'; fd.t = now; } }
       else { A.veil.material.opacity = Math.max(0, 1 - e/340); if (e >= 340){ S.fade = null; A.veil.material.opacity = 0; } }
       return; }
     if (now - S.chk < 400) return; S.chk = now;

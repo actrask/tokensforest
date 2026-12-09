@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=54"></script>
+<script src="world-loader.js?v=55"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6491,11 +6491,18 @@ const starMat = new THREE.ShaderMaterial({
   const pts = new THREE.Points(g, starMat); pts.frustumCulled = false; starScene.add(pts);
 }
 post.uniforms.tStars.value = rtS.texture; window.__rtS = rtS; resize();
-function hourNow(){ if (RP_T != null){ const d = new Date(RP_T); return d.getHours() + d.getMinutes()/60; } return window.__hour ?? (new Date().getHours() + new Date().getMinutes()/60); }
+/* (12-08, Cam: "I didn't mean to have the time of day suddenly change during the shot, it looks extremely unrealistic and breaks the shot") during a replay or a narration the light
+   keeps one hour for the whole of a shot and moves on only at a cut: the director's next shot, the next moment told when nobody is directing, or, in the headset, while the view is faded to black.
+   A move that spans hours, or a line that names the hour ("at dusk"), used to slide or jump the sun in the middle of a shot. */
+function lightClock(){ const want = skyDate(); if (RP_T == null){ RP.lt = null; return want; }
+  const key = window.__arDraw ? 'ar' + (window.__arCut || 0) : (DIR.on && DIR.shot) ? DIR.shot : RP.it;
+  if (RP.lt == null || RP.ltKey !== key){ RP.lt = want; RP.ltKey = key; } return RP.lt; }
+window.__lightClock = () => [RP_T, RP.lt, DIR.shot && DIR.shot.kind, RP.on];
+function hourNow(){ if (RP_T != null){ const d = new Date(lightClock()); return d.getHours() + d.getMinutes()/60; } return window.__hour ?? (new Date().getHours() + new Date().getMinutes()/60); }
 function lightForHour(){
   const h = hourNow();
   const sm = (a,b,x)=>{ const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); };
-  astro(skyDate());
+  astro(lightClock());
   dayAmt = sm(-0.15, 0.03, SUNW.y);   // night comes on through twilight, after the sun is down, not before
   const moonUp = sm(-0.02, 0.06, MOONW.y);
   post.uniforms.sunW.value.copy(SUNW); post.uniforms.moonW.value.copy(MOONW);
@@ -6795,7 +6802,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-08 a';
+const BUILD = '2026-12-08 b';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
