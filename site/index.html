@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=59"></script>
+<script src="world-loader.js?v=60"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6821,7 +6821,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 c';
+const BUILD = '2026-12-09 d';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
@@ -6898,7 +6898,8 @@ function btOk(o, skip){ if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh ||
   const m = o.material, g = o.geometry; if (!m || Array.isArray(m) || m.isShaderMaterial || m.transparent || m.userData.occ || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial)) return false;
   if (!g || !g.attributes.position || !g.attributes.normal || g.attributes.tangent || (g.morphAttributes && Object.keys(g.morphAttributes).length)) return false;
   for (let p = o; p; p = p.parent){ if (!p.visible || skip.has(p)) return false; if (p === scene) return true; } return false; }
-function btSkip(){ const s = new Set([featGroup]); for (const id in CH){ if (CH[id].group) s.add(CH[id].group); } for (const m of GFIRE.parts || []) s.add(m); return s; }
+function btSkip(){ const s = new Set(window.__arDraw && window.__btVR ? [] : [featGroup]);   // (in the Quest 3 look the camp's built things join too: 284 of them on the patch, counted on the headset. The watcher parts any that moves, hides or is taken away)
+  for (const id in CH){ if (CH[id].group) s.add(CH[id].group); } for (const m of GFIRE.parts || []) s.add(m); return s; }
 function btSnap(){ const skip = btSkip(), m = new Map(); scene.updateMatrixWorld(true); scene.traverse(o => { if (btOk(o, skip)) m.set(o, Float64Array.from(o.matrixWorld.elements)); }); return m; }
 function btSame(a, e){ for (let i = 0; i < 16; i++) if (Math.abs(a[i] - e[i]) > 1e-6) return false; return true; }
 function btMerge(objs, mat, fold){ const names = Object.keys(objs[0].geometry.attributes).filter(k => !fold || k !== 'color').sort(), sz = {}; let nv = 0, ni = 0;
