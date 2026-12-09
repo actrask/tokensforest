@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=58"></script>
+<script src="world-loader.js?v=59"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6821,7 +6821,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 b';
+const BUILD = '2026-12-09 c';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
@@ -6882,8 +6882,8 @@ const BT_HIDE = 1 << 30;
   THREE.Raycaster.prototype.intersectObject = function(o, r, t){ this.layers.mask |= BT_HIDE; return RO.call(this, o, r, t); };
   THREE.Raycaster.prototype.intersectObjects = function(o, r, t){ this.layers.mask |= BT_HIDE; return RS.call(this, o, r, t); }; }
 function btId(o){ let k = BT.ids.get(o); if (!k){ k = ++BT.idn; BT.ids.set(o, k); } return k; }
-function btSig(m){ const P = [m.type, m.customProgramCacheKey ? m.customProgramCacheKey() : '', m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? '' : String(m.onBeforeCompile)];   // every setting that shows; anything that is not a plain value counts only as itself
-  for (const k of Object.keys(m).sort()){ if (k === 'uuid' || k === 'name' || k === 'id' || k === 'version' || k[0] === '_' || k === 'onBeforeCompile' || k === 'customProgramCacheKey') continue; const v = m[k];
+function btSig(m, fold){ const P = [m.type, m.customProgramCacheKey ? m.customProgramCacheKey() : '', m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? '' : String(m.onBeforeCompile)];   // every setting that shows; anything that is not a plain value counts only as itself
+  for (const k of Object.keys(m).sort()){ if (k === 'uuid' || k === 'name' || k === 'id' || k === 'version' || k[0] === '_' || k === 'onBeforeCompile' || k === 'customProgramCacheKey' || (fold && (k === 'color' || k === 'vertexColors'))) continue; const v = m[k];
     if (v == null || typeof v !== 'object' && typeof v !== 'function') P.push(k + '=' + v);
     else if (v.isColor) P.push(k + '=' + v.getHexString());
     else if (v.isTexture) P.push(k + '=t' + btId(v));
@@ -6901,35 +6901,37 @@ function btOk(o, skip){ if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh ||
 function btSkip(){ const s = new Set([featGroup]); for (const id in CH){ if (CH[id].group) s.add(CH[id].group); } for (const m of GFIRE.parts || []) s.add(m); return s; }
 function btSnap(){ const skip = btSkip(), m = new Map(); scene.updateMatrixWorld(true); scene.traverse(o => { if (btOk(o, skip)) m.set(o, Float64Array.from(o.matrixWorld.elements)); }); return m; }
 function btSame(a, e){ for (let i = 0; i < 16; i++) if (Math.abs(a[i] - e[i]) > 1e-6) return false; return true; }
-function btMerge(objs, mat){ const names = Object.keys(objs[0].geometry.attributes).sort(), sz = {}; let nv = 0, ni = 0;
+function btMerge(objs, mat, fold){ const names = Object.keys(objs[0].geometry.attributes).filter(k => !fold || k !== 'color').sort(), sz = {}; let nv = 0, ni = 0;
   for (const k of names) sz[k] = objs[0].geometry.attributes[k].itemSize;
   for (const o of objs){ const g = o.geometry, c = g.attributes.position.count; nv += c; const ic = g.index ? g.index.count : c; ni += Math.min(ic, g.drawRange.count === Infinity ? ic : g.drawRange.count); }
-  const A = {}; for (const k of names) A[k] = new Float32Array(nv*sz[k]); const I = new Uint32Array(ni), v = new THREE.Vector3(), nm = new THREE.Matrix3(); let bv = 0, bi = 0;
+  const A = {}; for (const k of names) A[k] = new Float32Array(nv*sz[k]); const I = new Uint32Array(ni), v = new THREE.Vector3(), nm = new THREE.Matrix3(); let bv = 0, bi = 0; const FC = fold ? new Float32Array(nv*3) : null;
   for (const o of objs){ const g = o.geometry, e = o.matrixWorld, c = g.attributes.position.count, flip = e.determinant() < 0; nm.getNormalMatrix(e);
     for (const k of names){ const a = g.attributes[k], d = A[k], n = sz[k];
       if (k === 'position') for (let i = 0; i < c; i++){ v.fromBufferAttribute(a, i).applyMatrix4(e); d[(bv + i)*3] = v.x; d[(bv + i)*3 + 1] = v.y; d[(bv + i)*3 + 2] = v.z; }
       else if (k === 'normal') for (let i = 0; i < c; i++){ v.fromBufferAttribute(a, i).applyMatrix3(nm).normalize(); d[(bv + i)*3] = v.x; d[(bv + i)*3 + 1] = v.y; d[(bv + i)*3 + 2] = v.z; }
       else for (let i = 0; i < c; i++){ const j = (bv + i)*n; d[j] = a.getX(i); if (n > 1) d[j + 1] = a.getY(i); if (n > 2) d[j + 2] = a.getZ(i); if (n > 3) d[j + 3] = a.getW(i); } }
+    if (FC){ const mc = o.material.color, va = o.material.vertexColors ? g.attributes.color : null; for (let i = 0; i < c; i++){ const j = (bv + i)*3; FC[j] = mc.r*(va ? va.getX(i) : 1); FC[j + 1] = mc.g*(va ? va.getY(i) : 1); FC[j + 2] = mc.b*(va ? va.getZ(i) : 1); } }   // (the Quest 3 look: each object's own color rides in the joined mesh, so objects that differ only by color join too)
     const X = g.index, ic = X ? X.count : c, i0 = Math.max(0, g.drawRange.start || 0), i1 = Math.min(ic, g.drawRange.count === Infinity ? ic : i0 + g.drawRange.count);
     for (let q = i0; q + 2 < i1; q += 3){ const a = X ? X.getX(q) : q, b = X ? X.getX(q + 1) : q + 1, cc = X ? X.getX(q + 2) : q + 2; I[bi++] = bv + a; I[bi++] = bv + (flip ? cc : b); I[bi++] = bv + (flip ? b : cc); }
     bv += c; }
-  const g = new THREE.BufferGeometry(); for (const k of names) g.setAttribute(k, new THREE.BufferAttribute(A[k], sz[k])); g.setIndex(new THREE.BufferAttribute(bi === I.length ? I : I.subarray(0, bi), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
+  const g = new THREE.BufferGeometry(); for (const k of names) g.setAttribute(k, new THREE.BufferAttribute(A[k], sz[k])); if (FC) g.setAttribute('color', new THREE.BufferAttribute(FC, 3)); g.setIndex(new THREE.BufferAttribute(bi === I.length ? I : I.subarray(0, bi), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
   const me = new THREE.Mesh(g, mat), o0 = objs[0]; me.castShadow = o0.castShadow; me.receiveShadow = o0.receiveShadow; me.renderOrder = o0.renderOrder; me.matrixAutoUpdate = false; me.userData.btBatch = true; me.name = 'Batch';
   me.raycast = () => {}; return me; }
-function btMake(objs){ const mats = objs.map(o => o.material), b = {objs, mats, el:objs.map(o => Float64Array.from(o.matrixWorld.elements)), mesh:btMerge(objs, mats[0])};
+function btFoldMat(m){ const c = m.clone(); c.userData = m.userData; c.color.set(0xffffff); c.vertexColors = true; if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) c.onBeforeCompile = m.onBeforeCompile; if (Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey; if (m.__lc) c.__lc = 1; c.name = (m.name || '') + ' (joined)'; return c; }
+function btMake(objs, fold){ const mats = objs.map(o => o.material), b = {objs, mats, fold:!!fold, cols:fold ? mats.map(m => m.color.getHex()) : null, el:objs.map(o => Float64Array.from(o.matrixWorld.elements)), mesh:btMerge(objs, fold ? btFoldMat(mats[0]) : mats[0], fold)};
   scene.add(b.mesh); for (const o of objs){ o.userData.btMask = o.layers.mask; o.layers.mask = BT_HIDE; } BT.list.push(b); return b; }
-function btBreak(b, bad){ window.__ev && window.__ev('batch', 'taken apart: ' + (bad && (bad.name || bad.parent && bad.parent.name) || '?')); scene.remove(b.mesh); b.mesh.geometry.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; BT.list.splice(BT.list.indexOf(b), 1);
+function btBreak(b, bad){ window.__ev && window.__ev('batch', 'taken apart: ' + (bad && (bad.name || bad.parent && bad.parent.name) || '?')); scene.remove(b.mesh); b.mesh.geometry.dispose(); if (b.fold) b.mesh.material.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; BT.list.splice(BT.list.indexOf(b), 1);
   const keep = []; b.objs.forEach((o, i) => { if (o === bad || !btShown(o) || o.material !== b.mats[i] || !btSame(b.el[i], o.matrixWorld.elements)) BT.no.add(o); else keep.push(o); });
-  if (keep.length > 1) btMake(keep); }
-function btPass(snap){ const t0 = performance.now(), skip = btSkip(), sigs = new Map(), groups = new Map(), sph = new THREE.Sphere();
+  if (keep.length > 1) btMake(keep, b.fold); }
+function btPass(snap){ const t0 = performance.now(), skip = btSkip(), sigs = new Map(), groups = new Map(), sph = new THREE.Sphere(), fold = !!(window.__arDraw && window.__btVR), cell = fold ? 64 : 16;
   scene.traverse(o => { if (!btOk(o, skip)) return; const was = snap.get(o); if (!was || !btSame(was, o.matrixWorld.elements)) return;
     const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (sph.radius > 10) return;
-    let sg = sigs.get(o.material); if (sg == null) sigs.set(o.material, sg = btSig(o.material));
-    const key = sg + '#' + o.castShadow + o.receiveShadow + '|' + o.renderOrder + '|' + Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',') + '|' + Math.floor(sph.center.x/16) + ',' + Math.floor(sph.center.z/16);
+    if (fold && !o.material.color) return; let sg = sigs.get(o.material); if (sg == null) sigs.set(o.material, sg = btSig(o.material, fold));
+    const key = sg + '#' + o.castShadow + o.receiveShadow + '|' + o.renderOrder + '|' + Object.keys(g.attributes).filter(k => !fold || k !== 'color').sort().map(k => k + g.attributes[k].itemSize).join(',') + '|' + Math.floor(sph.center.x/cell) + ',' + Math.floor(sph.center.z/cell);
     let a = groups.get(key); if (!a) groups.set(key, a = []); a.push(o); });
-  let n = 0; for (const a of groups.values()) if (a.length > 1){ btMake(a); n += a.length; }
+  let n = 0; for (const a of groups.values()) if (a.length > 1){ btMake(a, fold); n += a.length; }
   BT.ms += performance.now() - t0; BT.made += n; }
-function btAll(off){ for (const b of BT.list.slice()){ scene.remove(b.mesh); b.mesh.geometry.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; } BT.list.length = 0; if (off) BT.on = false; }
+function btAll(off){ for (const b of BT.list.slice()){ scene.remove(b.mesh); b.mesh.geometry.dispose(); if (b.fold) b.mesh.material.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; } BT.list.length = 0; if (off) BT.on = false; }
 window.__btAll = btAll;
 function batchTick(){ const vr = !!(window.__arDraw && window.__btVR);   // (the Quest 3 look draws the page's own objects, so they are joined there too: measured over USB, half of each frame was the processor sending objects one at a time)
   if (window.__arDraw && !vr){ if (BT.list.length) btAll(false); return; } if (!(BT.on || vr) || !PROPS_READY || (!window.__pbrDone && !vr)) return;
@@ -6938,7 +6940,7 @@ function batchTick(){ const vr = !!(window.__arDraw && window.__btVR);   // (the
   else if (now - BT.snapT > 4000){ btPass(BT.snap); BT.snap = null; BT.passT = now; }
   const L = BT.list, k = Math.min(L.length, 6);   // the watcher: a few batches a frame, each of their originals checked
   for (let j = 0; j < k; j++){ const b = L[BT.rr++ % L.length]; if (!b) break;
-    for (let i = 0; i < b.objs.length; i++){ const o = b.objs[i]; if (o.layers.mask !== BT_HIDE || o.material !== b.mats[i] || !btShown(o) || !btSame(b.el[i], o.matrixWorld.elements)){ btBreak(b, o); break; } } } }
+    for (let i = 0; i < b.objs.length; i++){ const o = b.objs[i]; if (o.layers.mask !== BT_HIDE || o.material !== b.mats[i] || !btShown(o) || !btSame(b.el[i], o.matrixWorld.elements) || (b.cols && o.material.color.getHex() !== b.cols[i])){ btBreak(b, o); break; } } } }
 /* ---- Send log: everything Claude would need to know about this device and this moment, sent to tokensforest.com as a short code to paste into the chat.
    On the site it is sent straight away; in the Claude version (which cannot reach other sites) it opens tokensforest.com/report with the log packed after the #.
    Nothing secret goes in it: stored keys are reported only as present or not. */
