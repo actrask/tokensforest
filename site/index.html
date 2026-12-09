@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=60"></script>
+<script src="world-loader.js?v=61"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -1539,7 +1539,7 @@ function fireRing(o){ let q = o.seed; const r2 = () => (q = (q*16807) % 21474836
   window.__fireRing = fireRing({cx, cz, y, n:9, ring:0.62, ringVar:0.02, aVar:0.12, sz:0.155, szVar:0.03, shLen:0.86, logY:0.2, logRy:0, logS:1, logL:1, seed:9173});
   window.FIRE_POS = {x:cx, z:cz, y}; OBST.push({x:cx, z:cz, r:0.78});
   window.__embers = add(FIREKIT.ember, new THREE.MeshBasicMaterial({color:0xff6a2a}), cx, y+0.05, cz, {cast:false});
-  window.__fireLight = new THREE.PointLight(0xffa24a, 2, 11, 1.4); window.__fireLight.position.set(cx, y+0.7, cz); scene.add(window.__fireLight);
+  window.__fireLight = new THREE.PointLight(0xffa24a, 2, 11, 1.4); window.__fireLight.position.set(cx, y+0.7, cz); window.__fireLight.userData.fire = true; scene.add(window.__fireLight);
   window.__flames = [];
   for (let i=0;i<5;i++){ const a=i/5*6.28, r=i?0.13:0, h=i?0.38+rnd()*0.2:0.6;
     const f=kitFlame(cx+Math.cos(a)*r, y+0.13, cz+Math.sin(a)*r, i?0.105:0.16, h*0.95); f.userData.ph=rnd()*6; window.__flames.push(f); }
@@ -1665,7 +1665,7 @@ window.__GFIRE = null; const GFIRE = window.__GFIRE = {from:Date.parse('2026-11-
   keep(add(CylG(0.31, 0.26, 0.03, 20), M(0x7d8388), cx, y + 0.018, cz));
   { const R = fireRing({cx, cz, y, n:11, ring:0.36, ringVar:0.03, aVar:0.2, sz:0.07, szVar:0.028, shLen:0.5, logY:0.125, logRy:0.4, logS:0.61, logL:0.556, seed:4242}); GFIRE.shMat = R.shMat; for (const m of R.parts) GFIRE.parts.push(m); }   /* the same kit as the maker's campfire, smaller */
   GFIRE.embers = keep(add(FIREKIT.ember, new THREE.MeshBasicMaterial({color:0xff6a2a}), cx, y + 0.05, cz, {cast:false, s:[0.59, 0.67, 0.59]}));
-  GFIRE.light = new THREE.PointLight(0xffa24a, 0, 9, 1.5); GFIRE.light.position.set(cx, y + 0.45, cz); scene.add(GFIRE.light);
+  GFIRE.light = new THREE.PointLight(0xffa24a, 0, 9, 1.5); GFIRE.light.position.set(cx, y + 0.45, cz); GFIRE.light.userData.fire = true; scene.add(GFIRE.light);
   for (let i = 0; i < 5; i++){ const a = i/5*6.28, r = i ? 0.08 : 0, h = i ? 0.24 + r2()*0.12 : 0.38;
     const f = kitFlame(cx + Math.cos(a)*r, y + 0.085, cz + Math.sin(a)*r, i ? 0.078 : 0.115, h*1.08); f.userData.ph = r2()*6; GFIRE.flames.push(f); }
   OBST.push({x:cx, z:cz, r:0.5}); }
@@ -6821,7 +6821,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 d';
+const BUILD = '2026-12-09 e';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
