@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.3';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.4';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -840,7 +840,7 @@
     if (!A.fog){ A.fog = new T.Fog(0xffffff, 1, 2); }   // atmosphere: the page's own haze color, laid across the depth of the table (the far side reads farther away)
     K.scene.fog = A.fog;
     for (var li = 0; li < A.save.lit.length; li++){ var lp = A.save.lit[li]; lp[0].visible = !!(A.natOn && A.natLamps !== false && lp[2] && lp[0].intensity > 0.001 && !(A.nbCur && A.nbCur[1])); }
-    if (A.natOn){ A.shN = (A.shN | 0) + 1; if (A.shN % (A.radSave ? 4 : 2) === 0 && K.sun.castShadow) K.sun.shadow.needsUpdate = true; natBench(now); if (A.lt && A.lt.gKey && A.nbCur && A.nbCur[2] === 1 && A.bake && !A.rebake) groundBake(); glowTick(); lampTick(); if (window.__vr && window.__vr.join) window.__vr.join(now); window.__btVR = !/[#&]arjoin=0/.test(location.hash); }   /* (page look: the sun's shadow map is redrawn every other frame) */
+    if (A.natOn){ A.shN = (A.shN | 0) + 1; if (A.shN % 2 === 0 && K.sun.castShadow){ K.sun.shadow.needsUpdate = true; K.renderer.shadowMap.needsUpdate = true; } natBench(now); if (A.lt && A.lt.gKey && A.nbCur && A.nbCur[2] === 1 && A.bake && !A.rebake) groundBake(); glowTick(); lampTick(); if (window.__vr && window.__vr.join) window.__vr.join(now); window.__btVR = !/[#&]arjoin=0/.test(location.hash); }   /* (page look: the sun's shadow map is redrawn every other frame) */
     // one light throws shadows over the whole table, refreshed now and then (the forest is still; only two small figures move)
     var sd = K.sunDir; K.sun.position.set(B0.cx + sd.x*90, sd.y*90, B0.cz + sd.z*90); K.sun.target.position.set(B0.cx, 0, B0.cz); K.sun.target.updateMatrixWorld();
     relightStep(now);

@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=61"></script>
+<script src="world-loader.js?v=62"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -329,6 +329,16 @@ float pcssIGN(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711
 vec2 pcssVogel(int i, int n, float phi){ float r = sqrt((float(i) + 0.5)/float(n)); float th = float(i)*2.39996323 + phi; return r*vec2(cos(th), sin(th)); }
 float pcssLin(float d, bool persp){ return persp ? ${f(SPOT_NEAR*SPOT_FAR)}/(${f(SPOT_FAR)} - d*${f(SPOT_FAR-SPOT_NEAR)}) : ${f(DIR_NEAR)} + d*${f(DIR_FAR-DIR_NEAR)}; }
 float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+#ifdef VR_PLAIN
+  // the Quest 3 look (12-09, timed on the headset over USB: no shadows 87 fps, shadows through this function 54, even by day when only its plain branch runs: the headset's chip pays for the soft-shadow loops below whether they are taken or not).
+  // So there the whole function is five lookups: the middle and four corners, with the same thinning at the edge of the sun's box.
+  vec3 q = shadowCoord.xyz/shadowCoord.w; q.z += shadowBias;
+  if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0 || q.z > 1.0) return 1.0;
+  vec2 qt = 1.25/shadowMapSize;
+  float qs = step(q.z, unpackRGBAToDepth(texture2D(shadowMap, q.xy))) + step(q.z, unpackRGBAToDepth(texture2D(shadowMap, q.xy + qt))) + step(q.z, unpackRGBAToDepth(texture2D(shadowMap, q.xy - qt)))
+    + step(q.z, unpackRGBAToDepth(texture2D(shadowMap, q.xy + vec2(qt.x, -qt.y)))) + step(q.z, unpackRGBAToDepth(texture2D(shadowMap, q.xy + vec2(-qt.x, qt.y))));
+  return mix(1.0, qs*0.2, shadowIntensity*smoothstep(0.0, 0.17, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y))));
+#else
   if (shadowRadius > 49.0 && shadowRadius < 99.0){ // soft practical-lamp shadows: a wide, rotated disk filter, (shadow.radius - 50) texels across
     vec3 c = shadowCoord.xyz/shadowCoord.w; c.z += shadowBias;
     if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
@@ -371,6 +381,7 @@ float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity,
     vec2 o = pcssVogel(i, PCSS_FS, phi + 1.3)*fUV;
     s += step(c.z + dot(grad, o) - 0.0002, unpackRGBAToDepth(texture2D(shadowMap, c.xy + o))); }
   return mix(1.0, s/float(PCSS_FS), shadowIntensity*edgeK);
+#endif
 }
 #endif
 `;
@@ -6821,7 +6832,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 e';
+const BUILD = '2026-12-09 f';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
