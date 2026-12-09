@@ -180,3 +180,18 @@ Cam: "re-write the VR mode optimized for a quest 3 headset. Disregard what the l
 - 4x MSAA and foveation 0.25 as in 5.23.
 - Emulator: no errors, 438 draw calls, about 720k triangles a frame (both eyes + shadow pass) on the 50 ft patch. NOT yet measured on the real headset.
 - Step 2 (not done): the page's ink lines, hatching, haze and grade live in the full-screen post pass, which the headset does not run. Plan: rebuild them inside the materials (or a cheap per-eye pass if the frame rate allows). Tabletop still uses the old fused path.
+
+## The Quest 3 version (vr.js), started Dec 8 at headset build 6.0
+Cam: "put a bookmark in this and write the VR version of Token's Forest optimized and taking full advantage of effects with the quest 3. Start with the current iPad/desktop version".
+- **Bookmark:** branch `bookmark-2026-12-08` (commit 8c4ce32): page build 2026-12-08 b, headset 5.31, artifact version 1796778347-dfa7. (Tag pushes are refused by the proxy; use branches.)
+- **Split:** `site/vr.js` holds everything about how the forest is DRAWN on a Quest 3; `ar.js` is the shell (session, floor fallback, controls, card, talking, Gage's day, the patch and what is hidden) and calls `window.__vr` (`init(A, VER, Q3)`, `bench`, `off`, `glow`, `lamps`, `ground`). Quest 2 and the tabletop still use the old fused path in ar.js.
+- **What the measurements said** (logs 3XJEDR, VT6KTN, PGR5EK, Quest 3, 50 ft patch, night): plain surfaces 87 fps; page surfaces 15-21; the page's procedural ground alone is the big cost (62 with it hidden); real point lights per pixel cost about 20 fps; the page's night soft-shadow search is expensive, the plain filter nearly free.
+- **What vr.js does now:** every MeshStandard material gets a light Lambert twin (same color, map, vertex colors, alpha) + the page's surface picture (`userData.tri` set from PBRTEX, 3 lookups) + lamp light per vertex (6 brightest lit point lights, picked every frame; per pixel on the ground only); the page's ground is painted once from above into a 4096 px picture (repainted when the patch moves); sun/moon shadows with the plain filter, map redrawn every 4th frame; a halo sprite at each lamp and fire sized by intensity; 4x MSAA; a self-test once per build (key `forestVR1`) that keeps shadows if they hold 70 fps and sends the log. `#arpick=0..3` forces a setup, `#arbench` reruns the test, `#arlook=old` is the old fused look.
+- **Next, in order** (each needs a frame-rate reading from the real headset before the next):
+  1. Normal detail (bump) from the same surface pictures, where the frame rate allows.
+  2. The page's ink and paper look inside the surfaces: hatching in shade drawn in world space (stable in stereo), the paper tint and grade as a per-pixel curve (free).
+  3. Distance haze matched to the page; light shafts and dust motes as cheap sprites; fire sparks and embers.
+  4. Ink outlines on the two characters (inverted hull), then on near objects if there is room.
+  5. Wind sway back on plants (the light twins dropped the page's vertex sway).
+  6. Passthrough edge: the patch blending into the room instead of a hard rim.
+  7. Tabletop mode on the same path.
