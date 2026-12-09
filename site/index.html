@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=63"></script>
+<script src="world-loader.js?v=64"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -5768,6 +5768,12 @@ async function exportSnapshot(db, say){
   const docs = {}; let n = 0;
   for (const p of SNAP_DOCS){ const s = await one(db.doc(p)); if (s && s.exists) docs[p] = s.data(); say('Reading ' + (++n) + ' of ' + (SNAP_DOCS.length + SNAP_COLS.length) + '…'); }
   for (const c of SNAP_COLS){ const s = await one(db.collection(c)); if (s && s.docs) for (const d of s.docs) docs[c + '/' + d.id] = d.data(); say('Reading ' + (++n) + ' of ' + (SNAP_DOCS.length + SNAP_COLS.length) + '…'); }
+  // (12-09: the site's journals stopped at December 1 although the world was synced on the 7th. Reading a whole journal collection at once comes back cut short once it is large, oldest days first.
+  //  So every day from the first one to tomorrow is also read by its own name, six at a time, and whatever the collection read missed is filled in.)
+  { const days = []; for (let t = Date.parse('2026-11-06T00:00:00Z'), end = Date.now() + 864e5; t <= end; t += 864e5) days.push(new Date(t).toISOString().slice(0, 10));
+    const want = []; for (const c of ['diary', 'gagediary']) for (const d of days) if (!docs[c + '/' + d]) want.push(c + '/' + d); let got = 0;
+    for (let k = 0; k < want.length; k += 6){ await Promise.all(want.slice(k, k + 6).map(async p => { const s = await one(db.doc(p)); if (s && s.exists){ docs[p] = s.data(); got++; } })); say('Reading the journals, ' + Math.min(want.length, k + 6) + ' of ' + want.length + ' days…'); }
+    try { __ev('sync', 'journal days read one by one: ' + got + ' found of ' + want.length + ' missing from the collection read'); } catch {} }
   return JSON.stringify({exportedAt:new Date().toISOString(), docs}); }
 function addExportBtn(){ const host = document.getElementById('btns'); if (!host || document.getElementById('exportBtn')) return;
   const b = document.createElement('button'); b.className = 'btn light'; b.id = 'exportBtn'; b.textContent = 'Sync to tokensforest.com'; host.appendChild(b);
@@ -6832,7 +6838,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 g';
+const BUILD = '2026-12-09 h';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
