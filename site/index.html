@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=56"></script>
+<script src="world-loader.js?v=57"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -3464,10 +3464,10 @@ function motionPose(dt, t){
     ik.leg[sd].noFix = hang;   // legs hanging off a seat can't reach his body: the self-collision guard only made the knees hunt from side to side, which twisted the feet
     solveLimb(P['Leg' + sd], P['Shin' + sd], ik.leg[sd], P['Leg' + sd].position, toT(foot), pole.normalize());
     if (!hang){ // never let a foot sink into the ground: measure the posed foot and lift the target by what's under the surface
-      P['Shin' + sd].updateMatrixWorld(true); const fb = (window.__fb ||= new THREE.Box3()).setFromObject(P['Shin' + sd], true), fc = fb.getCenter(new THREE.Vector3()), under = G(fc.x, fc.z) - fb.min.y;
+      P['Shin' + sd].updateMatrixWorld(true); const fb = fastBox(P['Shin' + sd], (window.__fb ||= new THREE.Box3())), fc = fb.getCenter(new THREE.Vector3()), under = G(fc.x, fc.z) - fb.min.y;
       if (under > 0.002){ foot.y += under + 0.001; solveLimb(P['Leg' + sd], P['Shin' + sd], ik.leg[sd], P['Leg' + sd].position, toT(foot), pole.normalize()); }
       if (deskFeet && DESK.baseR) for (let k = 0; k < 3; k++){ // and never into the table's drum: measure the posed foot against it and draw the ankle back by the overlap
-        P['Shin' + sd].updateMatrixWorld(true); fb.setFromObject(P['Shin' + sd], true); let deep = 0, ax = 0, az = 0;
+        P['Shin' + sd].updateMatrixWorld(true); fastBox(P['Shin' + sd], fb); let deep = 0, ax = 0, az = 0;
         for (const X of [fb.min.x, fb.max.x]) for (const Z of [fb.min.z, fb.max.z]){ const d = Math.hypot(X - TABLE.x, Z - TABLE.z), pen = DESK.baseR + 0.012 - d; if (pen > deep){ deep = pen; ax = (X - TABLE.x)/(d || 1); az = (Z - TABLE.z)/(d || 1); } }
         if (deep < 0.002) break; foot.x += ax*deep; foot.z += az*deep; solveLimb(P['Leg' + sd], P['Shin' + sd], ik.leg[sd], P['Leg' + sd].position, toT(foot), pole.normalize()); } } }
   // ---------- arms
@@ -3639,7 +3639,7 @@ function animateToken(dt, t){
     if (!tok.sleepT || (tok.sleepT = tok.sleepT - 1) <= 0){ tok.sleepT = 20; token.updateMatrixWorld(true);
       const bb = (window.__sleepBox ||= new THREE.Box3()).makeEmpty();   // only what is really showing: hidden tools and props parked out of sight on him must not count, or he gets hoisted up as if buried
       P.Torso.traverse(o => { if (!o.isMesh) return; for (let q = o; q && q !== P.Torso.parent; q = q.parent) if (!q.visible) return; bb.expandByObject(o, true); });
-      if (bb.isEmpty()) bb.setFromObject(P.Torso, true); const c = bb.getCenter(new THREE.Vector3());
+      if (bb.isEmpty()) fastBox(P.Torso, bb); const c = bb.getCenter(new THREE.Vector3());
       const skip = new Set(Object.values(CH).map(q => q.group)), now = performance.now();
       if (!window.__sleepSurf || now - window.__sleepSurfT > 10000){ window.__sleepSurfT = now; const out = [];
         scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || !o.visible) return; for (let p = o; p; p = p.parent) if (skip.has(p)) return;
@@ -3657,7 +3657,7 @@ function animateToken(dt, t){
     token.position.y += tok.sleepDyS; }
   if (!asleep && !(tok.seatH && !tok.walking && (tok.pose === 'sit' || tok.pose === 'read')) && P.LegL && P.LegR){
     token.updateMatrixWorld(true); const bb = (window.__footBox ||= new THREE.Box3()), b2 = (window.__footBox2 ||= new THREE.Box3());
-    bb.setFromObject(P.LegL, true); b2.setFromObject(P.LegR, true);
+    fastBox(P.LegL, bb); fastBox(P.LegR, b2);
     const cL = bb.getCenter(new THREE.Vector3()), cR = b2.getCenter(new THREE.Vector3()), dy = Math.max(G(cL.x, cL.z) - bb.min.y, G(cR.x, cR.z) - b2.min.y);   // each foot against the ground right under it
     let dyS = dy;
     if (!tok.walking && (tok.pose === 'sit' || tok.pose === 'read')){ // sitting on the ground: he rests on his seat, not propped up by a foot tucked under him
@@ -3679,7 +3679,7 @@ function animateToken(dt, t){
         token.updateMatrixWorld(true); } }
     const fb = (window.__plantBox ||= new THREE.Box3());
     for (const sd of ['L', 'R']){ const shn = P['Shin' + sd], lg = P['Leg' + sd], w = shn.localToWorld(CH[WHO]['sole' + sd].clone());
-      fb.setFromObject(shn, true); const fc = fb.getCenter(new THREE.Vector3()), need = Math.max(G(w.x, w.z) + 0.006 - w.y, G(fc.x, fc.z) + 0.004 - fb.min.y);   /* the whole foot, not just the middle of its sole: with his legs out in front his feet stand upright, and it was the heel edge of the boot that sank */
+      fastBox(shn, fb); const fc = fb.getCenter(new THREE.Vector3()), need = Math.max(G(w.x, w.z) + 0.006 - w.y, G(fc.x, fc.z) + 0.004 - fb.min.y);   /* the whole foot, not just the middle of its sole: with his legs out in front his feet stand upright, and it was the heel edge of the boot that sank */
       const rg = ik2.leg[sd]; rg.plant = need > 0.004 || (rg.plant && need > -0.015);   /* once a foot is being held on the ground it stays held until it is clearly above it: no switching on and off at the surface */
       if (rg.plant){ w.y += Math.max(need, 0); const Tl = P.Torso.worldToLocal(w), kn = P.Torso.worldToLocal(shn.getWorldPosition(new THREE.Vector3())).sub(lg.position);   /* the knee stays on the side the motion put it: only the foot is lifted, so the leg never jumps to another pose */
         if (kn.lengthSq() < 1e-8) kn.set(sd === 'L' ? 0.5 : -0.5, 0.2, 1); if (gsit) kn.set(sd === 'L' ? 0.15 : -0.15, 1, 0.3);   /* legs out on the ground: the knee points up. Lifting the foot swings the hip-to-ankle line above where the knee was, so 'the side it was on' is then underneath, and the knees bent backward */ const q0 = lg.quaternion.clone(); rg.snap = true; solveLimb(lg, shn, rg, lg.position, Tl, kn.normalize()); rg.snap = false; (window.__plantDbg ||= []).push([sd, +need.toFixed(4), +(q0.angleTo(lg.quaternion)).toFixed(3)]); if (window.__plantDbg.length > 400) window.__plantDbg.splice(0, 200); } } } }   /* (this correction lands in full every frame: it is not eased like an ordinary limb move, or the pose it corrects would win) */
@@ -4583,6 +4583,21 @@ function itemAt(T){
 const FIRE_MS = 150*60000;
 function eventTime(tl, i){ const w = walkMsOf(tl, i).ms; const it = tl[i]; return it.s + w + (it.e - it.s - w) * (it.event === 'bank_fire' ? 0.06 : 0.35); }
 const TF_AT = /\b(his|the|own) (fed |low |small |young |morning |evening )?(fire|coals|embers|flames?)\b|\bfirelight\b|\bby the fire\b|\bat the ring\b|\bover the (fire|coals|flames?)\b|\broast(s|ing|ed)?\b/, TF_NOT = /\bcold\b|\bdead\b|\bgr[ae]y\b|unlit|no fire|gone out/, TF_OTHER = /(fire|smoke|glow|light|flames?|coals)('s)? (burning |going |rising |showing |still )?(across|on the far|over the water|on the other|past the (water|creek)|over there)|across (the )?(water|creek|stream)[^,.;]{0,28}\b(fire|smoke|glow|flames?)|\b(far|other) (bank|side|shore)('s)? (fire|smoke|glow)|\bfar fire\b|\b(stranger|long one|gage)'?s (own )?(fire|smoke|coals|flames?|fire ?pit)/g;
+/* (12-08, measured on the Quest 3 over USB: 13% of every frame went to Box3.setFromObject(limb, true), which walks every vertex of a limb several times a frame to keep feet out of the ground.)
+   fastBox gives the same box from each shape's outermost points in 48 directions, found once per geometry: a few dozen points in place of thousands. Shapes that bend (skinned, morphed) still take the full walk. */
+const SUP_DIRS = (() => { const n = 48, a = new Float32Array(n*3), g = Math.PI*(3 - Math.sqrt(5)); for (let i = 0; i < n; i++){ const y = 1 - 2*(i + 0.5)/n, r = Math.sqrt(1 - y*y), t = g*i; a[i*3] = Math.cos(t)*r; a[i*3 + 1] = y; a[i*3 + 2] = Math.sin(t)*r; } return a; })();
+function supportPts(g){ let sp = g.userData.__sp; if (sp) return sp; if (!g.attributes.position.count) return (g.userData.__sp = new Float32Array(0)); const P = g.attributes.position, n = P.count, K = SUP_DIRS.length/3, best = new Float32Array(K).fill(-Infinity), bi = new Int32Array(K);
+  for (let i = 0; i < n; i++){ const x = P.getX(i), y = P.getY(i), z = P.getZ(i); for (let k = 0; k < K; k++){ const d = x*SUP_DIRS[k*3] + y*SUP_DIRS[k*3 + 1] + z*SUP_DIRS[k*3 + 2]; if (d > best[k]){ best[k] = d; bi[k] = i; } } }
+  const set = [...new Set(bi)]; sp = new Float32Array(set.length*3); set.forEach((i, j) => { sp[j*3] = P.getX(i); sp[j*3 + 1] = P.getY(i); sp[j*3 + 2] = P.getZ(i); }); g.userData.__sp = sp; return sp; }
+const _fbV = new THREE.Vector3();
+function fastBox(obj, box){ box.makeEmpty();
+  const go = o => { o.updateWorldMatrix(false, false);
+    if (o.isMesh && o.geometry && o.geometry.attributes.position){ const g = o.geometry;
+      if (o.isSkinnedMesh || o.isInstancedMesh || (g.morphAttributes && g.morphAttributes.position)) box.expandByObject(o, true);
+      else { const sp = supportPts(g), m = o.matrixWorld; for (let i = 0; i < sp.length; i += 3) box.expandByPoint(_fbV.set(sp[i], sp[i + 1], sp[i + 2]).applyMatrix4(m)); return void o.children.forEach(go); } return; }
+    o.children.forEach(go); };
+  go(obj); return box; }
+window.__fastBox = fastBox;
 function fireAt(T){
   const tl = timeline(); let lit = null, out = null;
   tl.forEach((it, i) => {
@@ -4601,7 +4616,10 @@ function fireAt(T){
   return {flame, embers, next};
 }
 
-function fireAll(T){ if (window.__fireForce) return window.__fireForce; const w = WHO; use('token'); let r = fireAt(T); use(w); if (window.__fireSay === 'token' && RP.on && RP.narr) r = {...r, flame:Math.max(r.flame, 0.9), embers:1};   /* and when the narrator says 'by the fire', there is a fire */
+function fireAll(T){ if (window.__fireForce) return window.__fireForce;
+  { const c = fireAll.c, at = performance.now(), nr = !!(RP.on && RP.narr); if (c && at - c.at < 320 && Math.abs(T - c.T) < 4000 && c.say === window.__fireSay && c.nr === nr) return c.r;   /* (12-08, measured on the Quest 3: reading his whole day every frame to see whether his fire burns took 8% of the frame; the answer is kept for a third of a second) */
+    const r0 = fireAll0(T); fireAll.c = {r:r0, at, T, say:window.__fireSay, nr}; return r0; } }
+function fireAll0(T){ const w = WHO; use('token'); let r = fireAt(T); use(w); if (window.__fireSay === 'token' && RP.on && RP.narr) r = {...r, flame:Math.max(r.flame, 0.9), embers:1};   /* and when the narrator says 'by the fire', there is a fire */
   return r; }
 
 /* ------------------------------------------------------------------ weather
@@ -6802,7 +6820,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-08 b';
+const BUILD = '2026-12-09 a';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

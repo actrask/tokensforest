@@ -8,7 +8,7 @@
   /* (5.27) the first test (log 3XJEDR) showed the page's surface shaders are the cost: 21 fps with shadows and lamps off, 87 with plain surfaces. This round measures which part of them,
      and tries a first set of light surfaces: the same colors, pictures and lights, computed the cheap way. Columns: name, surfaces (0 page, 1 light), ground (0 page, 1 light, 2 hidden),
      environment light, page patches stripped, sun shadows, lamps, usable (0 = measuring only). */
-  var NB = [['lamps and sun shadows', 1, 1, 1, 0, 1, 1, 1, 0.25], ['lamps and sun shadows, softer view edges', 1, 1, 1, 0, 1, 1, 1, 0.6], ['lamps, no sun shadows, softer view edges', 1, 1, 1, 0, 0, 1, 1, 0.6], ['no lamps, no shadows (measuring only)', 1, 1, 1, 0, 0, 0, 0, 0.25]], NBKEY = 'forestVR1';
+  var NB = [['lamps and sun shadows', 1, 1, 1, 0, 1, 1, 1, 0], ['lamps and sun shadows (second reading)', 1, 1, 1, 0, 1, 1, 1, 0], ['lamps, no sun shadows', 1, 1, 1, 0, 0, 1, 1, 0], ['no lamps, no shadows (measuring only)', 1, 1, 1, 0, 0, 0, 0, 0]]   /* (6.1: no softening at the edges of the view: over USB, 0, 0.25 and 0.6 all gave 83-84 fps; the graphics chip is not the limit) */, NBKEY = 'forestVR2';
   /* (5.29) log PGR5EK: shadows are nearly free now, lamps are the cost (66 fps without, about 43 with): each lamp was worked out for every pixel of every leaf and blade, hidden ones too.
      Lamp light on the light surfaces is now worked out at the corners of each shape and blended across it; only the ground, where the pool of light shows, still does it per pixel. The real lamps are switched off for these surfaces. */
   var LAMP_U = null, LAMP_N = 6, LAMP_GLSL = 'uniform vec3 lampP[6]; uniform vec3 lampC[6]; uniform vec2 lampD[6];\n',
@@ -83,7 +83,7 @@
     if (A.lt && A.lt.amb){ if (A.lt.hemi === undefined){ A.lt.hemi = null; A.K.scene.traverse(function(o){ if (o.isHemisphereLight && !A.lt.hemi) A.lt.hemi = o; }); } if (A.lt.hemi){ A.lt.amb.intensity = 0.3*A.lt.hemi.intensity/1.25; A.lt.amb.color.copy(A.lt.hemi.color); } }   /* (the fill goes with the sky's own light through the day) */
     if (nb.done || !A.bake || A.rebake || A.grab || now - A.lastBake < 4000) return;
     if (nb.saved){ nbApply(NB[nb.saved.pick]); nb.done = true; A.nbMsg = 'Using: ' + NB[nb.saved.pick][0] + ' (' + nb.saved.fps + ' fps when measured)'; return; }
-    if (nb.i < 0 || now - nb.t0 > 5500){
+    if (nb.i < 0 || now - nb.t0 > (nb.i === 0 ? 11000 : 5500)){
       if (nb.i >= 0){ var fps = nb.n/Math.max(0.001, (now - nb.t1)/1000); nb.res.push([NB[nb.i][0], Math.round(fps), A.msAll ? +A.msAll.toFixed(1) : null]); window.__ev && window.__ev('ar', 'bench ' + NB[nb.i][0] + ': ' + Math.round(fps) + ' fps' + (A.msAll ? ', processor ' + A.msAll.toFixed(1) + ' ms' : '')); }
       nb.i++;
       if (nb.i >= NB.length){ var f = function(i){ return nb.res[i][1]; }, pick = f(0) >= 70 ? 0 : f(1) >= 70 ? 1 : f(2) >= 70 ? 2 : (f(1) > f(0) + 3 ? (f(2) > f(1) + 8 ? 2 : 1) : (f(2) > f(0) + 8 ? 2 : 0));   /* (the first that holds 70; if none does, shadows are given up only for a clear gain; lamps always stay) */
@@ -93,7 +93,7 @@
         if (window.__sendLog) try { window.__sendLog(function(h){ var m = /<b[^>]*>([A-Z0-9]{4,8})<\/b>/.exec(String(h)); if (m) A.nbMsg += ' · log ' + m[1]; }); } catch (e) {}
         return; }
       nbApply(NB[nb.i]); nb.t0 = now; nb.t1 = 0; nb.n = 0; A.nbMsg = 'Measuring ' + (nb.i + 1) + ' of ' + NB.length + ': ' + NB[nb.i][0]; }
-    else if (now - nb.t0 > 3000){ if (!nb.t1) nb.t1 = now; else nb.n++; } }   /* (three seconds to settle: the first setup was measured while shaders were still being prepared) */
+    else if (now - nb.t0 > (nb.i === 0 ? 8500 : 3000)){ if (!nb.t1) nb.t1 = now; else nb.n++; } }   /* (6.1: the first setup waits 8.5 s: over USB its reading of 27 fps turned out to be the ground being painted and shaders prepared, 70 ms a frame of processor)   /* (three seconds to settle: the first setup was measured while shaders were still being prepared) */
 
   window.__vr = {init:function(a, ver, q3){ A = a; VER = ver; Q3 = q3; LAMP_U = null; }, bench:natBench, off:nbOff, glow:glowTick, lamps:lampTick, ground:groundBake};
 })();
