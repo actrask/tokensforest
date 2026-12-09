@@ -14,13 +14,27 @@
   var LAMP_U = null, LAMP_N = 6, LAMP_GLSL = 'uniform vec3 lampP[6]; uniform vec3 lampC[6]; uniform vec2 lampD[6];\n',
       LAMP_AT = 'float at = 1.0/max(pow(d, lampD[i].y), 0.01); if (lampD[i].x > 0.0){ float q = d/lampD[i].x; q = clamp(1.0 - q*q*q*q, 0.0, 1.0); at *= q*q; }';
   function lampU(){ if (!LAMP_U){ var T = A.K.THREE; var mk = function(C){ var a = []; for (var i = 0; i < LAMP_N; i++) a.push(new C()); return a; }; LAMP_U = {lampP:{value:mk(T.Vector3)}, lampC:{value:mk(T.Vector3)}, lampD:{value:mk(T.Vector2)}}; } return LAMP_U; }
+  function lampIn(sh){ sh.vertexShader = LAMP_GLSL + 'varying vec3 vLamp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n { vLamp = vec3(0.0); vec3 nV = normalize(transformedNormal);\n for (int i = 0; i < 6; i++){ vec3 lv = (viewMatrix * vec4(lampP[i], 1.0)).xyz - mvPosition.xyz; float d = length(lv); float nl = dot(nV, lv/max(d, 1e-4));\n#ifdef DOUBLE_SIDED\n nl = abs(nl)*0.85;\n#else\n nl = max(nl, 0.0);\n#endif\n ' + LAMP_AT + ' vLamp += lampC[i]*(nl*at); } }');
+    sh.fragmentShader = 'varying vec3 vLamp;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse += vLamp * diffuseColor.rgb * RECIPROCAL_PI;'); }
+  /* (6.2, Cam: "the fire source light doesn't illuminate Gage or any of the geo objects around it except for the ground". Counted on the headset over USB: 561 of the 592 objects drawn, the characters among them,
+     carry the page's plain surfaces, and the lamp light was only written into the 26 that carry its heavy ones. Now every plain surface takes it too, added after whatever the page itself writes into that surface, and taken out again on leaving. */
+  var LC_IDS = new Map();
+  function lampChain(m){ if (m.__lc) return; var P = A.K.THREE.Material.prototype, U = lampU(), ownO = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'), ownK = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey'), prev = m.onBeforeCompile !== P.onBeforeCompile ? m.onBeforeCompile : null, pk = m.customProgramCacheKey;
+    var ps = prev ? String(prev) : '', id = LC_IDS.get(ps); if (id == null) LC_IDS.set(ps, id = LC_IDS.size); m.__lc = [m.onBeforeCompile, pk, ownO, ownK];
+    m.onBeforeCompile = function(sh, r){ if (prev) prev.call(m, sh, r); if (sh.vertexShader.indexOf('#include <project_vertex>') < 0 || sh.fragmentShader.indexOf('#include <lights_fragment_end>') < 0 || sh.vertexShader.indexOf('vLamp') >= 0) return;
+      sh.uniforms.lampP = U.lampP; sh.uniforms.lampC = U.lampC; sh.uniforms.lampD = U.lampD; lampIn(sh); };
+    m.customProgramCacheKey = function(){ return (ownK ? pk.call(m) : '') + '|vr-lamp6-' + id; }; m.needsUpdate = true; }
+  function lampSweep(on){ var lt = A.lt; if (!lt) return; var ch = lt.chained || (lt.chained = new Set());
+    if (!on){ ch.forEach(function(m){ var c = m.__lc; if (!c) return; if (c[2]) m.onBeforeCompile = c[0]; else delete m.onBeforeCompile; if (c[3]) m.customProgramCacheKey = c[1]; else delete m.customProgramCacheKey; m.__lc = null; m.needsUpdate = true; }); ch.clear(); return; }
+    var lites = lt.lites || (lt.lites = new Set()); lt.map.forEach(function(L){ lites.add(L); });
+    A.K.scene.traverse(function(o){ if (!o.isMesh || !o.material) return; var ms = Array.isArray(o.material) ? o.material : [o.material]; for (var i = 0; i < ms.length; i++){ var m = ms[i]; if (!m || m.__lc || !(m.isMeshLambertMaterial || m.isMeshPhongMaterial) || m === lt.gmat || lites.has(m)) continue; lampChain(m); ch.add(m); } }); }
+  function vrTick(now){ if (!A || !A.natOn || !A.lt) return; var on = !!(A.nbCur && A.nbCur[1]); if (on && now > (A.lsNext || 0)){ A.lsNext = now + 3000; lampSweep(true); } }
   function lampPatch(m, ground, src){ var U = lampU(), K = A.K, set = !ground && src && src.userData && src.userData.tri, T = set && K.PBRTEX && K.PBRTEX.get(set); m.onBeforeCompile = function(sh){ sh.uniforms.lampP = U.lampP; sh.uniforms.lampC = U.lampC; sh.uniforms.lampD = U.lampD;
       if (ground){ sh.uniforms.gTex = A.lt.gU.gTex; sh.uniforms.gO = A.lt.gU.gO; sh.uniforms.gS = A.lt.gU.gS;
         sh.vertexShader = 'varying vec2 vGW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vGW = (modelMatrix * vec4(transformed, 1.0)).xz;');
         sh.fragmentShader = LAMP_GLSL + 'uniform sampler2D gTex; uniform vec2 gO; uniform float gS; varying vec2 vGW;\n' + sh.fragmentShader.replace('#include <map_fragment>', '{ vec2 guv = (vGW - gO)/gS; diffuseColor.rgb *= texture2D(gTex, vec2(guv.x, 1.0 - guv.y)).rgb; }')
           .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n for (int i = 0; i < 6; i++){ vec3 lv = (viewMatrix * vec4(lampP[i], 1.0)).xyz + vViewPosition; float d = length(lv); float nl = max(dot(normal, lv/max(d, 1e-4)), 0.0); ' + LAMP_AT + ' reflectedLight.directDiffuse += lampC[i]*(nl*at) * diffuseColor.rgb * RECIPROCAL_PI; }'); }
-      else { sh.vertexShader = LAMP_GLSL + 'varying vec3 vLamp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n { vLamp = vec3(0.0); vec3 nV = normalize(transformedNormal);\n for (int i = 0; i < 6; i++){ vec3 lv = (viewMatrix * vec4(lampP[i], 1.0)).xyz - mvPosition.xyz; float d = length(lv); float nl = dot(nV, lv/max(d, 1e-4));\n#ifdef DOUBLE_SIDED\n nl = abs(nl)*0.85;\n#else\n nl = max(nl, 0.0);\n#endif\n ' + LAMP_AT + ' vLamp += lampC[i]*(nl*at); } }');
-        sh.fragmentShader = 'varying vec3 vLamp;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse += vLamp * diffuseColor.rgb * RECIPROCAL_PI;');
+      else { lampIn(sh);
         if (T && T.map){   /* (6.0) the page's own surface picture for this material (bark, wood, rock, cloth, moss, metal), laid on from three sides as the page does: three lookups a pixel in place of the page's nine */
           sh.uniforms.tA = {value:T.map}; sh.uniforms.tS = {value:1/(src.userData.triScale || (K.TRI_SCALE && K.TRI_SCALE[set]) || 1)}; sh.uniforms.tC = {value:set === 'wood' ? 1.12 : 1.0};
           sh.vertexShader = 'attribute float gv; varying float vGv; varying vec3 vTriP; varying vec3 vTriN;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 tp = vec4(transformed, 1.0); vec3 tn = objectNormal;\n#ifdef USE_INSTANCING\n tp = instanceMatrix * tp; tn = mat3(instanceMatrix) * tn;\n#endif\n vGv = gv; vTriP = (modelMatrix * tp).xyz; vTriN = normalize(mat3(modelMatrix) * tn); }');
@@ -71,7 +85,8 @@
       if (on && !m.__st){ m.__st = [m.onBeforeCompile, m.customProgramCacheKey]; m.onBeforeCompile = P.onBeforeCompile; m.customProgramCacheKey = function(){ return 'ar-strip'; }; m.needsUpdate = true; }
       else if (!on && m.__st){ m.onBeforeCompile = m.__st[0]; m.customProgramCacheKey = m.__st[1]; m.__st = null; m.needsUpdate = true; } }); }
   function nbApply(c){ var K = A.K, T = K.THREE; A.lt = A.lt || {map:new Map(), save:new Map(), gv:new Map(), std:new Set()}; if (c[2] === 1) groundBake();
-    liteSet(!!c[1], c[2]); stripSet(!!c[4]);
+    if (window.__btAll) window.__btAll(false);   /* (6.2: the page's joined objects are parted before surfaces are swapped, and join again by themselves) */
+    liteSet(!!c[1], c[2]); lampSweep(!!c[1]); stripSet(!!c[4]);
     if (A.envSave === undefined) A.envSave = K.scene.environment; K.scene.environment = c[3] ? A.envSave : null;
     K.sun.castShadow = !!c[5]; if (c[5]) K.sun.shadow.needsUpdate = true; A.natLamps = !!c[6]; A.test = 0; A.nbCur = c; if (c[8] != null && !/[#&]arfov=/.test(location.hash)){ try { K.renderer.xr.setFoveation(c[8]); A.fov = c[8]; } catch (e) {} }
     var sh = K.sun.shadow; if (c[1] && !A.radSave){ A.radSave = [sh.radius]; Object.defineProperty(sh, 'radius', {get:function(){ return 1; }, set:function(v){ A.radSave[0] = v; }, configurable:true}); }   /* (light surfaces: the sun's and moon's shadows take the plain filter, a few lookups, in place of the page's soft-shadow search at night) */
@@ -95,5 +110,5 @@
       nbApply(NB[nb.i]); nb.t0 = now; nb.t1 = 0; nb.n = 0; A.nbMsg = 'Measuring ' + (nb.i + 1) + ' of ' + NB.length + ': ' + NB[nb.i][0]; }
     else if (now - nb.t0 > (nb.i === 0 ? 8500 : 3000)){ if (!nb.t1) nb.t1 = now; else nb.n++; } }   /* (6.1: the first setup waits 8.5 s: over USB its reading of 27 fps turned out to be the ground being painted and shaders prepared, 70 ms a frame of processor)   /* (three seconds to settle: the first setup was measured while shaders were still being prepared) */
 
-  window.__vr = {init:function(a, ver, q3){ A = a; VER = ver; Q3 = q3; LAMP_U = null; }, bench:natBench, off:nbOff, glow:glowTick, lamps:lampTick, ground:groundBake};
+  window.__vr = {init:function(a, ver, q3){ A = a; VER = ver; Q3 = q3; LAMP_U = null; A.lsNext = 0; }, bench:natBench, off:function(){ lampSweep(false); nbOff(); }, glow:glowTick, lamps:lampTick, ground:groundBake, join:vrTick};
 })();

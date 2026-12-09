@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.1';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.2';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -186,7 +186,7 @@
     if (!S.at || fromC > 0.8*R || (fromAt > 1.5 && S.still >= 1.6)) S.fade = {ph:'out', t:now, G:{x:G.x, z:G.z}, face:face}; }
   function start(mode){
     var K = window.__arKit; if (!K || A.on || A.session) return;
-    A.mode = mode === 'walk' ? 'walk' : 'table'; A.K = K; A.upmS = upm(); A.natOn = A.mode === 'walk' && (/[#&]arlook=page/.test(location.hash) || (Q3 && !/[#&]arlook=old/.test(location.hash)));   /* (5.25, Cam 12-06: on Quest 3, Into the Forest shows the page's own scene: its real objects, materials, ground and sun shadows, not the fused low-detail copy made for the Quest 2; #arlook=old brings that back, #arlook=page forces the new one on any headset) */
+    window.__btVR = false; A.mode = mode === 'walk' ? 'walk' : 'table'; A.K = K; A.upmS = upm(); A.natOn = A.mode === 'walk' && (/[#&]arlook=page/.test(location.hash) || (Q3 && !/[#&]arlook=old/.test(location.hash)));   /* (5.25, Cam 12-06: on Quest 3, Into the Forest shows the page's own scene: its real objects, materials, ground and sun shadows, not the fused low-detail copy made for the Quest 2; #arlook=old brings that back, #arlook=page forces the new one on any headset) */
     if (A.mode === 'walk' && adminKey()){ try { A.preCtx = new (window.AudioContext || window.webkitAudioContext)(); A.preCtx.resume(); } catch (e) { A.preCtx = null; } }   // (sound may only start from this tap)
     if (btn) btn.disabled = true; if (btnW) btnW.disabled = true;
     clearTimeout(idle.timer);
@@ -252,7 +252,7 @@
   }
   function stop(){
     var K = A.K; if (!K) return; var r = K.renderer, s = A.save;
-    A.on = false; window.__arDraw = null; window.__arMark = null;
+    A.on = false; window.__arDraw = null; window.__arMark = null; window.__btVR = false;
     visitSend(true); A.visit = null; aurOff(); A.face = null; talkOff();
     if (A.story){ try { window.__forest.stop(); } catch (e) {} A.story = null; } WALK.x = WALK0.x; WALK.z = WALK0.z; if (A.veil){ if (A.veil.parent) A.veil.parent.remove(A.veil); A.veil.geometry.dispose(); A.veil.material.dispose(); A.veil = null; }
     try { r.setAnimationLoop(null); } catch (e) {}
@@ -384,6 +384,7 @@
   }
   function bake(){
     var K = A.K, T = K.THREE, B0 = bounds(), tier = TIERS[A.tier], S = scaleS(B0), rMin = walk() ? 0.004 : tier.rMin*S, t0 = performance.now();
+    if (window.__btAll) window.__btAll(false);   /* (6.2: the page's joined objects are parted before the patch is worked out again, so each object's own layer is the one remembered; they join again a few seconds later) */
     unbake(); K.scene.updateMatrixWorld(true);
     var live = new Set(); for (var id in K.CH){ var gch = K.CH[id].group; if (gch) gch.traverse(function(o){ live.add(o); }); }
     var hidden = new Map(), src = [], sph = new T.Sphere(), box = new T.Box3(), nV = [0, 0], nI = [0, 0], skipped = 0;
@@ -839,7 +840,7 @@
     if (!A.fog){ A.fog = new T.Fog(0xffffff, 1, 2); }   // atmosphere: the page's own haze color, laid across the depth of the table (the far side reads farther away)
     K.scene.fog = A.fog;
     for (var li = 0; li < A.save.lit.length; li++){ var lp = A.save.lit[li]; lp[0].visible = !!(A.natOn && A.natLamps !== false && lp[2] && lp[0].intensity > 0.001 && !(A.nbCur && A.nbCur[1])); }
-    if (A.natOn){ A.shN = (A.shN | 0) + 1; if (A.shN % (A.radSave ? 4 : 2) === 0 && K.sun.castShadow) K.sun.shadow.needsUpdate = true; natBench(now); if (A.lt && A.lt.gKey && A.nbCur && A.nbCur[2] === 1 && A.bake && !A.rebake) groundBake(); glowTick(); lampTick(); }   /* (page look: the sun's shadow map is redrawn every other frame) */
+    if (A.natOn){ A.shN = (A.shN | 0) + 1; if (A.shN % (A.radSave ? 4 : 2) === 0 && K.sun.castShadow) K.sun.shadow.needsUpdate = true; natBench(now); if (A.lt && A.lt.gKey && A.nbCur && A.nbCur[2] === 1 && A.bake && !A.rebake) groundBake(); glowTick(); lampTick(); if (window.__vr && window.__vr.join) window.__vr.join(now); window.__btVR = !/[#&]arjoin=0/.test(location.hash); }   /* (page look: the sun's shadow map is redrawn every other frame) */
     // one light throws shadows over the whole table, refreshed now and then (the forest is still; only two small figures move)
     var sd = K.sunDir; K.sun.position.set(B0.cx + sd.x*90, sd.y*90, B0.cz + sd.z*90); K.sun.target.position.set(B0.cx, 0, B0.cz); K.sun.target.updateMatrixWorld();
     relightStep(now);

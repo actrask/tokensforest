@@ -223,7 +223,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=57"></script>
+<script src="world-loader.js?v=58"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6756,7 +6756,8 @@ function frame(){
   }
   if (arMk) arMk('the page panels and sound');
   if (!window.__arKit) window.__arKit = {OBST, PBRTEX, TRI_SCALE, THREE, renderer, scene, camera, controls, frame, post, sun, sunDir, hemi, FREE, DIR, RP, PEEK, G, fence, CH, OCC, CAVE, patchRim, WORLD_MUL, resize, WX_LEAVES};   // the AR table view (ar.js, public site only) works through this
-  if (window.__arDraw && BT.list.length) btAll(false);   // (a headset fuses the forest its own way: the page's merged batches are taken apart first)
+  if (window.__arDraw && !window.__btVR && BT.list.length) btAll(false);   // (a headset fuses the forest its own way: the page's merged batches are taken apart first)
+  if (window.__arDraw && window.__btVR) batchTick();
   if (window.__arDraw && window.__arDraw(dt, t, dayAmt)) return;   // while a headset is showing the forest, ar.js draws the frame itself and calls for the next one
   batchTick(); if ((window.__gsT = (window.__gsT || 0) + 1) % 30 === 1) grassShadowTick();
   // pass 1 color+depth, pass 2 normals, pass 3 pencil
@@ -6820,7 +6821,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 a';
+const BUILD = '2026-12-09 b';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
@@ -6930,7 +6931,8 @@ function btPass(snap){ const t0 = performance.now(), skip = btSkip(), sigs = new
   BT.ms += performance.now() - t0; BT.made += n; }
 function btAll(off){ for (const b of BT.list.slice()){ scene.remove(b.mesh); b.mesh.geometry.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; } BT.list.length = 0; if (off) BT.on = false; }
 window.__btAll = btAll;
-function batchTick(){ if (window.__arDraw){ if (BT.list.length) btAll(false); return; } if (!BT.on || !PROPS_READY || !window.__pbrDone) return;
+function batchTick(){ const vr = !!(window.__arDraw && window.__btVR);   // (the Quest 3 look draws the page's own objects, so they are joined there too: measured over USB, half of each frame was the processor sending objects one at a time)
+  if (window.__arDraw && !vr){ if (BT.list.length) btAll(false); return; } if (!(BT.on || vr) || !PROPS_READY || (!window.__pbrDone && !vr)) return;
   const now = performance.now();
   if (!BT.snap){ if (now - BT.passT > (BT.list.length ? 30000 : 3000)){ BT.snap = btSnap(); BT.snapT = now; } }   // what stands still for four seconds is merged; looked at again every half minute for things that loaded late
   else if (now - BT.snapT > 4000){ btPass(BT.snap); BT.snap = null; BT.passT = now; }
