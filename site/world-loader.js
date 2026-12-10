@@ -44,7 +44,7 @@
   window.claude = { use: function(n){ return n === 'db' ? ready : Promise.resolve(null); } };
   var st = document.createElement('style'); st.textContent = '#openNote,#exportBtn{display:none!important} #welcome .hero{display:block;margin:0 auto 10px;max-height:34vh;max-width:100%;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.25)}'; document.head.appendChild(st);
   var nt = document.createElement('script'); nt.src = 'notes.js?v=1'; nt.defer = true; document.head.appendChild(nt);   // Cam's notes (owner devices only)
-  var lt = document.createElement('script'); lt.src = 'letters.js?v=1'; lt.defer = true; document.head.appendChild(lt);   // notes from visitors: read by anyone, written after a Google sign-in, approved by the keeper
+  var lt = document.createElement('script'); lt.src = 'letters.js?v=2'; lt.defer = true; document.head.appendChild(lt);   // notes from visitors: read by anyone, written after a Google sign-in, approved by the keeper
   var vq = document.createElement('script'); vq.src = 'vr.js?v=670'; document.head.appendChild(vq);   // the Quest 3 version: how the forest is drawn in the headset
   var pn = document.createElement('script'); pn.src = 'paint.js?v=11'; pn.defer = true; document.head.appendChild(pn);   // "His paintings"
   var ps = document.createElement('script'); ps.src = 'present.js?v=6'; ps.defer = true; document.head.appendChild(ps);   // presentation mode (the default view)

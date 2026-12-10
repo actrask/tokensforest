@@ -2,7 +2,8 @@
    Anyone can read the approved notes and the replies. Leaving one needs a Google sign-in, and every note
    waits for the forest's keeper to approve it before Token or Gage ever sees it. */
 (function(){
-  var WHO = 'token', CRED = '', ME = '', CID = '', ON = false, OWNER = false;
+  var WHO = 'token', CRED = '', ME = '', CID = '', ON = false, OPEN = false, OWNER = false, MYNAME = '';
+  try { MYNAME = localStorage.getItem('forestName') || ''; } catch (e) {}
   try { CRED = sessionStorage.getItem('forestCred') || ''; ME = sessionStorage.getItem('forestMe') || ''; OWNER = !!localStorage.getItem('forestAdmin'); } catch (e) {}
   var css = document.createElement('style');
   css.textContent =
@@ -50,6 +51,16 @@
   function paintWrite(){
     var w = card.querySelector('#lWrite');
     if (!ON){ w.innerHTML = '<div style="color:#a99c86;font-size:14px">Leaving a note opens soon.</div>'; return; }
+    if (!CRED && OPEN){   /* (12-09: no sign-in. A name of your choosing, the note, who it is for. It waits for the keeper before Token or Gage sees it.) */
+      w.innerHTML = '<div style="margin-bottom:8px;font-weight:600">Leave a note for Token or Gage</div>' +
+        '<input id="lName" maxlength="24" placeholder="Your first name (or leave empty)" value="' + esc(MYNAME) + '" style="width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #5a4e44;background:#1d1916;color:#f1e7d6;padding:9px 10px;font:inherit;margin-bottom:8px">' +
+        '<input id="lWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">' +
+        '<textarea id="lTxt" maxlength="600" placeholder="Write your note…"></textarea>' +
+        '<div id="lTo"><label><input type="radio" name="lto" value="token"' + (WHO === 'token' ? ' checked' : '') + '> To Token</label><label><input type="radio" name="lto" value="gage"' + (WHO === 'gage' ? ' checked' : '') + '> To Gage</label><label><input type="radio" name="lto" value="both"> To both</label></div>' +
+        '<div id="lRow"><button class="btn" id="lSend">Send note</button><div id="lMsg">Notes wait for the forest’s keeper to read them before they’re delivered.</div></div>' +
+        '<div id="lPriv">Your note goes into the mail bucket by the stump, where Token and Gage pick up their letters. Only the name you give is shown with it, and it may appear here with their answer. Up to three notes a day.</div>';
+      w.querySelector('#lSend').onclick = send; loadMine(); return;
+    }
     if (!CRED){
       w.innerHTML = '<div style="margin-bottom:8px">Want to leave ' + name(WHO) + ' a note? Sign in first.</div><div id="lG"></div>' +
         '<div id="lPriv">Signing in shares your name and email with the forest’s keeper, only so the notes stay kind. Only your first name is ever shown. Every note is read and approved before Token or Gage sees it.</div>';
@@ -65,16 +76,17 @@
   function send(){
     var t = card.querySelector('#lTxt'), msg = card.querySelector('#lMsg'), b = card.querySelector('#lSend'), to = (card.querySelector('input[name=lto]:checked') || {}).value || WHO;
     if ((t.value || '').trim().length < 2){ msg.textContent = 'Write a few words first.'; return; }
+    var nmEl = card.querySelector('#lName'), webEl = card.querySelector('#lWeb'); if (nmEl){ MYNAME = (nmEl.value || '').trim(); try { localStorage.setItem('forestName', MYNAME); } catch (e) {} }
     b.disabled = true; msg.textContent = 'Sending…';
-    fetch('/api/letters', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({credential: CRED, to: to, text: t.value})})
+    fetch('/api/letters', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({credential: CRED, name: MYNAME, website: webEl ? webEl.value : '', to: to, text: t.value})})
       .then(function(r){ return r.json(); }).then(function(j){ b.disabled = false;
         if (j.signin){ CRED = ''; try { sessionStorage.removeItem('forestCred'); } catch (e) {} paintWrite(); return; }
         if (!j.ok){ msg.textContent = j.error || 'It didn’t send. Try again.'; return; }
-        t.value = ''; msg.textContent = 'Thank you. Your note is waiting for the keeper to approve it.'; loadMine(); })
+        t.value = ''; msg.textContent = 'Thank you. Your note is in the mail bucket, waiting for the keeper to read it.'; loadMine(); })
       .catch(function(){ b.disabled = false; msg.textContent = 'It didn’t send. Try again.'; });
   }
   function loadMine(){
-    var box = card.querySelector('#lMine'); if (!CRED) { box.innerHTML = ''; return; }
+    var box = card.querySelector('#lMine'); if (!CRED && !OPEN) { box.innerHTML = ''; return; }
     fetch('/api/letters/mine', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({credential: CRED})}).then(function(r){ return r.json(); }).then(function(j){
       if (j.signin){ CRED = ''; try { sessionStorage.removeItem('forestCred'); } catch (e) {} paintWrite(); return; }
       var L = j.letters || []; if (!L.length){ box.innerHTML = ''; return; }
@@ -97,12 +109,27 @@
   function setWho(w){ WHO = w; [].forEach.call(card.querySelectorAll('#lTabs .btn'), function(b){ b.classList.toggle('on', b.dataset.w === w); }); paintList(); paintWrite(); }
   function open(){ var b = document.querySelector('#who button.on'); setWho(b && b.dataset.w === 'gage' ? 'gage' : 'token'); shade.classList.add('on'); load(); }
 
+  /* (12-09, Cam: "There needs to be a way for a user to do this that is very obvious. maybe a notepad/pen functional icon below the pause button. When the user hovers over it an info box pops up explaining what this does.")
+     A round see-through button with a notepad and pen, right under the pause button, on every device; its box of words shows on hover or keyboard focus; a press opens the notes with the writing form. */
+  function noteButton(){ if (document.getElementById('noteBtn')) return;
+    var st = el('style'); st.textContent = '#noteBtn{position:fixed;right:calc(12px + env(safe-area-inset-right, 0px));top:calc(66px + env(safe-area-inset-top, 0px));z-index:99997;width:44px;height:44px;border-radius:50%;padding:0;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.2);color:rgba(255,255,255,.92);cursor:pointer;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+      '#noteBtn:hover,#noteBtn:focus-visible{background:rgba(0,0,0,.5);outline:none}' +
+      '#noteTip{position:fixed;right:calc(66px + env(safe-area-inset-right, 0px));top:calc(62px + env(safe-area-inset-top, 0px));z-index:99997;width:min(270px,calc(100vw - 90px));background:rgba(26,22,19,.94);color:#f1e7d6;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px 12px;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 26px rgba(0,0,0,.45);pointer-events:none;opacity:0;transform:translateX(6px);transition:opacity .15s,transform .15s}' +
+      '#noteTip.on{opacity:1;transform:none} #noteTip b{color:#e6c98f}';
+    document.head.appendChild(st);
+    var b = el('button', {id:'noteBtn', type:'button', 'aria-label':'Leave a note for Token or Gage', 'aria-describedby':'noteTip'});
+    b.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3.5H6.5A1.5 1.5 0 0 0 5 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 17 19v-6"/><path d="M8 8.5h4M8 12h3M8 15.5h5"/><path d="M19.6 3.9a1.6 1.6 0 0 1 2.2 2.3L15.5 12.5l-3 .8.8-3z"/></svg>';
+    var tip = el('div', {id:'noteTip', role:'tooltip'}); tip.innerHTML = '<b>Leave a note for Token or Gage.</b><br>Write a few words to either of them. Your note goes into the mail bucket by the stump; they read their letters there and may write back. You can also read what others have written.';
+    var show = function(){ tip.classList.add('on'); }, hide = function(){ tip.classList.remove('on'); };
+    b.addEventListener('mouseenter', show); b.addEventListener('mouseleave', hide); b.addEventListener('focus', show); b.addEventListener('blur', hide);
+    b.addEventListener('click', function(e){ e.stopPropagation(); hide(); open(); setTimeout(function(){ var w = card.querySelector('#lWrite'), bd = card.querySelector('#lBody'); if (w && bd) bd.scrollTop = Math.max(0, w.offsetTop - 60); }, 400); b.blur(); });
+    document.body.appendChild(b); document.body.appendChild(tip); }
   function init(){
-    document.body.appendChild(shade);
+    document.body.appendChild(shade); noteButton();
     card.querySelector('#lClose').onclick = function(){ shade.classList.remove('on'); };
     shade.addEventListener('click', function(e){ if (e.target === shade) shade.classList.remove('on'); });
     [].forEach.call(card.querySelectorAll('#lTabs .btn'), function(b){ b.onclick = function(){ setWho(b.dataset.w); }; });
-    fetch('/api/letters/config', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){ CID = j.clientId || ''; ON = !!j.on; }).catch(function(){});
+    fetch('/api/letters/config', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){ CID = j.clientId || ''; ON = !!j.on; OPEN = !!j.open; if (shade.classList.contains('on')) paintWrite(); }).catch(function(){});
     var tries = 0, t = setInterval(function(){ var host = document.getElementById('btns'); if (!host && ++tries < 60) return; clearInterval(t); if (!host || document.getElementById('lettersBtn')) return;
       var b = el('button', {'class':'btn light', id:'lettersBtn'}, 'Notes from visitors'); b.addEventListener('click', function(e){ e.stopPropagation(); open(); });
       host.insertBefore(b, host.children[3] || null);

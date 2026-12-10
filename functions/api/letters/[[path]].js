@@ -1,5 +1,8 @@
 // /api/letters/* : notes from visitors to Token and Gage on tokensforest.com.
-// A visitor signs in with Google, writes a note; it waits until the forest's keeper (Cam) approves it.
+// A visitor writes a note with the name they choose (no sign-in; 12-09, Cam: "There needs to be a way for a user to do this that is very obvious"); it waits until the forest's keeper (Cam) approves it.
+// Without a sign-in a visitor is told apart only by a one-way scramble of their network address, kept for the daily limit and for blocking; the address itself is never stored.
+// A Google sign-in still works if GOOGLE_CLIENT_ID is ever set and the page sends a credential.
+// The first letter in the bucket is Cam's own (FIRST below), put there once, already approved.
 // Approved notes are public (first name only), the hourly brain delivers them to Token and/or Gage,
 // and their replies come back here and show under the note.
 //
@@ -15,7 +18,23 @@
 // Storage: the PHOTO_KV namespace (keys letter:*, letters:public, lban:*, lday:*).
 import { isOwner, json, sameText } from '../notes.js';
 
-const MAX_TEXT = 600, PER_DAY = 3, MAX_PENDING = 5;
+const MAX_TEXT = 600, PER_DAY = 3, MAX_PENDING = 5, MAX_WAITING_ALL = 300;
+const FIRST = { id: 'first-from-cam', to: ['token', 'gage'], at: '2026-12-10T01:30:00.000Z', first: 'Cam',
+  text: 'This mail bucket is from me, Cam, and so is this first letter. The letters that come after it will be from others. They can see you from the stars.' };
+async function seedFirst(env) {   // once: Cam's own letter, the first in the bucket
+  if (await env.PHOTO_KV.get('letters:seed1')) return false;
+  const l = { ...FIRST, status: 'approved', approvedAt: FIRST.at, sub: 'cam', email: '', name: 'Cam', reply: {}, replyAt: {} };
+  await env.PHOTO_KV.put('letter:' + l.id, JSON.stringify(l), { metadata: { status: 'approved', sub: 'cam' } });
+  await env.PHOTO_KV.put('letters:seed1', new Date().toISOString());
+  await rebuildPublic(env); return true;
+}
+async function anon(b, request, env) {   // a visitor without a sign-in
+  const ip = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown', salt = String(env.NOTES_KEY || env.OWNER_KEY || env.ADMIN_KEY || 'forest');
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + '|' + ip)), hex = [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const nm = clean(b && b.name, 60);
+  return { sub: 'anon-' + hex.slice(0, 24), email: '', name: nm, first: nm ? first(nm, '') : 'A visitor' };
+}
+async function whoIs(b, request, env) { return (b && b.credential && env.GOOGLE_CLIENT_ID) ? verify(b.credential, env) : anon(b, request, env); }
 const WHO = ['token', 'gage'];
 
 function clean(t, n) { return String(t == null ? '' : t).replace(/\r/g, '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n); }
@@ -53,14 +72,16 @@ async function route({ request, env, params }) {
   const path = (params.path || []).join('/'), m = request.method;
 
   if (path === '' && m === 'GET') {
+    await seedFirst(env);
     const v = await env.PHOTO_KV.get('letters:public');
     return new Response(v || JSON.stringify({ updatedAt: '', letters: [] }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
   }
-  if (path === 'config' && m === 'GET') return json({ clientId: env.GOOGLE_CLIENT_ID || '', on: !!env.GOOGLE_CLIENT_ID });
+  if (path === 'config' && m === 'GET') return json({ clientId: env.GOOGLE_CLIENT_ID || '', on: true, open: true });
 
   if (path === '' && m === 'POST') {
     let b; try { b = await request.json(); } catch (e) { return json({ error: 'Bad request.' }, 400); }
-    const who = await verify(b && b.credential, env); if (who.err) return json({ error: who.err, signin: true }, 401);
+    if (b && clean(b.website, 20)) return json({ ok: true, letter: { id: 'x', to: [], text: '', at: new Date().toISOString(), status: 'pending', from: '' } });   // (a field no person sees or fills; scripts that fill every field are thanked and dropped)
+    const who = await whoIs(b, request, env); if (who.err) return json({ error: who.err, signin: true }, 401);
     if (await env.PHOTO_KV.get('lban:' + who.sub)) return json({ error: 'Notes from this account are not being accepted.' }, 403);
     const to = b.to === 'both' ? ['token', 'gage'] : WHO.includes(b.to) ? [b.to] : null;
     const text = clean(b.text, MAX_TEXT);
@@ -68,7 +89,8 @@ async function route({ request, env, params }) {
     if (text.length < 2) return json({ error: 'Write a few words first.' }, 400);
     const day = new Date().toISOString().slice(0, 10), dk = 'lday:' + day + ':' + who.sub, n = parseInt((await env.PHOTO_KV.get(dk)) || '0', 10);
     if (n >= PER_DAY) return json({ error: 'That is ' + PER_DAY + ' notes today. Come back tomorrow.' }, 429);
-    const mine = (await allLetters(env)).filter(l => l.sub === who.sub && l.status === 'pending');
+    const everyone = await allLetters(env), mine = everyone.filter(l => l.sub === who.sub && l.status === 'pending');
+    if (everyone.filter(l => l.status === 'pending').length >= MAX_WAITING_ALL) return json({ error: 'The mail bucket is full for now. Please try again in a day or two.' }, 429);
     if (mine.length >= MAX_PENDING) return json({ error: 'You have ' + MAX_PENDING + ' notes waiting for approval already.' }, 429);
     const at = new Date().toISOString(), id = 'l' + at.replace(/[-:.TZ]/g, '').slice(0, 14) + crypto.randomUUID().slice(0, 6);
     const l = { id, to, text, at, status: 'pending', sub: who.sub, email: who.email, name: who.name, first: who.first, reply: {}, replyAt: {} };
@@ -78,7 +100,7 @@ async function route({ request, env, params }) {
   }
   if (path === 'mine' && m === 'POST') {
     let b; try { b = await request.json(); } catch (e) { return json({ error: 'Bad request.' }, 400); }
-    const who = await verify(b && b.credential, env); if (who.err) return json({ error: who.err, signin: true }, 401);
+    const who = await whoIs(b, request, env); if (who.err) return json({ error: who.err, signin: true }, 401);
     const mine = (await allLetters(env)).filter(l => l.sub === who.sub).slice(0, 30).map(l => ({ ...pub(l), status: l.status === 'declined' ? 'not approved' : l.status }));
     return json({ name: who.first, letters: mine });
   }
@@ -101,7 +123,7 @@ async function route({ request, env, params }) {
     if (m === 'GET') {
       const all = await allLetters(env), bans = [];
       let cursor; for (let p = 0; p < 3; p++) { const r = await env.PHOTO_KV.list({ prefix: 'lban:', cursor }); bans.push(...r.keys.map(k => k.name.slice(5))); if (r.list_complete) break; cursor = r.cursor; }
-      return json({ letters: all, blocked: bans, on: !!env.GOOGLE_CLIENT_ID, replies: !!env.NOTES_KEY });
+      return json({ letters: all, blocked: bans, on: true, replies: !!env.NOTES_KEY });
     }
     if (m === 'POST') {
       let b; try { b = await request.json(); } catch (e) { return json({ error: 'Bad request.' }, 400); }

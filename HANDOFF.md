@@ -218,3 +218,10 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
 - First frame: `renderer.compileAsync(scene, camera)` before the first `frame()` (15 s cap; `start` event in the log). No gain measurable in software GL; unverified on real hardware.
 - Pause: `#pauseBtn` (made in the first inline script, top right, z 99998), `window.__paused`; `pauseEdge()` at the top of `frame()` stops all work, shifts `RP.t0` and pauses `NAUD`/speech.
 - Lanterns: `LAN_K = 0.5` in `stageLights` (LANTERNS, CARRY, TLAN pools, key-light candidates). vr.js no longer halves (the page's value is already half).
+
+### Visitor notes opened up, mail bucket, first letter (Dec 9 night, page build 2026-12-09 q, letters.js v2)
+- `/api/letters`: no sign-in needed. A visitor gives a name (optional); identity is `anon-` + SHA-256(salt|IP) (IP never stored); 3 a day, 5 waiting each, 300 waiting in all; hidden `website` field is a spam trap. Still nothing reaches Token or Gage until Cam approves at /keeper. Google sign-in path kept if `GOOGLE_CLIENT_ID` is ever set.
+- First letter: `FIRST` in the function (id `first-from-cam`, to both, approved), seeded into KV on the first public GET (`letters:seed1`). Text includes "They can see you from the stars."
+- `site/letters.js`: `#noteBtn` (notepad and pen, under the pause button, z 99997) with hover/focus box `#noteTip`; opens the notes panel, whose form now needs no sign-in.
+- Page: mail bucket by the visitor stump (`window.__mailBucket`), up to three letters standing in it by the count from `/api/letters`. `LAN_G` = ground storm lanterns a third dimmer again.
+- Not done: the brain was not told about the bucket (it already reads `/api/letters` and files approved notes as `inbox/web-<id>-<who>`); replies need `NOTES_KEY` set in Cloudflare.
