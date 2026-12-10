@@ -235,7 +235,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=65"></script>
+<script src="world-loader.js?v=66"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6609,12 +6609,62 @@ function placeContact(){
       b.position.set(_cv.x, gy + 0.03, _cv.z); b.scale.set(rr, rr*0.8, 1); b.rotation.z = -(tk.yaw || 0); b.material.opacity = b.userData.op*k; b.visible = k > 0.02; }
     const gy = G(cx, cz), k = 1 - Math.min(1, Math.max(0, (lowest - 0.02)/0.3)), rb = id === 'gage' ? 0.55 : 0.5;
     B.body.position.set(cx, gy + 0.028, cz); B.body.scale.set(rb, rb*0.85, 1); B.body.rotation.z = -(tk.yaw || 0); B.body.material.opacity = B.body.userData.op*k; B.body.visible = k > 0.02; } }
+/* (12-09, Cam: "show the 'green glow' as Gage puts it. It would be the aurora borialis effect that I see on my hands in vr mode. I want to see that in the replays in the real position.")
+   The headset now notes where the visiting spirit's head and glowing hands were, twice a second (ar.js visitTick; kept by /api/spirits). Whenever the hour being shown, live or played back, falls inside such a visit,
+   the same aurora is drawn at each hand where it was, in the particle layer like the fireflies (so the pencil lines and the grade leave its color alone), and Gage turns his head, and his body if he is standing free, toward the
+   spirit when it is within two meters, the way he does in the headset (faceViewer in ar.js). His own pose is put back before the next frame is worked out. */
+const SPIRIT = {ix:null, ixAt:-1e9, busy:false, tr:new Map(), cur:null, last:null, F:null, sv:null, scene:null, ms:[], CH};
+window.__SPIRIT = SPIRIT;
+function spiritIndex(){ const n = performance.now(); if (SPIRIT.busy || n - SPIRIT.ixAt < 300000 || SPIRIT.fixed) return; SPIRIT.busy = true; SPIRIT.ixAt = n;
+  fetch('/api/spirits?tracks=1', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.tracks)) SPIRIT.ix = j.tracks.map(e => ({id:e.id, s:Date.parse(e.start), l:Date.parse(e.last), n:e.n})).filter(e => isFinite(e.s) && isFinite(e.l)); else if (!SPIRIT.ix) SPIRIT.ix = []; }).catch(() => { if (!SPIRIT.ix) SPIRIT.ix = []; }).finally(() => { SPIRIT.busy = false; }); }
+function spiritTrack(e){ let tr = SPIRIT.tr.get(e.id); const n = performance.now();
+  if ((!tr || (tr.pts && tr.pts.length !== e.n)) && !SPIRIT.fixed && n - ((tr && tr.at) || -1e9) > 30000){ if (!tr) SPIRIT.tr.set(e.id, tr = {pts:null, upm:1}); tr.at = n;
+    fetch('/api/spirits?track=' + encodeURIComponent(e.id), {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.pts)){ tr.pts = j.pts; tr.upm = Number(j.upm) || 1; } }).catch(() => {}); }
+  return tr && tr.pts ? tr : null; }
+function spiritAt(T){ spiritIndex(); const ix = SPIRIT.ix; if (!ix || !ix.length) return null; let e = null; for (const q of ix) if (T >= q.s - 500 && T <= q.l + 1500){ e = q; break; } if (!e) return null;
+  const tr = spiritTrack(e); if (!tr || !tr.pts.length) return null; const P = tr.pts, ds = (T - e.s)/100; let lo = 0, hi = P.length - 1; if (ds < P[0][0] - 10) return null;
+  while (lo < hi){ const m = (lo + hi + 1) >> 1; if (P[m][0] <= ds) lo = m; else hi = m - 1; }
+  const a = P[lo], b = P[Math.min(P.length - 1, lo + 1)], gap = b[0] - a[0]; let k = gap > 0 ? (ds - a[0])/gap : 0; if (gap > 30 || b === a){ if (ds - a[0] > 15) return null; k = 0; } k = Math.max(0, Math.min(1, k));
+  const at = o => (a[o] == null) ? null : (b[o] == null ? [a[o], a[o + 1], a[o + 2]] : [a[o] + (b[o] - a[o])*k, a[o + 1] + (b[o + 1] - a[o + 1])*k, a[o + 2] + (b[o + 2] - a[o + 2])*k]);
+  return {head:at(1), hands:[at(4), at(7)], upm:tr.upm}; }
+function spiritRestore(){ const s = SPIRIT.sv; if (!s) return; SPIRIT.sv = null; const c = CH.gage; if (!c || !c.parts || !c.parts.Head) return; c.group.rotation.y = s.gy; c.parts.Head.rotation.x = s.hx; c.parts.Head.rotation.y = s.hy; if (s.ll != null){ c.parts.LegL.rotation.x = s.ll; c.parts.LegR.rotation.x = s.lr; } }
+function spiritStep(T, dt){ if (window.__arDraw){ SPIRIT.cur = null; return; }   /* (in the headset you are the spirit yourself) */
+  const sp = SPIRIT.cur = spiritAt(T); if (sp && sp.head) SPIRIT.last = sp; const tg = sp && sp.head ? sp : SPIRIT.last, c = CH.gage, tk = c && c.tok, P = c && c.parts, g = c && c.group;
+  if (!tg || !tk || !P || !P.Head || !g || !g.visible || !isFinite(tk.x)){ SPIRIT.F = null; return; }
+  const F = SPIRIT.F || (SPIRIT.F = {e:0, body:0, ang:0, vel:0, hy:0, hp:0, near:false, since:0, step:0}), now = performance.now(), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const S = tg.upm, hx = tg.head[0], hy = tg.head[1], hz = tg.head[2], dx = hx - g.position.x, dz = hz - g.position.z, dH = Math.hypot(dx, dz)/S, asleep = tk.pose === 'sleep', here = !!(sp && sp.head);
+  if (!F.near && here && !asleep && dH < 2.0){ F.near = true; F.since = now; } else if (F.near && (!here || asleep || dH > 2.6)) F.near = false;
+  const want = F.near && now - F.since > 450 ? 1 : 0; F.e += (want - F.e)*Math.min(1, dt*(want > F.e ? 2.0 : 1.1));
+  const canBody = !tk.walking && (!tk.pose || tk.pose === 'stand'); F.body += ((canBody ? 1 : 0) - F.body)*Math.min(1, dt*1.5);
+  const base = g.rotation.y, diff = wrapA(Math.atan2(dx, dz) - base), tgt = diff*F.e*F.body, err = wrapA(tgt - F.ang), vWant = Math.max(-1.7, Math.min(1.7, err*2.2));
+  F.vel += Math.max(-5*dt, Math.min(5*dt, vWant - F.vel)); F.ang += F.vel*dt;
+  const rem = wrapA(diff - F.ang), hyT = Math.max(-1.1, Math.min(1.1, rem)), hw = P.Head.getWorldPosition(SPIRIT.v || (SPIRIT.v = new THREE.Vector3())), hpT = Math.max(-0.45, Math.min(0.35, -Math.atan2(hy - hw.y, Math.max(0.05, Math.hypot(hx - hw.x, hz - hw.z)))));
+  F.hy += (hyT - F.hy)*Math.min(1, dt*4); F.hp += (hpT - F.hp)*Math.min(1, dt*3);
+  if (F.e < 0.002 && Math.abs(F.ang) < 0.002){ F.ang = 0; F.vel = 0; return; }
+  const sv = SPIRIT.sv = {gy:g.rotation.y, hx:P.Head.rotation.x, hy:P.Head.rotation.y};
+  g.rotation.y = base + F.ang; P.Head.rotation.y = sv.hy + (F.hy - sv.hy)*F.e; P.Head.rotation.x = sv.hx + (F.hp - sv.hx)*F.e*0.8;
+  const spd = Math.abs(F.vel); if (canBody && spd > 0.08 && P.LegL && P.LegR){ F.step += spd*dt*7; const k = Math.min(0.28, spd*0.3); sv.ll = P.LegL.rotation.x; sv.lr = P.LegR.rotation.x; P.LegL.rotation.x += Math.max(0, Math.sin(F.step))*k; P.LegR.rotation.x += Math.max(0, -Math.sin(F.step))*k; } }
+function spiritDraw(t){ const sp = SPIRIT.cur; if (!sp) return;
+  if (!SPIRIT.scene){ SPIRIT.scene = new THREE.Scene(); for (let i = 0; i < 2; i++){ const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.3), new THREE.ShaderMaterial({uniforms:{t:{value:0}, op:{value:0}, tDepth:{value:null}, res:{value:new THREE.Vector2(1, 1)}}, transparent:true, depthTest:false, depthWrite:false, side:THREE.DoubleSide,
+      blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneFactor, blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.OneFactor,
+      vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }',
+      fragmentShader:'uniform float t; uniform float op; uniform sampler2D tDepth; uniform vec2 res; varying vec2 vUv;\n' +
+        'void main(){ if (gl_FragCoord.z > texture2D(tDepth, gl_FragCoord.xy/res).r) discard; vec2 p = vUv*2.0 - 1.0; float r = length(p*vec2(1.0, 0.8)); float fall = smoothstep(1.0, 0.15, r);\n' +
+        ' float w = p.x*3.0 + sin(p.y*2.3 + t*0.7)*0.9 + sin(p.y*5.1 - t*1.1)*0.35;\n' +
+        ' float band = 0.55 + 0.45*sin(w + t*0.9); band *= 0.6 + 0.4*sin(p.y*7.0 + t*1.7 + p.x*2.0);\n' +
+        ' float h = clamp(0.5 + 0.5*p.y + 0.15*sin(w), 0.0, 1.0); vec3 col = mix(vec3(0.15, 0.95, 0.62), vec3(0.55, 0.35, 1.0), h);\n' +
+        ' gl_FragColor = vec4(col*fall*band*op, 1.0); }'})); m.material.userData.keep = true; m.frustumCulled = false; SPIRIT.scene.add(m); SPIRIT.ms.push(m); } }
+  const op = (0.16 + 0.2*(1 - Math.max(0, Math.min(1, dayAmt))))*(SPIRIT.gain || 3.2); let any = false;
+  for (let i = 0; i < 2; i++){ const m = SPIRIT.ms[i], h = sp.hands[i]; m.visible = !!h; if (!h) continue; any = true; m.position.set(h[0], h[1], h[2]); m.lookAt(camera.position); m.scale.setScalar(0.16*sp.upm);
+    const u = m.material.uniforms; u.t.value = t + i*3.7; u.op.value = op; u.tDepth.value = rtC.depthTexture; u.res.value.set(rtP.width, rtP.height); }
+  if (!any) return; const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(SPIRIT.scene, camera); renderer.autoClear = ac; }
 function frame(){
   statFrame();
   const arLean = !!window.__arDraw, arMk = arLean ? window.__arMark : null; if (arMk) arMk();   // (while a headset shows the forest: work it never shows is skipped, and each section below is timed for its help card)
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime, now = Date.now();
   RP_T = RP.on ? replayClock() : null;
   const T = RP_T ?? now;
+  spiritRestore();
   wxStep(T, dt, t);
   if ((RP.on && RP_T != null) || now - (window.__lfhT || 0) > 500){ window.__lfhT = now; lightForHour(); }
   for (const id in CH) if (id !== ACTIVE){ use(id); tickWorld(T, RP.on); animateToken(dt, t); }
@@ -6633,6 +6683,7 @@ function frame(){
   if (arMk) arMk('fires, smoke, treasures');
   window.__fireAmt = fs.flame;
   animateToken(dt, t);
+  spiritStep(T, dt);
   if (arMk) arMk('moving the one in view');
   gageFace(T, t); tokenFace(T, t); wxLeaves(dt, T);
   placeContact(); idleLid(RP_T ?? now); fatLamps(); GROUND_U.uLeaf.value = seasonLeaves(RP_T ?? now); if ((window.__swT = (window.__swT || 0) + dt) > 1){ window.__swT = 0; syncSwept(RP_T ?? now); }
@@ -6813,6 +6864,7 @@ function frame(){
   pMat.uniforms.tDepth.value = rtC.depthTexture;
   if (!BENCH.off.extras){ renderer.setRenderTarget(rtP); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(pScene, camera); renderer.setClearColor(0xffffff, 1); }
   if (fliesOn && !BENCH.off.extras){ const fu = FLIES_P.mat.uniforms; fu.tDepth.value = rtC.depthTexture; fu.res.value.set(rtP.width, rtP.height); const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(FLIES_P.scene, camera); renderer.autoClear = ac; }
+  if (!BENCH.off.extras) spiritDraw(t);
   FLIES.visible = fliesOn;
   renderer.setRenderTarget(rtS); renderer.setClearColor(0x000000, 1); renderer.clear();
   if (starMat.uniforms.vis.value > 0.005 && !BENCH.off.extras){ starMat.uniforms.time.value = t; starMat.uniforms.scale.value = DPR; renderer.render(starScene, camera); }
@@ -6850,7 +6902,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 i';
+const BUILD = '2026-12-09 j';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

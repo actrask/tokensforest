@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.5';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.6';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -738,14 +738,18 @@
   // visits: logged only on the maker's own devices (the site's admin key is in this browser); strangers are never logged
   function adminKey(){ try { return localStorage.getItem('forestAdmin') || ''; } catch (e) { return ''; } }
   function visitStart(){ if (!walk() || !adminKey()) { A.visit = null; return; } var d = new Date();
-    A.visit = {id:d.toISOString().replace(/[-:.TZ]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 7), start:d.toISOString(), secs:0, nearSecs:0, faceSecs:0, closest:null, doing:[], asleep:false, sent:0}; }
+    A.visit = {id:d.toISOString().replace(/[-:.TZ]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 7), start:d.toISOString(), secs:0, nearSecs:0, faceSecs:0, closest:null, doing:[], asleep:false, sent:0, t0:d.getTime(), trk:[], trkSent:0, trkAt:0}; }
   function visitTick(dt, now){ var V = A.visit; if (!V) return; V.secs += dt; var K = A.K, c = K.CH.gage, tk = c && c.tok, F = A.face;
     if (F && F.near){ V.nearSecs += dt; } if (F && F.e > 0.8) V.faceSecs += dt;
     if (F && F.near && tk){ var d = Math.hypot(K.camera.position.x - c.group.position.x, K.camera.position.z - c.group.position.z)/(A.upmS || 1); if (V.closest == null || d < V.closest) V.closest = d; }
     if (tk){ if (tk.pose === 'sleep') V.asleep = true; var txt = tk.doingTxt || ''; if (txt && V.doing[V.doing.length - 1] !== txt && V.doing.length < 8) V.doing.push(txt); }
+    /* (6.6, Cam: "show the green glow ... I want to see that in the replays in the real position". Twice a second, while the forest is live (not a told story), where your head and each glowing hand are in the forest is noted,
+       in the forest's own measure, so the page can draw the glow there and turn Gage's head to it when that hour is played back. Up to an hour a visit.) */
+    if (!A.story && now - V.trkAt >= 500 && V.trk.length < 7200){ V.trkAt = now; var r2 = function(x){ return Math.round(x*100)/100; }, cp = K.camera.position, row = [Math.round((Date.now() - V.t0)/100), r2(cp.x), r2(cp.y), r2(cp.z)];
+      for (var hi = 0; hi < 2; hi++){ var am = A.aur && A.aur[hi]; if (am && am.visible) row.push(r2(am.position.x), r2(am.position.y), r2(am.position.z)); else row.push(null, null, null); } V.trk.push(row); }
     if (now - V.sent > 60000){ V.sent = now; visitSend(false); } }
   function visitSend(done){ var V = A.visit, key = adminKey(); if (!V || !key || V.secs < 5) return;
-    var body = {id:V.id, start:V.start, end:done ? new Date().toISOString() : null, last:new Date().toISOString(), secs:Math.round(V.secs), nearSecs:Math.round(V.nearSecs), faceSecs:Math.round(V.faceSecs), closestM:V.closest == null ? null : Math.round(V.closest*100)/100, doing:V.doing, gageAsleep:V.asleep, build:VER};
+    var body = {id:V.id, start:V.start, end:done ? new Date().toISOString() : null, last:new Date().toISOString(), secs:Math.round(V.secs), nearSecs:Math.round(V.nearSecs), faceSecs:Math.round(V.faceSecs), closestM:V.closest == null ? null : Math.round(V.closest*100)/100, doing:V.doing, gageAsleep:V.asleep, build:VER, upm:A.upmS || 1, trkFrom:V.trkSent, trk:V.trk.slice(V.trkSent, V.trkSent + 900)}; V.trkSent += body.trk.length;
     try { fetch('/api/spirits', {method:'POST', keepalive:true, headers:{'Content-Type':'application/json', 'X-Forest-Admin':key}, body:JSON.stringify(body)}).catch(function(){}); } catch (e) {} }
 
   /* ------------------------------------------------------------------ Talking with Gage (build 5.11; owner devices only)
