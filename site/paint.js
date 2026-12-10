@@ -267,9 +267,9 @@
     loadDays(function(){ var L = collect();
       card.innerHTML = '<div style="font:700 35px Gaegu;margin:0 0 10px">Token’s paintings</div>' +
         (L.length ? '<div style="margin:6px 0 14px;opacity:.8;font-size:17px">Painted with the box of colors his maker left at the stump. Each one is drawn here from what he wrote about it, bare paper and all.</div>' +
-          L.map(function(p, i){ return '<figure style="margin:0 0 24px"><canvas class="pntC" data-i="' + i + '" width="600" height="' + (p.canvas ? 520 : 420) + '" style="width:100%;height:auto;display:block;background:#f4eedf;border-radius:2px;box-shadow:0 6px 18px rgba(0,0,0,.4)"></canvas>' +
-            '<button class="btn pntD" data-i="' + i + '" style="margin-top:8px;font-size:15px;padding:6px 14px">Download full size</button>' +
-            '<figcaption style="margin-top:8px"><b>' + esc(p.title) + '</b><br><span style="opacity:.65;font-size:16px">' + esc(fmt(p.at)) + '</span><br><span style="font-size:17px">' + esc(p.words.join(' ')) + '</span></figcaption></figure>'; }).join('')
+          L.map(function(p, i){ return '<figure style="margin:0 0 30px;padding:12px 12px 14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:12px"><canvas class="pntC" data-i="' + i + '" width="600" height="' + (p.canvas ? 520 : 420) + '" style="width:100%;height:auto;display:block;background:#f4eedf;border-radius:2px;box-shadow:0 6px 18px rgba(0,0,0,.4)"></canvas>' +
+            /* (12-09, Cam: "it's hard to tell which description goes to which painting ... move download full size to right justified, reduce 33%": each painting and its words sit in one framed card, the words right under the painting; the button is a third smaller, on the right beside the title) */
+            '<figcaption style="margin-top:12px"><button class="btn pntD" data-i="' + i + '" style="float:right;margin:0 0 6px 12px;font-size:10px;padding:4px 9px">Download full size</button><b>' + esc(p.title) + '</b><br><span style="opacity:.65;font-size:16px">' + esc(fmt(p.at)) + '</span><br><span style="font-size:17px">' + esc(p.words.join(' ')) + '</span><div style="clear:both"></div></figcaption></figure>'; }).join('')
           : '<div style="margin:6px 0">Token has his paints, but he hasn’t painted anything yet.</div>') +
         '<button class="btn" style="margin-top:14px;width:100%">Close</button>';
       card.querySelectorAll('canvas.pntC').forEach(function(c){ try { draw(c, L[+c.dataset.i]); } catch (e) {} });

@@ -235,7 +235,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=66"></script>
+<script src="world-loader.js?v=67"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -5422,7 +5422,7 @@ function photoPaint(){ if (readCard.style.display === 'none') return; readCard.q
 function photoOpen(id, pid){ // one picture on its own card (opened from a dot on his map), developed the same way as on the pictures card
   const p = photosOf(id).find(x => x.id === pid); if (!p || id !== ACTIVE) return; const card = readCard.firstElementChild, key = id + '|' + p.id; photoStop(); card.classList.add('big');
   card.innerHTML = `<div style="font:700 35px Gaegu;margin:0 0 10px">A picture ${esc(CH[id].name)} took</div>` +
-    `<figure style="margin:0 0 18px"><div class="phoI" data-k="${id}|${esc(p.id)}" style="background:#1a1510;border:10px solid #ece2cc;border-bottom-width:14px;border-radius:3px;box-shadow:0 6px 18px rgba(0,0,0,.45);min-height:120px;color:#d8cdb6"><div style="padding:46px 10px;text-align:center;opacity:.75">Developing…</div></div><figcaption style="margin-top:8px"><b>${esc(p.caption || p.subject || '')}</b><br><span style="opacity:.65;font-size:17px">${fmtWhen(Date.parse(p.at))}${p.place && PLACES[p.place] ? ' · ' + esc(placeOf(p.place).name) : ''}</span></figcaption></figure>` +
+    `<figure style="margin:0 0 18px"><div class="phoI" data-k="${id}|${esc(p.id)}" style="background:#1a1510;border:10px solid #ece2cc;border-bottom-width:14px;border-radius:3px;box-shadow:0 6px 18px rgba(0,0,0,.45);min-height:120px;color:#d8cdb6"><div style="padding:46px 10px;text-align:center;opacity:.75">Developing…</div></div><figcaption style="margin-top:12px"><b>${esc(p.caption || p.subject || '')}</b><br><span style="opacity:.65;font-size:17px">${fmtWhen(Date.parse(p.at))}${p.place && PLACES[p.place] ? ' · ' + esc(placeOf(p.place).name) : ''}</span></figcaption></figure>` +
     `<button class="btn light" id="phoBack" style="width:100%">Back to his map</button><button class="btn" id="phoShut" style="margin-top:10px;width:100%">Close</button>`;
   card.scrollTop = 0; readCard.style.display = 'flex';
   card.querySelector('#phoShut').onclick = () => { readCard.style.display = 'none'; photoStop(); };
@@ -5433,7 +5433,7 @@ setTimeout(() => { const b = document.createElement('button'); b.className = 'bt
     card.classList.add('big');
     card.innerHTML = `<div style="font:700 35px Gaegu;margin:0 0 10px">${esc(NMc)}'s pictures</div>` +
       (L.length ? `<div style="margin:6px 0 14px;opacity:.8;font-size:17px">Taken with his pinhole camera: a box with a pin-sized hole and no lens. What he points it at, and when, is up to him.</div>` +
-        L.map(p => `<figure style="margin:0 0 22px"><div class="phoI" data-k="${id}|${esc(p.id)}" style="background:#1a1510;border:10px solid #ece2cc;border-bottom-width:14px;border-radius:3px;box-shadow:0 6px 18px rgba(0,0,0,.45);min-height:120px;color:#d8cdb6"><div style="padding:46px 10px;text-align:center;opacity:.75">Developing…</div></div><figcaption style="margin-top:8px"><b>${esc(p.caption || p.subject || '')}</b><br><span style="opacity:.65;font-size:17px">${fmtWhen(Date.parse(p.at))}${p.place && PLACES[p.place] ? ' · ' + esc(placeOf(p.place).name) : ''}</span></figcaption></figure>`).join('')
+        L.map(p => `<figure style="margin:0 0 30px;padding:12px 12px 14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:12px"><div class="phoI" data-k="${id}|${esc(p.id)}" style="background:#1a1510;border:10px solid #ece2cc;border-bottom-width:14px;border-radius:3px;box-shadow:0 6px 18px rgba(0,0,0,.45);min-height:120px;color:#d8cdb6"><div style="padding:46px 10px;text-align:center;opacity:.75">Developing…</div></div><figcaption style="margin-top:12px"><b>${esc(p.caption || p.subject || '')}</b><br><span style="opacity:.65;font-size:17px">${fmtWhen(Date.parse(p.at))}${p.place && PLACES[p.place] ? ' · ' + esc(placeOf(p.place).name) : ''}</span></figcaption></figure>`).join('')
         : `<div style="margin:6px 0">${has ? esc(NMc) + ' has a pinhole camera now, but he has not taken a picture yet.' : esc(NMc) + ' has no pictures yet.'}</div>`) +
       `<button class="btn" style="margin-top:14px;width:100%">Close</button>`;
     card.scrollTop = 0; readCard.style.display = 'flex'; readCard.querySelector('button').onclick = () => { readCard.style.display = 'none'; photoStop(); };
@@ -6902,7 +6902,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 j';
+const BUILD = '2026-12-09 k';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

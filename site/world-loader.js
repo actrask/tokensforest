@@ -46,7 +46,7 @@
   var nt = document.createElement('script'); nt.src = 'notes.js?v=1'; nt.defer = true; document.head.appendChild(nt);   // Cam's notes (owner devices only)
   var lt = document.createElement('script'); lt.src = 'letters.js?v=1'; lt.defer = true; document.head.appendChild(lt);   // notes from visitors: read by anyone, written after a Google sign-in, approved by the keeper
   var vq = document.createElement('script'); vq.src = 'vr.js?v=660'; document.head.appendChild(vq);   // the Quest 3 version: how the forest is drawn in the headset
-  var pn = document.createElement('script'); pn.src = 'paint.js?v=10'; pn.defer = true; document.head.appendChild(pn);   // "His paintings"
+  var pn = document.createElement('script'); pn.src = 'paint.js?v=11'; pn.defer = true; document.head.appendChild(pn);   // "His paintings"
   var ps = document.createElement('script'); ps.src = 'present.js?v=6'; ps.defer = true; document.head.appendChild(ps);   // presentation mode (the default view)
   var pr = document.createElement('script'); pr.src = 'photoreal.js?v=10'; pr.defer = true; document.head.appendChild(pr);   // the camera button (public site only)
   var ar = document.createElement('script'); ar.src = 'ar.js?v=660'; ar.defer = true; document.head.appendChild(ar);   // the forest on a table (AR): a button that only appears in a headset browser
