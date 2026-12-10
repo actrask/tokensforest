@@ -242,7 +242,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=74"></script>
+<script src="world-loader.js?v=75"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -431,6 +431,23 @@ scene.add(sun, sun.target);
 
 const rtC = new THREE.WebGLRenderTarget(1, 1, {depthTexture: new THREE.DepthTexture()});
 const rtN = new THREE.WebGLRenderTarget(1, 1);
+/* (12-09, Cam: "how do we get rid of the jagged harsh edges where the geo meets the sky?" The sky is put in by the finishing pass wherever nothing was drawn, one whole pixel at a time, so every outline against it was a staircase,
+   and the bright rim on the trunks made each step plain. Films soften that edge in the lens and in the air; drawn pictures by sampling each pixel many times. Here the finished picture is drawn into rtAA first, then one more pass
+   looks for strong edges and blends along them (FXAA): the steps become a smooth line, the rim light stays, flat areas are not touched. #noaa turns it off to compare.) */
+const rtAA = new THREE.WebGLRenderTarget(1, 1, {depthBuffer:false});
+const aaMat = new THREE.ShaderMaterial({uniforms:{t:{value:rtAA.texture}, px:{value:new THREE.Vector2(1, 1)}}, depthTest:false, depthWrite:false,
+  vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader:`uniform sampler2D t; uniform vec2 px; varying vec2 vUv;
+    float lu(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+    void main(){ vec3 M = texture2D(t, vUv).rgb, NW = texture2D(t, vUv + vec2(-1., -1.)*px).rgb, NE = texture2D(t, vUv + vec2(1., -1.)*px).rgb, SW = texture2D(t, vUv + vec2(-1., 1.)*px).rgb, SE = texture2D(t, vUv + vec2(1., 1.)*px).rgb;
+      float lM = lu(M), lNW = lu(NW), lNE = lu(NE), lSW = lu(SW), lSE = lu(SE), lmin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lmax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+      if (lmax - lmin < max(0.012, lmax*0.09)){ gl_FragColor = vec4(M, 1.); return; }
+      vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+      float rcp = 1./(min(abs(dir.x), abs(dir.y)) + max((lNW + lNE + lSW + lSE)*0.03125, 0.004)); dir = clamp(dir*rcp, -8., 8.)*px;
+      vec3 A = 0.5*(texture2D(t, vUv + dir*(1./3. - 0.5)).rgb + texture2D(t, vUv + dir*(2./3. - 0.5)).rgb), B = A*0.5 + 0.25*(texture2D(t, vUv - dir*0.5).rgb + texture2D(t, vUv + dir*0.5).rgb);
+      float lB = lu(B); gl_FragColor = vec4((lB < lmin || lB > lmax) ? A : B, 1.); }`});
+const aaScene = new THREE.Scene(); { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), aaMat); q.frustumCulled = false; aaScene.add(q); }
+const AA_ON = !/[#&]noaa\b/.test(location.hash);
 const normalMat = new THREE.MeshNormalMaterial();
 /* hair tufts (layer 4 as well as 2): drawn into the outline pass as if they were the surface of the head they grow from (their direction out from the skull's middle, not their own facets). So they cover the
    lines of what is behind them (the edge of the skull, the goggle strap) and move the head's contour out to the edge of the hair, without each tuft getting a hard pencil line of its own. */
@@ -779,7 +796,7 @@ function resize(){
   window.__baseFov = w >= h ? 42 : Math.min(60, 2*Math.atan(Math.tan(24*Math.PI/180)/camera.aspect)*180/Math.PI); camera.fov = window.__baseFov;
   camera.updateProjectionMatrix();
   const pw = Math.floor(w*DPR), ph = Math.floor(h*DPR);
-  rtC.setSize(pw, ph); rtN.setSize(pw, ph); if (window.__rtS) window.__rtS.setSize(pw, ph); rtP.setSize(pw, ph);
+  rtC.setSize(pw, ph); rtN.setSize(pw, ph); rtAA.setSize(pw, ph); aaMat.uniforms.px.value.set(1/pw, 1/ph); if (window.__rtS) window.__rtS.setSize(pw, ph); rtP.setSize(pw, ph);
   if (window.__pMat) window.__pMat.uniforms.res.value.set(pw, ph), window.__pMat.uniforms.scale.value = ph * 0.9 / 1000 * 1.0 / Math.tan(camera.fov*Math.PI/360); rtB.setSize(Math.max(1,pw>>2), Math.max(1,ph>>2));
   fx.uniforms.res.value.set(pw>>2, ph>>2); fx.uniforms.aspect.value = w/h;
   post.uniforms.res.value.set(pw, ph);
@@ -6927,7 +6944,7 @@ function frame(){
   if (starMat.uniforms.vis.value > 0.005 && !BENCH.off.extras){ starMat.uniforms.time.value = t; starMat.uniforms.scale.value = DPR; renderer.render(starScene, camera); }
   renderer.setClearColor(0xffffff, 1);
   sunToScreen(); if (!BENCH.off.extras){ renderer.setRenderTarget(rtB); renderer.render(fxScene, postCam); }
-  renderer.setRenderTarget(null); renderer.render(BENCH.off.post ? benchCopy() : postScene, postCam); renderer.shadowMap.autoUpdate = true; if (window.__grabNow){ const g = window.__grabNow; window.__grabNow = null; g(renderer.domElement); } cutGrab(); photoTick();
+  if (BENCH.off.post || !AA_ON){ renderer.setRenderTarget(null); renderer.render(BENCH.off.post ? benchCopy() : postScene, postCam); } else { renderer.setRenderTarget(rtAA); renderer.render(postScene, postCam); renderer.setRenderTarget(null); renderer.render(aaScene, postCam); } renderer.shadowMap.autoUpdate = true; if (window.__grabNow){ const g = window.__grabNow; window.__grabNow = null; g(renderer.domElement); } cutGrab(); photoTick();
   if ((window.__bootN || 0) < 4 && (window.__bootN = (window.__bootN || 0) + 1) === 4){ window.__loadedAt = performance.now(); const b = document.getElementById('boot'); if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 900); } }   // the forest is drawn: lift the loading screen
   requestAnimationFrame(frame);
 }
@@ -6959,7 +6976,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 r';
+const BUILD = '2026-12-09 s';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
