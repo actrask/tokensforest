@@ -6,15 +6,16 @@
 <title>Token&#39;s Forest</title>
 <script>/* (12-09, Cam: "show a live framerate in the browser that I can toggle on using the "f" key. keep it off by default. also use the same thing for a timer when the page starts loading. toggle it with the "l" key.")
    Two small readouts in the top left corner, both off until asked for: F shows frames per second (counted over the last half second), L shows the seconds since the page began to load, which stops and stays once the forest is first drawn. */
-(function(){ var on = {f:false, l:false}, box = null, fps = 0, n = 0, t0 = performance.now(), run = false;
+(function(){ var on = {f:false, l:false, v:false}, box = null, fps = 0, n = 0, t0 = performance.now(), run = false;
   function el(){ if (!box && document.body){ box = document.createElement('div'); box.id = 'hudFL'; box.style.cssText = 'position:fixed;left:10px;top:10px;z-index:99999;pointer-events:none;font:600 13px/1.35 ui-monospace,Menlo,Consolas,monospace;color:#fff;background:rgba(0,0,0,.55);padding:5px 9px;border-radius:7px;white-space:pre;display:none'; document.body.appendChild(box); } return box; }
   function draw(){ var b = el(); if (!b) return; var rows = []; if (on.f) rows.push((fps ? fps.toFixed(0) : '--') + ' fps');
     if (on.l){ var d = window.__loadedAt; rows.push('load ' + ((d || performance.now())/1000).toFixed(1) + ' s' + (d ? ' (done)' : ' ...')); }
+    if (on.v) rows.push('page ' + (window.__BUILD || '...') + (window.__ar && window.__ar.ver ? '\nheadset ' + window.__ar.ver : ''));   /* (12-09, Cam: "let me see a version number when i toggle 'v'") */
     b.textContent = rows.join('\n'); b.style.display = rows.length ? 'block' : 'none'; }
   function tick(now){ n++; if (now - t0 >= 500){ fps = n*1000/(now - t0); n = 0; t0 = now; draw(); } else if (on.l && !window.__loadedAt) draw(); if (on.f || (on.l && !window.__loadedAt)) requestAnimationFrame(tick); else run = false; }
   function go(){ if (!run){ run = true; n = 0; fps = 0; t0 = performance.now(); requestAnimationFrame(tick); } draw(); }
   window.addEventListener('keydown', function(e){ if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return; var a = document.activeElement, tg = a && a.tagName || ''; if (/INPUT|TEXTAREA|SELECT/.test(tg) || (a && a.isContentEditable)) return;
-    var k = (e.key || '').toLowerCase(); if (k !== 'f' && k !== 'l') return; on[k] = !on[k]; go(); });
+    var k = (e.key || '').toLowerCase(); if (k !== 'f' && k !== 'l' && k !== 'v') return; on[k] = !on[k]; go(); });
   /* (12-09, Cam: "put a transparent pause button that always shows across all devices": a see-through round button in the top right corner, over everything, from the moment the page opens.
      Pressed, the forest stops being worked out and drawn (the page's frame() does nothing while window.__paused is set), so the device is left alone; pressed again, it goes on from where it stopped. A story being told stops and goes on with it. */
   function pbtn(){ if (document.getElementById('pauseBtn') || !document.body) return; var b = document.createElement('button'); b.id = 'pauseBtn'; b.type = 'button';
@@ -242,7 +243,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=76"></script>
+<script src="world-loader.js?v=77"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -997,6 +998,29 @@ const END_GRAIN = (() => { const S = 1024, c = document.createElement('canvas');
   g.lineWidth = S*0.035; g.strokeStyle = '#5a4030'; g.beginPath(); g.arc(cx, cy, S*0.485, 0, 6.2832); g.stroke();   // bark rim
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })();
 function endGrainMat(){ const m = new THREE.MeshStandardMaterial({map:END_GRAIN, roughness:0.85, metalness:0, envMapIntensity:0.25}); m.userData.pbr = true; m.userData.keep = true; return m; }
+function driftLog(len, r, seed = 11){ /* (12-09, Cam: his log seat should look like weathered driftwood.) A dead trunk long out of its bark: silver-gray wood with the grain standing in long ridges that twist a little,
+     thick at the root end, where five broken roots still splay, thinning to a snapped tip, a slow bend along its length and one broken limb. Same local frame as barkLog: length along Y, +X up when it lies on its side. Roots and limb are marked noCut. */
+  let q = seed*7919 % 2147483647; const rn = () => (q = (q*16807) % 2147483647)/2147483647;
+  const N = 64, M = 48, g = new THREE.Group(), P = [], UV = [], IX = [], p1 = rn()*6.28, p2 = rn()*6.28, p3 = rn()*6.28, mat = uvSurface(0xcbc5b9, 'wood', 2, Math.max(1, len/0.5));
+  const prof = t => (t < 0.14 ? 1.32 - 0.32*Math.pow(t/0.14, 0.7) : 1 - 0.4*Math.pow((t - 0.14)/0.86, 1.25))*(t > 0.94 ? 1 - 0.55*Math.pow((t - 0.94)/0.06, 1.6) : 1);
+  const rad = (a, t) => r*prof(t)*(1 + 0.085*Math.sin(2*a + p1 + t*2.4) + 0.05*Math.sin(3*a + p2 - t*3.3) + 0.04*Math.sin(8*a + t*3.0 + p3) + 0.024*Math.sin(15*a - t*2.1 + p1) + 0.014*Math.sin(27*a + t*4.4 + p2) + 0.1*Math.exp(-(((t - 0.58)/0.05)**2) - ((Math.atan2(Math.sin(a - 1.9), Math.cos(a - 1.9))/0.35)**2)));
+  const ctr = t => [0.06*r*Math.sin(Math.PI*t*1.15 + p2), 0.3*r*Math.sin(Math.PI*t*0.95 + p3)];
+  const pt = (a, t) => { const R = rad(a, t), c = ctr(t), e = t > 0.97 ? (t - 0.97)/0.03 : 0; return [Math.cos(a)*R + c[0], (t - 0.5)*len + e*0.035*len*Math.sin(4*a + p1), Math.sin(a)*R + c[1]]; };
+  for (let i = 0; i <= M; i++) for (let j = 0; j <= N; j++){ const a = j/N*6.2832, t = i/M; P.push(...pt(a, t)); UV.push(j/N, t); }
+  for (let i = 0; i < M; i++) for (let j = 0; j < N; j++){ const a = i*(N + 1) + j, b = a + 1, c = a + N + 1, d = c + 1; IX.push(a, c, b, b, c, d); }
+  for (const [t, up] of [[1, true], [0, false]]){ const base = P.length/3; let sx = 0, sy = 0, sz = 0; for (let j = 0; j < N; j++){ const p = pt(j/N*6.2832, t); sx += p[0]; sy += p[1]; sz += p[2]; } P.push(sx/N, sy/N + (up ? 0.03 : -0.02)*len*0.4, sz/N); UV.push(0.5, t);
+    const row = (t === 1 ? M : 0)*(N + 1); for (let j = 0; j < N; j++) up ? IX.push(base, row + j + 1, row + j) : IX.push(base, row + j, row + j + 1); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); sg.setIndex(IX); sg.computeVertexNormals();
+  { const nm = sg.attributes.normal; for (let i = 0; i <= M; i++){ const a = i*(N + 1), b = a + N, x = nm.getX(a) + nm.getX(b), y = nm.getY(a) + nm.getY(b), z = nm.getZ(a) + nm.getZ(b), l = Math.hypot(x, y, z) || 1; nm.setXYZ(a, x/l, y/l, z/l); nm.setXYZ(b, x/l, y/l, z/l); } }
+  const trunk = new THREE.Mesh(sg, mat); trunk.castShadow = trunk.receiveShadow = true; g.add(trunk);
+  const limb = (from, dir, bend, L2, r0, r1) => { const A = new THREE.Vector3(...from), B = A.clone().addScaledVector(dir, L2*0.5).add(bend), C = A.clone().addScaledVector(dir, L2).addScaledVector(bend, 1.6), cv = new THREE.QuadraticBezierCurve3(A, B, C), S = 12, RS = 9, tg = new THREE.TubeGeometry(cv, S, 1, RS, false), tp = tg.attributes.position, c0 = new THREE.Vector3(), v = new THREE.Vector3();
+    for (let i = 0; i <= S; i++){ cv.getPointAt(i/S, c0); const k = (r0 + (r1 - r0)*Math.pow(i/S, 0.8))*(i === S ? 0.55 : 1); for (let j = 0; j <= RS; j++){ const ix = i*(RS + 1) + j; v.fromBufferAttribute(tp, ix).sub(c0).multiplyScalar(k*(1 + 0.12*Math.sin(j*2.1 + i*0.9))).add(c0); tp.setXYZ(ix, v.x, v.y, v.z); } }
+    tg.computeVertexNormals(); const m = new THREE.Mesh(tg, mat); m.castShadow = m.receiveShadow = true; m.userData.noCut = true; g.add(m);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r1*0.6, r1*1.1, RS), mat); cap.position.copy(C); cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), cv.getTangentAt(1)); cap.castShadow = true; cap.userData.noCut = true; g.add(cap); };
+  for (const [a, out, back, L2, rr] of [[0.5, 0.8, 0.45, 2.6, 0.42], [1.45, 0.7, 0.6, 2.1, 0.36], [-0.75, 0.85, 0.35, 2.9, 0.4], [2.6, 0.9, 0.3, 1.9, 0.33], [-2.2, 0.75, 0.55, 2.3, 0.38]]){   /* the roots: out from the thick end and back past it, each a little crooked */
+    const t0 = 0.05 + rn()*0.05, base = pt(a, t0), rd = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)); limb([base[0]*0.75, base[1], base[2]*0.75], rd.clone().multiplyScalar(out).add(new THREE.Vector3(0, -back, 0)).normalize(), new THREE.Vector3((rn() - 0.5)*0.5*r, -0.25*r, (rn() - 0.5)*0.5*r), r*L2, r*rr, r*rr*0.3); }
+  { const base = pt(1.9, 0.58); limb([base[0]*0.8, base[1], base[2]*0.8], new THREE.Vector3(Math.cos(1.9)*0.8, 0.45, Math.sin(1.9)*0.8).normalize(), new THREE.Vector3(0, 0.12*r, 0), r*1.7, r*0.3, r*0.12); }   /* one snapped limb, on its back */
+  return g; }
 function barkLog(r0, r1, len, color = 0x9a7b5e, seed = 7, peel = 0){ /* a real log, not a turned cylinder: the trunk is out of round (old growth is lobed), it thickens toward the root end, carries a knot and the stubs of two limbs, its bark stands in ridges, and both ends were sawn by hand a little off square. Bark runs along its length; the cut faces show end grain. Local frame: length along Y, +X is up when it lies on its side, +Z is its back. */
   let q = seed*7919 % 2147483647; const rn = () => (q = (q*16807) % 2147483647)/2147483647;
   const N = 48, M = 30, g = new THREE.Group(), P = [], UV = [], IX = [], p1 = rn()*6.28, p2 = rn()*6.28, p3 = rn()*6.28, kA = -0.5 - rn()*0.5, kT = 0.58 + rn()*0.12, e0 = [(rn() - 0.5)*0.28, (rn() - 0.5)*0.22], e1 = [(rn() - 0.5)*0.24, (rn() - 0.5)*0.26];
@@ -1603,13 +1627,13 @@ function fireRing(o){ let q = o.seed; const r2 = () => (q = (q*16807) % 21474836
     const f=kitFlame(cx+Math.cos(a)*r, y+0.13, cz+Math.sin(a)*r, i?0.105:0.16, h*0.95); f.userData.ph=rnd()*6; window.__flames.push(f); }
   { // log seat, set side-on to the fire so you can sit facing it
     const dx = 1.4, dz = -0.3, L = Math.hypot(dx, dz), ux = dx/L, uz = dz/L, lx = cx + ux*1.8, lz = cz + uz*1.8, ly = Hm(lx, lz);
-    { const L = barkLog(0.18, 0.2, 1.6), cut = 0.115, v = new THREE.Vector3();   /* (12-09: a peeled, staked version after Cam's picture was tried and looked bad to him; the log is as it was. barkLog's peel option is kept, unused.) */   // log seat sized for him: a smaller log with its top sawn flat, so he sits ON it, thighs on the flat, instead of sliding off a round side
-      L.children.forEach(c => { c.updateMatrix(); const inv = c.matrix.clone().invert(), p = c.geometry.attributes.position;
+    { const L = /[#&]oldlog\b/.test(location.hash) ? barkLog(0.18, 0.2, 1.6) : driftLog(2.3, 0.2), cut = 0.115, v = new THREE.Vector3();   /* (12-09: his seat is a weathered driftwood log now, see driftLog; #oldlog shows the bark log it replaced) */   // log seat sized for him: a smaller log with its top sawn flat, so he sits ON it, thighs on the flat, instead of sliding off a round side
+      L.children.forEach(c => { if (c.userData.noCut) return; c.updateMatrix(); const inv = c.matrix.clone().invert(), p = c.geometry.attributes.position;
         for (let i=0;i<p.count;i++){ v.fromBufferAttribute(p, i).applyMatrix4(c.matrix); if (v.x > cut){ v.x = cut; v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z); } }
         p.needsUpdate = true; c.geometry.computeVertexNormals(); });
       L.position.set(lx, ly+0.17, lz); L.rotation.set(0, Math.atan2(ux, uz), Math.PI/2); scene.add(L); }
     window.FIRE_SEAT = {x:lx - ux*0.01, z:lz - uz*0.01, h:0.285}; /* hips at the front of the flat top, so his thighs clear the edge and his shins hang in front of the log, not through it */ window.FIRE_TEND = {x:cx - ux*1.08, z:cz - uz*1.08};
-    window.__logOb = [-0.55, 0, 0.55].map(k => ({x:lx - uz*k, z:lz + ux*k, r:0.3}));
+    window.__logOb = [-0.8, -0.27, 0.27, 0.8].map(k => ({x:lx - uz*k, z:lz + ux*k, r:0.3}));
     OBST.push(...window.__logOb);
   }
 }
@@ -6975,7 +6999,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 t';
+const BUILD = '2026-12-09 u'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
