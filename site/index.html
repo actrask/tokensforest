@@ -3908,6 +3908,64 @@ function gageCollar(root){ let M = null; root.traverse(o => { if (o.isMesh && o.
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); cg.setIndex(idx); cg.computeVertexNormals();
   for (const k in g.attributes) if (!cg.attributes[k]){ const at = g.attributes[k], arr = new Float32Array(pos.length/3*at.itemSize); if (k === 'color') arr.fill(1); cg.setAttribute(k, new THREE.BufferAttribute(arr, at.itemSize)); }
   const col = new THREE.Mesh(cg, M.material); col.name = 'Collar'; col.userData.srcMat = 'Shirt'; col.castShadow = M.castShadow; col.receiveShadow = M.receiveShadow; col.layers.mask = M.layers.mask; col.position.copy(M.position); col.quaternion.copy(M.quaternion); col.scale.copy(M.scale); M.parent.add(col); }
+/* (12-09 late, Cam: 'the ball joints for the arms and legs are a cheap way to do the animation, but is there a way to make it not so much puppet looking?') A sleeve of skin over a two-part limb: one tapering tube from the top of the upper part,
+   round the joint and partway down the lower part, rebuilt whenever the joint moves, so shoulder-to-wrist and hip-to-shin read as one limb that bends and the joint balls are inside it. The rigid parts underneath still do the animating.
+   o: {r:[top, mid-upper, joint, end], down: how far down the lower part it reaches, off:[x, z] of the lower part's shaft, mat, color:[r,g,b], root:[x,y,z] from the upper part's pivot, in its parent's space, to where the sleeve starts (inside the body, so a shoulder never hangs beside the trunk)} */
+function jointShrink(mesh, r, k){ const p = mesh && mesh.geometry && mesh.geometry.attributes.position; if (!p) return; for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (x*x + y*y + z*z < r*r) p.setXYZ(i, x*k, y*k, z*k); } p.needsUpdate = true; mesh.geometry.computeVertexNormals(); }   /* the ball molded onto the top of a lower limb, drawn in so it stays inside the sleeve */
+function limbSleeve(upper, lower, o){ const NR = 13, NS = 10, V = THREE.Vector3, cnt = NR*NS + 2, pos = new Float32Array(cnt*3), col = new Float32Array(cnt*3), uv = new Float32Array(cnt*2), idx = [];
+  let c3 = o.color; if (!c3){ const lc = lower.geometry && lower.geometry.attributes.color; c3 = [1, 1, 1]; if (lc){ c3 = [0, 0, 0]; for (let i = 0; i < lc.count; i++){ c3[0] += lc.getX(i); c3[1] += lc.getY(i); c3[2] += lc.getZ(i); } c3 = c3.map(x => x/lc.count); } }
+  for (let i = 0; i < cnt; i++){ col[i*3] = c3[0]; col[i*3 + 1] = c3[1]; col[i*3 + 2] = c3[2]; uv[i*2] = (i % NS)/NS; uv[i*2 + 1] = Math.floor(i/NS)/NR; }
+  for (let i = 0; i < NR - 1; i++) for (let k = 0; k < NS; k++){ const a = i*NS + k, b = i*NS + (k + 1) % NS, c = a + NS, d = b + NS; idx.push(a, c, b, b, c, d); }
+  for (let k = 0; k < NS; k++){ idx.push(NR*NS, k, (k + 1) % NS); idx.push(NR*NS + 1, (NR - 1)*NS + (k + 1) % NS, (NR - 1)*NS + k); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, o.mat || lower.material); m.name = 'Sleeve'; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.layers.mask = lower.layers.mask; m.userData.srcMat = o.src || lower.userData.srcMat; m.userData.sleeve = true;
+  const A = new V(), E = new V(), W = new V(), B0 = new V(), B2 = new V(), c0 = new V(), c1 = new V(), tg = new V(), nn = new V(1, 0, 0), bb = new V(), q = new V(), IM = new THREE.Matrix4(), r = o.r, sm = x => x*x*(3 - 2*x); let last = NaN;
+  const cen = (s, out) => { if (s <= 0.4) return out.copy(A).lerp(E, s/0.5); if (s >= 0.6) return out.copy(E).lerp(W, (s - 0.5)/0.5); const t = (s - 0.4)/0.2, u = 1 - t; return out.set(0, 0, 0).addScaledVector(B0, u*u).addScaledVector(E, 2*u*t).addScaledVector(B2, t*t); };
+  const rad = s => s < 0.25 ? r[0] + (r[1] - r[0])*sm(s/0.25) : s < 0.5 ? r[1] + (r[2] - r[1])*sm((s - 0.25)/0.25) : r[2] + (r[3] - r[2])*sm((s - 0.5)/0.5);
+  const upd = () => { lower.updateMatrix(); const e = lower.matrix.elements; let h = e[0] + e[1]*2 + e[2]*3 + e[4]*5 + e[5]*7 + e[6]*11 + e[12]*13 + e[13]*17 + e[14]*19; if (o.root){ upper.updateMatrix(); const u = upper.matrix.elements; h += u[0]*23 + u[1]*29 + u[2]*31 + u[4]*37 + u[5]*41 + u[6]*43; } if (h === last) return; last = h;
+    A.set(0, 0, 0); if (o.root){ IM.copy(upper.matrix).invert(); A.copy(upper.position).add(q.fromArray(o.root)).applyMatrix4(IM); } E.copy(lower.position); W.set(o.off[0], -o.down, o.off[1]).applyMatrix4(lower.matrix); B0.copy(A).lerp(E, 0.8); B2.copy(E).lerp(W, 0.2);
+    for (let i = 0; i < NR; i++){ const s = i/(NR - 1); cen(s, c0); cen(Math.min(1, s + 0.02), c1); cen(Math.max(0, s - 0.02), q); tg.copy(c1).sub(q).normalize();
+      if (i === 0){ nn.set(0, 0, 1); if (Math.abs(tg.z) > 0.9) nn.set(1, 0, 0); } nn.addScaledVector(tg, -nn.dot(tg)).normalize(); bb.crossVectors(tg, nn);
+      const R = rad(s); for (let k = 0; k < NS; k++){ const a = k/NS*6.2832, ca = Math.cos(a)*R, sa = Math.sin(a)*R, j = (i*NS + k)*3; pos[j] = c0.x + nn.x*ca + bb.x*sa; pos[j + 1] = c0.y + nn.y*ca + bb.y*sa; pos[j + 2] = c0.z + nn.z*ca + bb.z*sa; }
+      if (i === 0){ const j = NR*NS*3; pos[j] = c0.x - tg.x*R*0.55; pos[j + 1] = c0.y - tg.y*R*0.55; pos[j + 2] = c0.z - tg.z*R*0.55; }
+      if (i === NR - 1){ const j = (NR*NS + 1)*3; pos[j] = c0.x + tg.x*0.004; pos[j + 1] = c0.y + tg.y*0.004; pos[j + 2] = c0.z + tg.z*0.004; } }
+    g.attributes.position.needsUpdate = true; g.computeVertexNormals(); };
+  m.onBeforeRender = upd; upd(); upper.add(m); return m; }
+/* (12-09 late, Cam: 'remodel Token's shell so he doesn't look so much like a hunchback. Make it more cool looking and stylized.') His shell was one smooth egg, fattest up behind his shoulders. Now: its bulk sits low and it sweeps in flat toward his neck
+   (the upper back is some 40% slimmer), and it carries raised plates, a row of four down the spine with a ridge along them and three down each side, so it has structure and takes the pencil lines. His limbs get sleeves (limbSleeve). */
+function tokenRework(root){ if (/[#&]oldshell\b/.test(location.hash)) return; const P = {}; root.traverse(o => { if (o.name && !P[o.name]) P[o.name] = o; });
+  const torso = P.Torso; if (!torso) return; let shell = null; const body = [];
+  torso.traverse(o => { if (o.isMesh && o.userData.srcMat === 'Shell' && (!shell || o.geometry.attributes.position.count > shell.geometry.attributes.position.count)) shell = o; if (o.isMesh && o.userData.srcMat === 'Skin') body.push(o); });
+  if (!shell) return; const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a)/(b - a))); return x*x*(3 - 2*x); }, kz = y => 1.18 - 0.62*sm(0.25, 0.95, (y + 0.025)/0.29);
+  for (const m of [shell, ...body]){ if (m.parent !== torso && m !== shell) continue; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++){ const z = p.getZ(i); if (z < 0) p.setZ(i, z*kz(p.getY(i))); } p.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); }
+  { const sp = shell.geometry.attributes.position, sc = shell.geometry.attributes.color, C = new THREE.Vector3(0, 0.105, -0.008), D = [], RR = [], v = new THREE.Vector3(); let ar = 0, ag = 0, ab = 0;   /* the plates are laid on the shell as it now is: its surface is read back from its own points, by direction from its middle */
+    for (let i = 0; i < sp.count; i++){ v.fromBufferAttribute(sp, i).sub(C); const l = v.length(); D.push(v.x/l, v.y/l, v.z/l); RR.push(l); if (sc){ ar += sc.getX(i); ag += sc.getY(i); ab += sc.getZ(i); } }
+    if (sc){ ar /= sp.count; ag /= sp.count; ab /= sp.count; for (let i = 0; i < sp.count; i++) if (sp.getZ(i) < -0.004){ const k = 0.74; sc.setXYZ(i, sc.getX(i)*k, sc.getY(i)*k, sc.getZ(i)*k); } sc.needsUpdate = true; } else ar = ag = ab = 1;   /* two tones: the shell between the plates a quarter darker, the plates a quarter lighter, so the pattern reads from across the clearing */
+    const surf = (dx, dy, dz) => { let w = 0, a = 0; for (let i = 0; i < RR.length; i++){ const d = D[i*3]*dx + D[i*3 + 1]*dy + D[i*3 + 2]*dz - 0.982; if (d > 0){ const k = d*d; w += k; a += k*RR[i]; } } return w ? a/w + 0.0015 : 0; };
+    const dir = (th, ph) => [Math.sin(th)*Math.cos(ph), Math.sin(ph), -Math.cos(th)*Math.cos(ph)], PP = [], CC = [], II = [], rad = Math.PI/180;
+    const plate = (th0, ph0, hw, hh, keel, tone) => { const hex = [[hw, 0], [hw*0.55, hh], [-hw*0.55, hh], [-hw, 0], [-hw*0.55, -hh], [hw*0.55, -hh]], out = [], F = [0.34, 0.64, 0.93, 1], base = PP.length/3;
+      for (let k = 0; k < 6; k++){ const a = hex[k], b = hex[(k + 1) % 6]; for (let j = 0; j < 3; j++) out.push([a[0] + (b[0] - a[0])*j/3, a[1] + (b[1] - a[1])*j/3]); }
+      const put = (dt, dp, f) => { const th = (th0 + dt)*rad, ph = (ph0 + dp)*rad, d = dir(th, ph), R = surf(d[0], d[1], d[2]); if (!R) return false; const h = f >= 1 ? -0.004 : 0.0125 + 0.003*(1 - f) + (keel ? 0.006*Math.exp(-((dt/5)**2)) : 0), k = (f >= 1 ? 0.42 : f > 0.8 ? 0.95 : 1.26 + 0.12*(1 - f))*tone;
+        PP.push(C.x + d[0]*(R + h), C.y + d[1]*(R + h), C.z + d[2]*(R + h)); CC.push(ar*k, ag*k, ab*k); return true; };
+      if (!put(0, 0, 0)) return; for (const f of F) for (const o of out) if (!put(o[0]*f, o[1]*f, f)){ PP.length = base*3; CC.length = base*3; return; }
+      const n = out.length; for (let k = 0; k < n; k++) II.push(base, base + 1 + k, base + 1 + (k + 1) % n);
+      for (let r = 0; r < F.length - 1; r++) for (let k = 0; k < n; k++){ const a = base + 1 + r*n + k, b = base + 1 + r*n + (k + 1) % n; II.push(a, a + n, b, b, a + n, b + n); } };
+    for (const [ph, hh, hw, tn] of [[-47, 13.5, 23, 0.96], [-17, 13.5, 26, 1.0], [13, 13.5, 26, 1.03], [42, 12.5, 22, 0.98]]) plate(0, ph, hw, hh, true, tn);
+    for (const sd of [-1, 1]) for (const [ph, hh, hw, tn] of [[-32, 13.5, 19, 0.95], [-2, 13.5, 21, 1.0], [28, 13.5, 19, 0.97]]) plate(sd*47, ph, hw, hh, false, tn);
+    if (II.length){ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(CC, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(PP.length/3*2), 2)); g.setIndex(II); g.computeVertexNormals();
+      const pm = new THREE.Mesh(g, shell.material); pm.name = 'ShellPlates'; pm.castShadow = true; pm.receiveShadow = true; pm.layers.mask = shell.layers.mask; pm.userData.srcMat = 'Shell'; shell.parent.add(pm); pm.position.copy(shell.position); pm.quaternion.copy(shell.quaternion); pm.scale.copy(shell.scale); } }
+  for (const sd of ['L', 'R']){ const arm = P['Arm' + sd], fore = P['Fore' + sd], leg = P['Leg' + sd], shin = P['Shin' + sd];
+    if (arm && fore && fore.isMesh){ arm.traverse(o => { if (o.isMesh && o.userData.srcMat === 'Shell') o.visible = false; }); jointShrink(fore, 0.03, 0.55); limbSleeve(arm, fore, {r:[0.0235, 0.0185, 0.0175, 0.0138], down:0.108, off:[0, 0], root:[(sd === 'L' ? -1 : 1)*0.03, -0.006, 0]}); }
+    if (leg && shin && shin.isMesh){ jointShrink(shin, 0.032, 0.55); jointShrink(leg, 0.034, 0.7); limbSleeve(leg, shin, {r:[0.026, 0.0215, 0.021, 0.0205], down:0.088, off:[0, -0.004]}); } } }
+/* (12-09 late, Cam: 'Same joint issue for Gage. Especially his shoulders. There's a geo part I see on his shoulder that should be a patch ... it's flipped 90 degrees. Either fix it or remove it.') His shirt sleeves were rigid cups hung on the upper arms, standing off his trunk.
+   They are cloth now: each starts inside his shirt, runs down the arm and bends with the elbow, ending in a loose cuff just past it. His legs are sleeved in skin from hip to ankle under his shorts, knees inside. The sideways brass piece on his left sleeve is taken off. */
+function gageRework(root){ if (/[#&]oldjoints\b/.test(location.hash)) return; const P = {}; root.traverse(o => { if (o.name && !P[o.name]) P[o.name] = o; });
+  const avg = m => { const c = m.geometry.attributes.color; if (!c) return [1, 1, 1]; const a = [0, 0, 0]; for (let i = 0; i < c.count; i++){ a[0] += c.getX(i); a[1] += c.getY(i); a[2] += c.getZ(i); } return a.map(x => x/c.count); }, kid = (part, src) => part.children.find(o => o.isMesh && o.userData.srcMat === src) || (part.isMesh && part.userData.srcMat === src ? part : null);
+  for (const sd of ['L', 'R']){ const arm = P['Arm' + sd], fore = P['Fore' + sd], leg = P['Leg' + sd], shin = P['Shin' + sd];
+    if (arm && fore){ const cup = kid(arm, 'Shirt'); for (const o of arm.children) if (o.isMesh && o.userData.srcMat === 'Brass') o.visible = false;
+      if (cup){ cup.visible = false; limbSleeve(arm, fore, {r:[0.034, 0.03, 0.0275, 0.027], down:0.028, off:[0, 0], root:[(sd === 'L' ? -1 : 1)*0.034, -0.008, 0], mat:cup.material, color:avg(cup), src:'Shirt'}); } }
+    if (leg && shin){ const sk = kid(shin, 'GSkin'); if (sk){ jointShrink(sk, 0.026, 0.6); limbSleeve(leg, shin, {r:[0.021, 0.0195, 0.0195, 0.0175], down:0.07, off:[0, 0], mat:sk.material, color:avg(sk), src:'GSkin'}); } } } }
+
 function tokenColors(root){ const COL = {Skin:0xa4b195, Shell:0x8a8361, Plastron:0xd3c69b, Blush:0xbfa494}, done = new Set();
   root.traverse(o => { if (!o.isMesh) return; const nm = o.userData.srcMat, c = COL[nm]; if (c === undefined) return;
     for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m.color) m.color.setHex(c);
@@ -4486,8 +4544,8 @@ function loadChar(id, b64, names){
               : new THREE.MeshLambertMaterial({color:o.material.color, emissive:0x000000});
       if (!isEye){ m.userData.wetU = (WET[id] ||= {y:{value:-99}, k:{value:0}}); patchRim(m, TOKEN_MUL); } else { m.side = THREE.DoubleSide; m.userData.keep = true; }
       o.material = m; } } });
-    if (id === 'token') tokenColors(root); if (id === 'gage') gageCollar(root);
-    if (id === 'gage'){ growGageHair(root); carveClogs(root); root.traverse(o => { if (o.isMesh && o.material && /^(Shirt|Pants|Canvas)$/.test(o.userData.srcMat || '')) { const pt = o.userData.srcMat === 'Canvas' ? 0.0046 : o.userData.srcMat === 'Pants' ? 0.0038 : 0.003; o.material.userData.weave = pt; o.material.userData.sheenK = 1.3; o.material.userData.sheenP = 2.1; fabricWeave(o.material, pt); } }); }
+    if (id === 'token'){ tokenColors(root); tokenRework(root); } if (id === 'gage') gageCollar(root);
+    if (id === 'gage'){ growGageHair(root); carveClogs(root); root.traverse(o => { if (o.isMesh && o.material && /^(Shirt|Pants|Canvas)$/.test(o.userData.srcMat || '')) { const pt = o.userData.srcMat === 'Canvas' ? 0.0046 : o.userData.srcMat === 'Pants' ? 0.0038 : 0.003; o.material.userData.weave = pt; o.material.userData.sheenK = 1.3; o.material.userData.sheenP = 2.1; fabricWeave(o.material, pt); } });  gageRework(root); }
     CH[id].group.add(root);
     if (id === 'gage'){ try { fitGageBelt(root); gageMouth(root); } catch (e) { console.warn('gage fit', e); } }
     if (id === 'token'){ try { tokenEyes(root); } catch (e) { console.warn('token eyes', e); } }
@@ -7042,7 +7100,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 x'; window.__BUILD = BUILD;
+const BUILD = '2026-12-09 y'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

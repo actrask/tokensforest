@@ -225,3 +225,11 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
 - `site/letters.js`: `#noteBtn` (notepad and pen, under the pause button, z 99997) with hover/focus box `#noteTip`; opens the notes panel, whose form now needs no sign-in.
 - Page: mail bucket by the visitor stump (`window.__mailBucket`), up to three letters standing in it by the count from `/api/letters`. `LAN_G` = ground storm lanterns a third dimmer again.
 - Not done: the brain was not told about the bucket (it already reads `/api/letters` and files approved notes as `inbox/web-<id>-<who>`); replies need `NOTES_KEY` set in Cloudflare.
+
+## Dec 9 late (page build 2026-12-09 y)
+- `driftLog`: grain along the trunk (u = length), buttress lobes + short root stumps (`RT`), sideways bend, flat seat only near the sitter (`cutAt`). `#oldlog` still shows the bark log.
+- Coal bed: `coalBedGeo` / `coalBedMat` replace the flat ember cylinder for both fires; the color the fire code sets on the material is read as heat.
+- Writing: the Pencil prop is placed by its point (`pr.tip`, `pr.pn`) and aimed through the hand; lap writing has the other hand on the book's edge. Hands have no finger joints.
+- `limbSleeve(upper, lower, o)`: a skin/cloth tube rebuilt when the joint moves. Token: arms + legs (`tokenRework`, also reshapes the shell via `kz` and adds `ShellPlates`; `#oldshell` skips all of it). Gage: cloth shirt sleeves replace the rigid cups, skin sleeves on legs, brass sleeve piece hidden (`gageRework`; `#oldjoints` skips). `jointShrink` draws the molded joint balls in.
+- Gage hair: cap lower at sides/back (`lw`), locks 15% smaller.
+- Earlier the same day, not yet noted here: FXAA final pass (`#noaa`), V key shows `BUILD`, Gage's standing stance (`hStand`), `#who` moved left of the pause button, halo occlusion test.
