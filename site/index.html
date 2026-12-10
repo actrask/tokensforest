@@ -2264,6 +2264,19 @@ const IRID = (() => { const cv = document.createElement('canvas'); cv.width = cv
   return { tex, col, hex:0x9fd8ff, tick(){ const t = performance.now()/1000; tex.offset.set((t*0.013) % 1, (t*0.007 + 0.25*Math.sin(t*0.11)) % 1);
     const u = ((t*0.035) % 1 + 1) % 1*hues.length, i = Math.floor(u), f = u - i; col.copy(hues[i % hues.length]).lerp(hues[(i + 1) % hues.length], f); this.hex = col.getHex(); } }; })();
 const SCREEN_MAT = new THREE.MeshBasicMaterial({color:0xffffff, map:IRID.tex}), LANTERN_GLOW = new THREE.MeshBasicMaterial({color:0xffd9a0});
+/* (12-10, Cam: 'it says token is painting but it looks like he's writing in his diary with a pencil'.) Painting had no things of its own: it ran through the writing pose, which always brought out the diary and the pencil.
+   A lap drawing board with one sheet of paper on it, loose washes of color on the paper, and a paintbrush. Both are built to the diary's and the pencil's own measures (paper face 34 mm up, point 49 mm below the grip), so the pose that places those places these. */
+function makeSheetModel(){ const G = new THREE.Group(), cv = document.createElement('canvas'); cv.width = 384; cv.height = 288; const x = cv.getContext('2d'); x.fillStyle = '#efe6d2'; x.fillRect(0, 0, 384, 288);
+  let q = 4421; const rn = () => (q = (q*16807) % 2147483647)/2147483647; for (const [col, n, r0] of [['rgba(38,48,86,0.20)', 26, 62], ['rgba(70,92,130,0.16)', 14, 46], ['rgba(196,150,52,0.5)', 3, 9], ['rgba(120,74,48,0.14)', 8, 30]]) for (let i = 0; i < n; i++){ const cx = 30 + rn()*324, cy = 26 + rn()*236, r = r0*(0.5 + rn()*0.7), g = x.createRadialGradient(cx, cy, r*0.15, cx, cy, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(cx, cy, r*(0.8 + rn()*0.6), r*(0.6 + rn()*0.5), rn()*3, 0, 6.2832); x.fill(); }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.008, 0.145), new THREE.MeshStandardMaterial({color:0x8a6a48, roughness:0.85})); board.position.y = 0.028; board.name = 'SheetBoard';
+  const paper = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.0014, 0.128), [0, 1, 2, 3, 4, 5].map(i => new THREE.MeshStandardMaterial(i === 2 ? {map:tex, roughness:0.95} : {color:0xe9dfca, roughness:0.95}))); paper.position.y = 0.0333; paper.name = 'SheetPaper';
+  for (const m of [board, paper]){ m.castShadow = true; m.receiveShadow = true; G.add(m); } G.name = 'Sheet'; return G; }
+function makeBrushModel(){ const G = new THREE.Group(), add = (g, col, y, rough = 0.7, metal = 0) => { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({color:col, roughness:rough, metalness:metal})); m.position.y = y; m.castShadow = true; G.add(m); return m; };
+  add(new THREE.CylinderGeometry(0.0022, 0.0034, 0.104, 10), 0x7a2f22, 0.034, 0.55);   /* the handle, lacquered, thinner toward its end */
+  add(new THREE.CylinderGeometry(0.0036, 0.0036, 0.014, 10), 0xb9b4a6, -0.025, 0.35, 0.8);   /* the ferrule */
+  add(new THREE.ConeGeometry(0.0036, 0.019, 10), 0x2a2622, -0.0395, 0.9).rotation.x = Math.PI;   /* the hair, drawn to a point */
+  G.name = 'Brush'; return G; }
 function makeSlateModel(){ const G = new THREE.Group(); G.name = 'Slate'; let sd = 7; const R = () => (sd = (sd*16807) % 2147483647)/2147483647;
   const S = 0.066, N = 48, sh = new THREE.Shape();   // the slab's outline: a square, chipped and uneven all the way round
   for (let i = 0; i < N; i++){ const t = i/N*4, side = Math.floor(t), f = t - side, a = -S + 2*S*f;
@@ -2288,11 +2301,12 @@ function makeSlateModel(){ const G = new THREE.Group(); G.name = 'Slate'; let sd
         if (r !== SCREEN_MAT && !/LanternGlow/.test(n)){ patchRim(r, TOKEN_MUL); r.userData.srcName = n; } return (cache[n] = r); });
       o.material = Array.isArray(o.material) ? conv : conv[0]; o.castShadow = !/Glow/.test(o.name); o.receiveShadow = true; });
     for (const c of [...g.scene.children]) PROPS[c.name] = c;
-    PROPS.Slate = makeSlateModel();   // one slate design for both of them (the file's old green one is not used)
+    PROPS.Slate = makeSlateModel(); PROPS.Sheet = makeSheetModel(); PROPS.Brush = makeBrushModel();   // one slate design for both of them (the file's old green one is not used)
     PROPS_READY = true; placeLanterns(); try { placeTokLanterns(); } catch (x) { console.warn('lanterns', x); } try { rebuildTreasures(); } catch (x) {} }, e => console.warn('props load failed', e)); })();
 function propInst(kind){ // one instance per character per kind, parked in the scene
   const c = CH[WHO]; c.props ||= {}; if (c.props[kind]) return c.props[kind];
   if (!PROPS[kind]) return null; const o = PROPS[kind].clone(); o.visible = false; o.matrixAutoUpdate = true; scene.add(o); c.props[kind] = o;
+  if (kind === 'NotebookOpen') o.traverse(m => { if (m.name === 'NotebookOpen_4') m.visible = false; });   /* (12-10, Cam: 'remove that red thin rectangle at the bottom': the book's closing strap, which on the open book hung off the spine as a stiff red bar. It was already hidden on the book on his table, not on the one he holds) */
   if (kind === 'NotebookOpen' && WHO === 'token') nbSkin(o);   // his notebook shows his real pages
   if (kind === 'NotebookOpen' && WHO === 'gage') nbSkin(o, GNB.tex);   // and Gage's shows Gage's
   if (kind === 'Slate') o.traverse(x => { if (x.isMesh && x.material && /graphite/i.test(x.material.name || '')) x.visible = false; });   // no stick stuck to the slate's side
@@ -3072,7 +3086,8 @@ function motionPose(dt, t){
       const C = desk ? desk.clone() : seated || ground ? hp(0.02, 0.09*Hc, 0.3*Hc) : hp(0.03, sh*0.55, 0.32*Hc);   // (held clear of his belly: the page must not pass through him)
       const Y = U.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(F, -Math.sin(tilt)), Z = new THREE.Vector3().crossVectors(R, Y);
       const lap = !desk && (seated || ground); if (lap){ P.lapShow = (P.lapShow || 0) + ((P.lapUp || 0) - (P.lapShow || 0))*0.12; C.y += P.lapShow; }   /* over his lap the book rests on top of whatever is under it: sitting on the ground his toes stand up right where it was held, and came through the page */
-      prop('NotebookOpen', C, R, Y); if (lap) props[props.length - 1].lap = true;
+      const painting = /\bpaint/i.test(tok.doingTxt || '') && !!PROPS.Sheet;   /* painting: the board and sheet, and a brush, not his diary and pencil */
+      prop(painting ? 'Sheet' : 'NotebookOpen', C, R, Y); if (lap) props[props.length - 1].lap = true;
       L = desk ? C.clone().addScaledVector(R, -0.1*ps).addScaledVector(Y, 0.05*ps) : C.clone().addScaledVector(R, -0.122*ps).addScaledVector(Y, 0.014*ps).addScaledVector(Z, 0.02*ps);   /* his other hand: flat on the page at a table (on top of the paper, it used to sit inside the book's thickness); over his lap it holds the book by its outer edge, so the book is in a hand and not in the air */
       const lz = (-0.05 + mo.line*0.016)*ps, u = mo.ev === 'line' ? p : mo.ev === 'tap' ? 0.6 : 0.3;
       const nbT = WHO === 'token' && NB.live && mo.ev === 'line' ? nbTipLocal() : null;   // writing for real: the pen is where the next letter goes
@@ -3083,7 +3098,7 @@ function motionPose(dt, t){
       let pen = tip.clone().addScaledVector(A, 0.05*ps);
       if (mo.ev === 'think'){ const hd = hp(0, sh + ik.headY*0.55, 0.12*Hc); pen = pen.lerp(hd, sm01(Math.min(p*3, 1, (1 - p)*3))); }
       if (mo.ev === 'dip' && inkP){ const k = sm01(Math.min(p*3, 1, (1 - p)*3)); pen = pen.lerp(inkP.clone().addScaledVector(A, 0.05*ps), k); look = inkP; }
-      Rh = pen; if (/\bpens?\b|quill/.test(tok.doingTxt || '')) xps.push({key:'pen', mk:mkPen, hand:'R', along:A.clone().negate(), up:F.clone().negate(), off:A.clone().multiplyScalar(0.08)}); else if (/twig|stick/.test(tok.doingTxt || '')) xps.push({key:'twig', mk:mkTwig, hand:'R', along:A, up:F.clone().negate()}); else { prop('Pencil', null, null, A, 0.86*ps); const pp = props[props.length-1]; pp.hand = 'R'; pp.along = A; pp.tip = tip.clone(); pp.pn = Y.clone(); }   /* (12-09 late, Cam: 'not really holding the pencil ... lots of geo penetration'. The pencil is set by its POINT now: the point stands on the page where he is writing and the shaft runs from there up through his fingers, wherever his hand really ended up, so it can no longer carry on through the book; and it is a fifth shorter.) */
+      Rh = pen; if (/\bpens?\b|quill/.test(tok.doingTxt || '')) xps.push({key:'pen', mk:mkPen, hand:'R', along:A.clone().negate(), up:F.clone().negate(), off:A.clone().multiplyScalar(0.08)}); else if (/twig|stick/.test(tok.doingTxt || '')) xps.push({key:'twig', mk:mkTwig, hand:'R', along:A, up:F.clone().negate()}); else { prop(painting ? 'Brush' : 'Pencil', null, null, A, 0.86*ps); const pp = props[props.length-1]; pp.hand = 'R'; pp.along = A; pp.tip = tip.clone(); pp.pn = Y.clone(); }   /* (12-09 late, Cam: 'not really holding the pencil ... lots of geo penetration'. The pencil is set by its POINT now: the point stands on the page where he is writing and the shaft runs from there up through his fingers, wherever his hand really ended up, so it can no longer carry on through the book; and it is a fifth shorter.) */
       look = mo.ev === 'think' ? lookAround() : mo.ev === 'reread' ? C.clone().addScaledVector(R, (0.04 + 0.06*Math.sin(t*1.3))*ps).addScaledVector(Z, -(-0.05 + p*0.1)*ps) : tip;
       lean = seated || ground ? 0.26 : 0.12; if (mo.ev === 'think') lean = 0.06;
       hideHeld = true; busyL = busyR = true; break; }
@@ -3619,8 +3634,8 @@ function motionPose(dt, t){
   mo.hProps = []; mo.pY = token.position.y;
   for (const pr of props){ const o = propInst(pr.kind); if (!o) continue; used.add(pr.kind); if (pr.kind === 'RoastStick') roastFood(o, pr.food);
     o.visible = true; o.scale.setScalar(pr.s);
-    if (pr.hand){ mo.hProps.push(o); const hw = pr.kind === 'Pencil' && c.gripR ? c.gripR.getWorldPosition(new THREE.Vector3()) : handW(pr.hand),   /* (the pencil runs through the middle of his closed fingers) */ ax = pr.along.clone().normalize(), up = (pr.up || U).clone();
-      if (pr.kind === 'Pencil'){ let a2 = ax, pos = hw;
+    if (pr.hand){ mo.hProps.push(o); const hw = (pr.kind === 'Pencil' || pr.kind === 'Brush') && c.gripR ? c.gripR.getWorldPosition(new THREE.Vector3()) : handW(pr.hand),   /* (the pencil runs through the middle of his closed fingers) */ ax = pr.along.clone().normalize(), up = (pr.up || U).clone();
+      if (pr.kind === 'Pencil' || pr.kind === 'Brush'){ let a2 = ax, pos = hw;
         if (pr.tip){ const TL = 0.049*pr.s, d = hw.clone().sub(pr.tip), dl = d.length(), k0 = Math.min(1, Math.max(0, (0.17*ps - dl)/(0.06*ps))), k = k0*k0*(3 - 2*k0);   /* TL: from the model's origin down to its point. k: 1 while his hand is at the page, easing to 0 as it lifts away (thinking, dipping), when the pencil simply goes with the hand */
           if (k > 0 && dl > 0.015){ const aT = d.multiplyScalar(1/dl); if (pr.pn && aT.dot(pr.pn) < 0.45) aT.addScaledVector(pr.pn, 0.45 - aT.dot(pr.pn)).normalize();   /* never laid flat on the paper or pointing up from under it */
             a2 = ax.clone().lerp(aT, k).normalize(); pos = hw.clone().lerp(pr.tip.clone().addScaledVector(aT, TL), k); } }
@@ -3846,7 +3861,7 @@ function animateToken(dt, t){
       gs.position.set(bx + rx*0.1, G(bx + rx*0.1, bz + rz*0.1) + 0.011, bz + rz*0.1); gs.rotation.set(Math.PI/2, tok.yaw + 0.22, 0, 'YXZ'); }
   }
   else { gageBlanket(asleep && (window.__shownT || 0) >= (window.__gbFrom ?? GAGE_BLANKET_FROM));
-    if (P.Tool) P.Tool.visible = !asleep && !(moOn && tok.moBusyR && !/fix|hammer/.test(tok.motion)); if (P.Compass) P.Compass.visible = !asleep && !P.Compass.userData.hide && !(moOn && tok.moBusyL); }
+    if (P.Tool) P.Tool.visible = !asleep && (/fix|hammer/.test(tok.motion) || /wrench|spanner|tighten|loosen|\bbolts?\b|\bnuts?\b|screw|repair|\bfix|mend|tinker|adjust|assembl|\bbuild/.test(tok.doingTxt || '')) && !(moOn && tok.moBusyR && !/fix|hammer/.test(tok.motion));   /* (12-10, Cam: 'why is gage always holding his wrench even though he's not using it?' His model carried it whenever that hand was free, which was nearly always. He has it only when what he is doing is tool work) */ if (P.Compass) P.Compass.visible = !asleep && !P.Compass.userData.hide && !(moOn && tok.moBusyL); }
 }
 
 /* ------------------------------------------------------------------ state from the db */
@@ -3919,7 +3934,7 @@ function handGrip(fore, isOn){ const p = fore.geometry.attributes.position, O = 
   for (let i = 0; i < p.count; i++){ const y = O[i*3 + 1]; if (y >= yk) continue; const sl = Math.min(1, (yk - y)/L), ph = TH*sl, zmid = z0 + (yk - y)*0.4, off = O[i*3 + 2] - zmid, rad = Math.max(0.0008, rho - off); G[i*3 + 1] = yk - rad*Math.sin(ph); G[i*3 + 2] = z0 + rho - rad*Math.cos(ph); }
   let cur = null; const prev = fore.onBeforeRender; fore.onBeforeRender = function(){ const on = !!isOn(); if (on !== cur){ cur = on; p.array.set(on ? G : O); p.needsUpdate = true; fore.geometry.computeVertexNormals(); } };
   const a = new THREE.Object3D(); a.position.set(cx, yk, z0 + rho); fore.add(a); return {anchor:a, cx, yk, z0, rho}; }
-const penHeld = id => { const pr = CH[id] && CH[id].props; return !!(pr && pr.Pencil && pr.Pencil.visible); };
+const penHeld = id => { const pr = CH[id] && CH[id].props; return !!(pr && ((pr.Pencil && pr.Pencil.visible) || (pr.Brush && pr.Brush.visible))); };
 function limbSleeve(upper, lower, o){ const NR = 13, NS = 10, V = THREE.Vector3, cnt = NR*NS + 2, pos = new Float32Array(cnt*3), col = new Float32Array(cnt*3), uv = new Float32Array(cnt*2), idx = [];
   let c3 = o.color; if (!c3){ const lc = lower.geometry && lower.geometry.attributes.color; c3 = [1, 1, 1]; if (lc){ c3 = [0, 0, 0]; for (let i = 0; i < lc.count; i++){ c3[0] += lc.getX(i); c3[1] += lc.getY(i); c3[2] += lc.getZ(i); } c3 = c3.map(x => x/lc.count); } }
   for (let i = 0; i < cnt; i++){ col[i*3] = c3[0]; col[i*3 + 1] = c3[1]; col[i*3 + 2] = c3[2]; uv[i*2] = (i % NS)/NS; uv[i*2 + 1] = Math.floor(i/NS)/NR; }
@@ -6534,6 +6549,7 @@ function pickShot(S, now){
   if (sunsetVigil()) return sunsetShot(S);
   if (atCliff()) return sunsetShot(S, true);   // at the edge by day (or any hour): stay behind him, looking out over the water with him
   if (tokInRoom()) return roomShot(S, now);
+  if (inCave()) return caveShot(S, now);
   if (S.lie) return bedShot(S, now);
   const occ = dirOccluders(now);
   let W;
@@ -6568,6 +6584,34 @@ const CAM_ORDER = {still:['tableau', 'cu', 'flat', 'still', 'top', 'insert', 'pu
 /* ---- inside the burrow: the same film grammar in a room two strides wide. Wide lenses, the camera kept inside the dome, and every angle checked against his own head and the furniture:
    a wide across the room, a tight close-up on the face, an insert on the hands and the page, over the shoulder at what he writes, the low angle up from the table (the trunk shot), a profile; asleep, from above the bed and close on the face ---- */
 const ROOM_NAME = {'room-wide':'Across the room', 'room-face':'Close-up', 'room-insert':'Hands', 'room-ots':'Over the shoulder', 'room-low':'From the table', 'room-profile':'Profile', 'room-bed':'Above the bed', 'room-bedface':'Close-up'};
+/* (12-10, Cam, of the narrator's 'He carries it to the cave and pours the silver up into it' shown as the outside of the rock: 'it'd be nice to see this action from inside the cave, this is a really bad camera shot decision'.)
+   The cave had no shots of its own: the outdoor ones were tried, and the hump stood between the lens and him. While the one being watched is in the chamber the camera is in there with him, every position held inside the chamber's walls and under its ceiling:
+   a wide, his face, his profile, and one from the floor looking up past him at the pools on the ceiling. */
+const CAVE_IN = {a:4.6, h:3.1, b:4.2, ry:0.3};
+function caveLocal(x, z){ const dx = x - (CAVE.x - 0.6), dz = z - CAVE.z, c = Math.cos(CAVE_IN.ry), sn = Math.sin(CAVE_IN.ry); return [dx*c - dz*sn, dx*sn + dz*c]; }
+function inCave(){ if (PEEK.on || PEEK.look) return false; const l = caveLocal(tok.x, tok.z); return (l[0]/(CAVE_IN.a*0.86))**2 + (l[1]/(CAVE_IN.b*0.86))**2 < 1; }
+function caveShot(S, now){
+  const occ = dirOccluders(now), R = S.headR, V = (x, y, z) => new THREE.Vector3(x, y, z), dir = a => V(Math.sin(a), 0, Math.cos(a)), cy = S.gy + 0.4, c = Math.cos(CAVE_IN.ry), sn = Math.sin(CAVE_IN.ry);
+  const pull = C => { const hy = Math.max(0.22, Math.min(1.7, C.y - S.gy)); C.y = S.gy + hy; const lim = 0.78*Math.sqrt(Math.max(0.02, 1 - ((C.y - cy)/CAVE_IN.h)**2)), l = caveLocal(C.x, C.z), q = Math.hypot(l[0]/CAVE_IN.a, l[1]/CAVE_IN.b);
+    if (q > lim){ const k = lim/q, lx = l[0]*k, lz = l[1]*k; C.x = CAVE.x - 0.6 + lx*c + lz*sn; C.z = CAVE.z - lx*sn + lz*c; } return C; };
+  const sees = (C, p, pad) => dirSees(C, p, occ, pad), out = [], mid = S2 => V(tok.x, S2.gy + S2.Hc*0.55, tok.z);
+  const add = (kind, fov, dur, C, aim, test) => { pull(C); if (test(C)) out.push({kind, side:1, start:now, walk:S.walk, fov, dur, still:!S.walk, cave:true, frame:(S2) => ({pos:C.clone(), aim:typeof aim === 'function' ? aim(S2) : aim.clone(), focus:S2.head})}); return out.length; };
+  const want = S.walk ? ['cave-wide'] : ['cave-wide', 'cave-up', 'cave-face', 'cave-profile'];
+  const build = kind => { const n0 = out.length;
+    if (kind === 'cave-wide') for (const a of [0.75, -0.75, 1.35, -1.35, 0.2, 2.2, -2.2, Math.PI]){ const C = V(tok.x, S.gy + 1.0, tok.z).addScaledVector(dir(S.yaw + a), 2.6);
+      if (add(kind, 58, RND(6, 8), C, mid, p => Math.hypot(p.x - tok.x, p.z - tok.z) > 1.1 && sees(p, S.head, R + 0.05)) > n0) break; }
+    if (kind === 'cave-up') for (const a of [0.9, -0.9, 0.3, -0.3, 1.6, -1.6]){ const C = V(tok.x, S.gy + 0.26, tok.z).addScaledVector(dir(S.yaw + a), 1.5);
+      if (add(kind, 64, RND(5.5, 7), C, S2 => S2.head.clone().add(V(0, 0.45, 0)), p => Math.hypot(p.x - tok.x, p.z - tok.z) > 0.9 && sees(p, S.head, R + 0.05)) > n0) break; }
+    if (kind === 'cave-face') for (const a of [0.5, -0.5, 0.95, -0.95, 0.15]){ const C = S.head.clone().addScaledVector(dir(S.yaw + a), R + 0.7); C.y = S.head.y - R*0.15;
+      if (add(kind, 40, RND(5, 6.5), C, S2 => S2.head.clone().add(V(0, -R*0.18, 0)), p => p.distanceTo(S.head) > R + 0.34 && sees(p, S.head, R + 0.04)) > n0) break; }
+    if (kind === 'cave-profile') for (const sd of [1, -1]){ const C = V(tok.x, S.head.y - 0.08, tok.z).addScaledVector(dir(S.yaw + sd*Math.PI/2), 1.7);
+      if (add(kind, 52, RND(5.5, 7), C, S2 => V(tok.x, S2.gy + S2.Hc*0.6, tok.z).addScaledVector(S2.f, 0.12), p => Math.hypot(p.x - tok.x, p.z - tok.z) > 0.85 && sees(p, S.head, R + 0.05)) > n0) break; }
+    return out.length > n0 ? out[out.length - 1] : null; };
+  DIR.caveN = (DIR.caveN || 0);
+  for (let q = 0; q < want.length; q++){ const kind = want[(DIR.caveN + q) % want.length]; if (kind === DIR.last && want.length > 1) continue; const sh = build(kind); if (sh){ DIR.caveN = (DIR.caveN + q + 1) % want.length; DIR.last = kind; DIR.n++; return sh; } }
+  const C = pull(V(CAVE.x - 0.6 + (CAVE.x - 0.6 - tok.x)*0.5, S.gy + 1.1, CAVE.z + (CAVE.z - tok.z)*0.5)); DIR.last = 'cave-wide';   // nothing passed: from the chamber's middle (or across it), looking at him
+  return {kind:'cave-wide', side:1, start:now, walk:S.walk, fov:60, dur:7, still:!S.walk, cave:true, frame:(S2) => ({pos:C.clone(), aim:mid(S2), focus:S2.head})};
+}
 function tokInRoom(){ return WHO === 'token' && isInside(tok.x, tok.z) && !(tok.walking && tok.z > -3.4) && !PEEK.on && !PEEK.look; }
 function roomShot(S, now){
   const occ = dirOccluders(now), R = S.headR, V = (x, y, z) => new THREE.Vector3(x, y, z), dir = a => V(Math.sin(a), 0, Math.cos(a));
@@ -6602,12 +6646,12 @@ function roomShot(S, now){
   const C = pull(V(TREE.x + (TREE.x - tok.x)*0.6, Y0 + 1.15, TREE.z + (TREE.z - tok.z)*0.6 + 0.4)); DIR.last = 'room-wide';   // nothing passed: the middle of the room, looking at him
   return {kind:'room-wide', side:1, start:now, walk:S.walk, fov:62, dur:7, still:!S.walk, room:true, frame:(S2) => ({pos:C.clone(), aim:mid(S2), focus:S2.head})};
 }
-const CAM_NAME = {still:'Long still', hero:'Low angle, tilted', dolly:'Double dolly', 'bed-wide':'Side-on', 'bed-face':'Close-up', 'bed-over':'Overhead', 'bed-far':'Far wide', tableau:'Tableau', cu:'Close-up (centered)', flat:'Profile', top:'Overhead insert', estab:'Wide', push:'Push-in', close:'Close-up', low:'Low angle', god:'Overhead', insert:'Hands', two:'Two-shot', lead:'Leading', profile:'Tracking', pan:'Pan'};
+const CAM_NAME = {'cave-wide':'Inside the cave', 'cave-up':'From the cave floor', 'cave-face':'Close-up', 'cave-profile':'Profile', still:'Long still', hero:'Low angle, tilted', dolly:'Double dolly', 'bed-wide':'Side-on', 'bed-face':'Close-up', 'bed-over':'Overhead', 'bed-far':'Far wide', tableau:'Tableau', cu:'Close-up (centered)', flat:'Profile', top:'Overhead insert', estab:'Wide', push:'Push-in', close:'Close-up', low:'Low angle', god:'Overhead', insert:'Hands', two:'Two-shot', lead:'Leading', profile:'Tracking', pan:'Pan'};
 const SCR = {on:false, snap:false, miss:0};
 function scrOff(){ if (SCR.hh){ SCR.hh.visible = true; SCR.hh = null; } SCR.page = false; if (NB.pageMats) for (const m of NB.pageMats) m.emissiveIntensity = 0; camera.up.set(0, 1, 0); camera.near = 0.2; camera.fov = window.__baseFov || 42; camera.updateProjectionMatrix(); try { post.uniforms.near.value = 0.2; } catch (x) {} }
 window.__SCR = SCR;
 function slateCamera(){ // the screen camera: it sits just above the glass, square to it and the right way up, and follows the slate as his hands move
-  const c = CH[ACTIVE], tk = c.tok, V = THREE.Vector3, sl = c.props && c.props.Slate, S = sl && sl.userData.scr, nbk = c.props && c.props.NotebookOpen;
+  const c = CH[ACTIVE], tk = c.tok, V = THREE.Vector3, sl = c.props && c.props.Slate, S = sl && sl.userData.scr, nbk = c.props && ((c.props.Sheet && c.props.Sheet.visible && c.props.Sheet) || c.props.NotebookOpen);   /* (the page camera looks at the sheet he is painting on, as it does at his diary) */
   let cw, n, up, hw, hh, marg = 1.38;
   if (S && sl.visible && tk.motion === 'read' && !tk.walking){ if (SCR.page) scrOff(); sl.updateMatrixWorld(true); cw = sl.localToWorld(S.c.clone()); const q = sl.getWorldQuaternion(new THREE.Quaternion()); n = S.n.clone().applyQuaternion(q); up = S.up.clone().applyQuaternion(q); hw = S.w*sl.scale.x; hh = S.h*sl.scale.x; }
   else if (nbk && nbk.visible && (tk.motion === 'write' || tk.motion === 'read') && !tk.walking){ // the page camera: over the open notebook, square to the spread, the top of the page away from him, so what he writes can be read as he writes it
@@ -6633,13 +6677,13 @@ function slateCamera(){ // the screen camera: it sits just above the glass, squa
   const dWant = half/Math.tan(23*Math.PI/180), d = dWant, fov =   /* always far enough back to hold the whole screen or page; whatever of him is in the way (head, hair, arms) is cut by the near plane below, never by coming in closer */ Math.min(84, Math.max(46, 2*Math.atan(half/d)*180/Math.PI)), cwS = fB ? cw.clone().addScaledVector(new THREE.Vector3().crossVectors(up, n).normalize(), fB*half*camera.aspect) : cw, want = cwS.clone().addScaledVector(n, d);
   if (Math.abs(camera.fov - fov) > 0.2){ camera.fov += (fov - camera.fov)*(SCR.snap ? 1 : 0.2); camera.updateProjectionMatrix(); }
   camera.position.lerp(want, SCR.snap ? 1 : 0.18); controls.target.lerp(cwS, SCR.snap ? 1 : 0.25); SCR.snap = false; camera.up.copy(up); camera.lookAt(controls.target);
-  { const nr = Math.max(0.03, camera.position.distanceTo(controls.target) - (SCR.page ? 0.1 : 0.065));   /* nothing of him may stand between the lens and the screen: the picture starts just above the glass (his fingers on its edges and the pen on the page stay), so his head, hair and arms can never cover it or cut through the view */
+  { const nr = Math.max(0.03, camera.position.distanceTo(controls.target) - (SCR.page ? 0.2 : 0.065));   /* (12-10, Cam: 'the camera is culling a lot of his hand'. Over a page the cut was 10 cm above the paper, which went through the knuckles of a hand closed on a pencil; 20 cm keeps the whole hand and pencil, and the cut falls up his forearm, near the frame's edge) */   /* nothing of him may stand between the lens and the screen: the picture starts just above the glass (his fingers on its edges and the pen on the page stay), so his head, hair and arms can never cover it or cut through the view */
     if (Math.abs(camera.near - nr) > 0.002){ camera.near = nr; camera.updateProjectionMatrix(); try { post.uniforms.near.value = nr; } catch (x) {} } } }
 function nextCamera(){
   if (SCR.on){ SCR.on = false; scrOff(); }
   { const sl = CH[WHO].props && CH[WHO].props.Slate;   // while he has the slate or tablet in his hands, one of the cameras is the screen itself, close enough to read what he is reading
     if (sl && tok.motion === 'read' && !tok.walking && sl.userData.scr && sl.userData.scr.face.visible && (DIR.scrN = (DIR.scrN || 0) + 1) % 3 === 1){ SCR.on = true; SCR.snap = true; SCR.miss = 0; camToast(WHO === 'gage' ? 'Camera: His tablet' : 'Camera: His slate'); return; }
-    const nbk = CH[WHO].props && CH[WHO].props.NotebookOpen;   // and while he is writing, one of the cameras is the page itself, close enough to read
+    const nbk = CH[WHO].props && ((CH[WHO].props.Sheet && CH[WHO].props.Sheet.visible && CH[WHO].props.Sheet) || CH[WHO].props.NotebookOpen);   // and while he is writing, one of the cameras is the page itself, close enough to read
     if (nbk && nbk.visible && tok.motion === 'write' && !tok.walking && (DIR.pgN = (DIR.pgN || 0) + 1) % 3 === 1){ SCR.on = true; SCR.snap = true; SCR.miss = 0; camToast('Camera: His page'); return; } }
   DIR.on = true; const now = performance.now()/1000, S = dirSubject(), occ = dirOccluders(now), list = S.walk ? CAM_ORDER.walk : CAM_ORDER.still;
   if (tokInRoom()){ const sh = roomShot(S, now); DIR.shot = sh; DIR.until = now + Math.max(sh.dur, 10); DIR.cut = true; DIR.blockT = 0; camToast('Camera: ' + (ROOM_NAME[sh.kind] || 'Inside')); return; }
@@ -7122,7 +7166,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-10 b'; window.__BUILD = BUILD;
+const BUILD = '2026-12-10 c'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
