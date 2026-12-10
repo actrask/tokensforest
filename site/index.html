@@ -243,7 +243,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=77"></script>
+<script src="world-loader.js?v=78"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -3517,6 +3517,12 @@ function motionPose(dt, t){
       lean = ln; drop = dr; mo.kneelT = low ? 1 : 0;
     } else { lean = Math.min(lean, maxLean + 0.12); mo.kneelT = 0; } }
   mo.lowWork = false;
+  /* (12-09, Cam: "can you make Gage stand with a more natural human pose? he currently looks like a stiff puppet". Standing, his feet were side by side under locked knees, his hips square and at full height.
+     People stand on one leg at a time: the weight over one foot, that knee nearly straight, the hips shifted over it; the other foot a little ahead and turned out, its knee soft; the trunk a touch forward.
+     And they shift from one leg to the other every so often. mo.wsT is which leg carries him (+1 his left), changed every 7 to 15 seconds; mo.ws follows it slowly.) */
+  const hStand = WHO === 'gage' && !seated && !ground;
+  if (hStand){ if (mo.wsT == null) mo.wsT = mo.seed % 2 < 1 ? 1 : -1; if (mo.wsNext == null) mo.wsNext = t + 5 + (mo.seed % 7); if (t > mo.wsNext){ mo.wsT = -mo.wsT; mo.wsNext = t + 7 + (0.5 + 0.5*nz(t*0.11, mo.seed + 9))*8; }
+    if (!(mo.kneelT > 0)){ drop += ik.hipH*0.022; lean += 0.035; } }
   // ---------- smooth the targets so transitions read as motion, not snaps
   const kk = Math.min(1, dt*rate), ks = Math.min(1, dt*4);
   { // hands move on springs: they ease out, travel, and settle with the slightest overshoot, like a hand and not a plotter
@@ -3529,14 +3535,15 @@ function motionPose(dt, t){
   mo.sLook = mo.sLook ? mo.sLook.lerp(look, Math.min(1, dt*(mo.gzSnap ? 11 : 3.5))) : look.clone(); if (mo.sLook.distanceTo(look) < 0.02) mo.gzSnap = false;
   { // the body on springs too, a little quicker than the hands so it leads them, settling with the slightest overshoot (follow-through)
     const bs = (k, tgt, w, z) => { const v = (mo[k + 'V'] || 0), n = 4, h = Math.min(dt, 0.1)/n; let x = mo[k], vv = v; for (let i=0;i<n;i++){ vv += ((tgt - x)*w*w - vv*2*z*w)*h; x += vv*h; } if (performance.now() < (window.__snapT || 0)){ x = tgt; vv = 0; } mo[k] = x; mo[k + 'V'] = vv; };
-    bs('lean', lean + nz(t*0.5, mo.seed)*0.012, 3.0, 1.0); bs('drop', drop, 3.2, 1.0); /* the trunk eases toward a new posture slowly and without bounce, instead of jumping to it */ mo.kneel = mo.kneel ?? 0; bs('kneel', mo.kneelT || 0, 5.5, 0.9); mo.kneel = Math.max(0, Math.min(1, mo.kneel)); }
+    bs('lean', lean + nz(t*0.5, mo.seed)*0.012, 3.0, 1.0); bs('drop', drop, 3.2, 1.0); /* the trunk eases toward a new posture slowly and without bounce, instead of jumping to it */ mo.kneel = mo.kneel ?? 0; bs('kneel', mo.kneelT || 0, 5.5, 0.9); mo.kneel = Math.max(0, Math.min(1, mo.kneel)); mo.ws = mo.ws ?? (hStand ? mo.wsT : 0); bs('ws', hStand ? mo.wsT*(1 - mo.kneel) : 0, 1.3, 1.0); }
   mo.twist = (mo.twist || 0) + (twist - (mo.twist || 0))*ks;
   // ---------- body: hips at the right height, lean from the hips, breathing
   const want = (seated || ground) ? gy + hipU : gy + ik.hipH - mo.drop;
   const restHipW = token.position.y + ik.hipH;
   P.Torso.position.y = S.Torso.p.y + (want - restHipW)/ik.rs + Math.sin(t*1.7)*0.004;
   P.Torso.position.z = S.Torso.p.z - (seated || ground ? 0 : 0.45*sh*Math.sin(Math.max(0, mo.lean)))/ik.rs;   // hips back to balance the lean
-  P.Torso.rotation.set(S.Torso.r.x + mo.lean, S.Torso.r.y + mo.twist, S.Torso.r.z + nz(t*0.4, mo.seed + 3)*(seated ? 0.05 : 0.015));
+  P.Torso.rotation.set(S.Torso.r.x + mo.lean, S.Torso.r.y + mo.twist, S.Torso.r.z + nz(t*0.4, mo.seed + 3)*(seated ? 0.05 : 0.015) + (mo.ws || 0)*0.04);
+  P.Torso.position.x = S.Torso.p.x + (mo.ws || 0)*0.034*Hc/ik.rs;   // hips over the leg that carries him
   token.updateMatrixWorld(true);
   const toT = v => P.Torso.worldToLocal(v.clone());
   // ---------- legs: feet planted on the ground (sitting: in front of the seat; standing: under the hips)
@@ -3550,6 +3557,7 @@ function motionPose(dt, t){
     else if (seated && atDesk(ox, oz)){ foot = cpt(s*((DESK.stoolR || 0.15) + 0.055), 0, 0.045); deskFeet = true; }   // at his table: ankles out beside the stool and toes turned out along the drum (straight ahead, his feet went into the table)
     else if (seated) foot = cpt(s*0.085*Hc, 0, Math.min(ik.legLen*0.62, 0.32*Hc) + 0.1);
     else if (ground) foot = cpt(s*0.11*Hc, 0, ik.legLen*0.55);
+    else if (hStand){ const fr = Math.max(0, s > 0 ? -mo.ws : mo.ws); foot = cpt(s*(0.088 + 0.03*fr)*Hc, 0, 0.012 + fr*0.085*Hc + (s > 0 ? 0.015 : -0.01)); }   // the free foot a little ahead and out
     else foot = cpt(s*0.075*Hc, 0, 0.015 + (s > 0 ? 0.02 : -0.01));
     let pole = ground ? new THREE.Vector3(s*0.35, 1, 0.5) : deskFeet ? new THREE.Vector3(s*0.85, 0.05, 0.55) : (seated && WHO !== 'gage') ? new THREE.Vector3(s*0.28, 1, 0.25) : new THREE.Vector3(s*0.12, 0.05, 1);   /* sitting on the ground with his legs out in front, the knees point UP: told to point forward (the way the leg itself runs) the solver could not tell up from down, and each small lean of his body flipped the knee over and rolled the foot with it */
     if (!seated && !ground && mo.kneel > 0.01){ // deep squat: heels down a little ahead of the hips and apart, knees driven up and out
@@ -3897,7 +3905,7 @@ function growGageHair(root){
   const lump = (a, th) => 0.5 + 0.5*Math.sin(a*9 + th*7)*Math.sin(a*5 - th*11 + 1.3);
   const NA = 120, NV = 16, pos = [], idx = [], hv = [];
   for (let j = 0; j <= NV; j++) for (let i = 0; i <= NA; i++){
-    const v = j/NV, a = i/NA*Math.PI*2, th = 0.02 + v*(line(a)*1.07 - 0.02); hv.push(v, a);
+    const v = j/NV, a = i/NA*Math.PI*2, th = 0.02 + v*(Math.min(2.62, line(a)*1.07*1.15) - 0.02); hv.push(v, a);   /* (12-09, Cam: "extend gage's scalp hair 15% or so, enough to cover where the spikes sit out with a bit of margin": the cap of short hair reaches 15% farther down all round, so the roots of the lowest spikes stand in hair and not on bare scalp; held short of his neck at the back) */
     const tk = 1 - Math.min(1, Math.max(0, (v - 0.5)/0.5)), tk2 = tk*tk*(3 - 2*tk);   /* a taper: full length on top, clipped down to the scalp at the hairline */
     const r = R*(1.007 + 0.028*tk2 + 0.03*lump(a, th)*(0.4 + 0.6*v)*tk2);
     pos.push(C.x + r*Math.sin(th)*Math.sin(a), C.y + r*Math.cos(th), C.z + r*Math.sin(th)*Math.cos(a)); }
@@ -6999,7 +7007,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 u'; window.__BUILD = BUILD;
+const BUILD = '2026-12-09 v'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
