@@ -242,7 +242,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=75"></script>
+<script src="world-loader.js?v=76"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -1603,14 +1603,13 @@ function fireRing(o){ let q = o.seed; const r2 = () => (q = (q*16807) % 21474836
     const f=kitFlame(cx+Math.cos(a)*r, y+0.13, cz+Math.sin(a)*r, i?0.105:0.16, h*0.95); f.userData.ph=rnd()*6; window.__flames.push(f); }
   { // log seat, set side-on to the fire so you can sit facing it
     const dx = 1.4, dz = -0.3, L = Math.hypot(dx, dz), ux = dx/L, uz = dz/L, lx = cx + ux*1.8, lz = cz + uz*1.8, ly = Hm(lx, lz);
-    { const L = barkLog(0.18, 0.2, 2.0, 0x4d3e35, 7, 1.15), cut = 0.115, v = new THREE.Vector3();   /* (12-09, Cam: "show token's tree trunk bench that he sits on to look like this": longer, dark bark on its sides, the top worn bare to pale wood, and two short stakes driven in behind it to keep it from rolling) */   // log seat sized for him: a smaller log with its top sawn flat, so he sits ON it, thighs on the flat, instead of sliding off a round side
+    { const L = barkLog(0.18, 0.2, 1.6), cut = 0.115, v = new THREE.Vector3();   /* (12-09: a peeled, staked version after Cam's picture was tried and looked bad to him; the log is as it was. barkLog's peel option is kept, unused.) */   // log seat sized for him: a smaller log with its top sawn flat, so he sits ON it, thighs on the flat, instead of sliding off a round side
       L.children.forEach(c => { c.updateMatrix(); const inv = c.matrix.clone().invert(), p = c.geometry.attributes.position;
         for (let i=0;i<p.count;i++){ v.fromBufferAttribute(p, i).applyMatrix4(c.matrix); if (v.x > cut){ v.x = cut; v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z); } }
         p.needsUpdate = true; c.geometry.computeVertexNormals(); });
       L.position.set(lx, ly+0.17, lz); L.rotation.set(0, Math.atan2(ux, uz), Math.PI/2); scene.add(L); }
     window.FIRE_SEAT = {x:lx - ux*0.01, z:lz - uz*0.01, h:0.285}; /* hips at the front of the flat top, so his thighs clear the edge and his shins hang in front of the log, not through it */ window.FIRE_TEND = {x:cx - ux*1.08, z:cz - uz*1.08};
-    for (const k of [-0.52, 0.5]){ const sx = lx + ux*0.235 - uz*k, sz = lz + uz*0.235 + ux*k; add(CylG(0.03, 0.037, 0.4, 8), mats.wood, sx, Hm(sx, sz) + 0.16, sz, {rz:0.05*(k < 0 ? 1 : -1)}); }   // the stakes
-    window.__logOb = [-0.72, 0, 0.72].map(k => ({x:lx - uz*k, z:lz + ux*k, r:0.3}));
+    window.__logOb = [-0.55, 0, 0.55].map(k => ({x:lx - uz*k, z:lz + ux*k, r:0.3}));
     OBST.push(...window.__logOb);
   }
 }
@@ -6976,7 +6975,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 s';
+const BUILD = '2026-12-09 t';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
