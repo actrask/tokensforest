@@ -1577,7 +1577,37 @@ function mushroom(x, z, h, r, mat=mats.cap){
   for (let i=0;i<40;i++){ const x=(rnd()-.5)*70, z=(rnd()-.5)*70; if (pathSegs.some(s=>segDist(x,z,...s)<0.8)) continue; mushroom(x,z,0.15+rnd()*0.35,0.08+rnd()*0.15, rnd()<.5?mats.cap:mats.capB); }
 }
 /* One fire kit, shared by every fire in the forest: a single stone, a single log, a single ember disc and a single shadow shape, each modeled once and placed as instances (same mesh data, its own position, turn and size). */
-const FIREKIT = (() => { const stone = wobble(DodecaG(1, 1), 0.12, 1.9), log = CylG(0.06, 0.07, 0.9, 6), ember = CylG(0.34, 0.38, 0.06, 12);
+/* (12-09 late, Cam: 'What is this orange disk under the logs supposed to be, coals? They need to look more realistic.') The ember bed is a real bed now: a low mound of gray ash with some fifty lumpy charred coals lying on it, one mesh, one draw.
+   Each coal has a dark crust flecked with white ash and glowing cracks that breathe slowly, each at its own pace; the glow is hottest in the middle of the bed and follows the fire's own heat (the color the fire code already sets on this material is read as that heat). */
+const COAL_T = {value:0};
+function coalBedGeo(){ let q = 9973; const rn = () => (q = (q*16807) % 2147483647)/2147483647, P = [], K = [], tri = (a, b, c, k, sd) => { P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); K.push(k, sd, k, sd, k, sd); };
+  const NR = 6, NA = 30, rad = a => 0.36 + 0.03*Math.sin(a*3 + 1) + 0.018*Math.sin(a*7), hgt = (r, a) => -0.03 + 0.034*(1 - r*r) + 0.005*Math.sin(a*5 + r*9), mp = (i, j) => { const a = j/NA*6.2832, r = i/NR; return [Math.cos(a)*r*rad(a), hgt(r, a), Math.sin(a)*r*rad(a)]; };
+  for (let i = 0; i < NR; i++) for (let j = 0; j < NA; j++){ tri(mp(i, j), mp(i + 1, j + 1), mp(i + 1, j), 0, 0.5); if (i) tri(mp(i, j), mp(i, j + 1), mp(i + 1, j + 1), 0, 0.5); }
+  const ico = new THREE.IcosahedronGeometry(1, 1), ip = (ico.index ? ico.toNonIndexed() : ico).attributes.position;
+  for (let n = 0; n < 84; n++){ const r = 0.3*Math.sqrt(rn()), a = rn()*6.2832, sz = (0.024 + 0.026*rn())*(1.15 - 0.5*r/0.3), yaw = rn()*6.28, sd = rn(), sq = 0.55 + 0.3*rn(), ex = 0.8 + 0.6*rn(), cx = Math.cos(a)*r, cz = Math.sin(a)*r, cy = hgt(r/0.36, a) + sz*sq*0.55, k1 = rn()*6, k2 = rn()*6, T = [];
+    for (let i = 0; i < ip.count; i++){ const x = ip.getX(i), y = ip.getY(i), z = ip.getZ(i), w = 1 + 0.22*Math.sin(x*3.1 + k1 + y*2.3) + 0.16*Math.sin(z*4.3 + k2 - y*1.7), X = x*w*ex, Z = z*w; T.push([cx + (X*Math.cos(yaw) - Z*Math.sin(yaw))*sz, cy + y*w*sz*sq, cz + (X*Math.sin(yaw) + Z*Math.cos(yaw))*sz]); }
+    for (let i = 0; i < T.length; i += 3) tri(T[i], T[i + 1], T[i + 2], 1, sd); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aK', new THREE.Float32BufferAttribute(K, 2)); g.computeVertexNormals(); return g; }
+function coalBedMat(){ const m = new THREE.MeshBasicMaterial({color:0xff6a2a, side:THREE.DoubleSide});
+  m.onBeforeCompile = sh => { sh.uniforms.uCoalT = COAL_T;
+    sh.vertexShader = 'attribute vec2 aK; varying vec2 vCK; varying vec3 vCP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCK = aK; vCP = position;');
+    sh.fragmentShader = `varying vec2 vCK; varying vec3 vCP; uniform float uCoalT;
+ float ch3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7)))*43758.5453); }
+ float cn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(mix(ch3(i), ch3(i + vec3(1,0,0)), f.x), mix(ch3(i + vec3(0,1,0)), ch3(i + vec3(1,1,0)), f.x), f.y), mix(mix(ch3(i + vec3(0,0,1)), ch3(i + vec3(1,0,1)), f.x), mix(ch3(i + vec3(0,1,1)), ch3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+ vec3 coalRamp(float g){ vec3 c = mix(vec3(0.), vec3(0.62, 0.07, 0.0), smoothstep(0.0, 0.25, g)); c = mix(c, vec3(1.3, 0.42, 0.04), smoothstep(0.25, 0.6, g)); return mix(c, vec3(1.8, 1.05, 0.4), smoothstep(0.68, 1.0, g)); }
+` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+ { float heat = clamp((diffuseColor.r - 0.25)/0.75, 0., 1.), rr = length(vCP.xz)/0.36, core = clamp(1.3 - rr*1.15, 0., 1.);
+   float n1 = cn3(vCP*52. + vCK.y*31.)*0.65 + cn3(vCP*118. + 7.)*0.35, n2 = cn3(vCP*19. + 3.7 + vCK.y*5.);
+   float pulse = 0.72 + 0.28*sin(uCoalT*(0.6 + fract(vCK.y*7.3)*1.5) + vCK.y*40. + n2*4.);
+   vec3 col;
+   if (vCK.x > 0.5){ float crack = smoothstep(0.36, 0.66, n1), g = min(1., heat*(0.25 + 0.75*core)*pulse*(0.42 + 0.8*crack)*(0.75 + 0.25*fract(vCK.y*13.7)));
+     vec3 crust = mix(vec3(0.03, 0.026, 0.024), vec3(0.2, 0.19, 0.18), smoothstep(0.6, 0.85, n2)*(1. - 0.7*heat*core));
+     col = crust*(1. - min(1., g*1.6)) + coalRamp(g)*1.25; }
+   else { float g = heat*core*pulse*(0.22 + 0.5*smoothstep(0.45, 0.8, n1));
+     col = mix(vec3(0.07, 0.065, 0.06), vec3(0.2, 0.195, 0.185), n2)*(0.6 + 0.4*smoothstep(0.5, 1., rr)) + coalRamp(g) + vec3(0.5, 0.14, 0.02)*heat*core; }
+   diffuseColor.rgb = col; }`); };
+  m.customProgramCacheKey = () => 'coalbed2'; return m; }
+const FIREKIT = (() => { const stone = wobble(DodecaG(1, 1), 0.12, 1.9), log = CylG(0.06, 0.07, 0.9, 6), ember = coalBedGeo();
   const stc = document.createElement('canvas'); stc.width = 64; stc.height = 128; { const g2 = stc.getContext('2d'), im = g2.createImageData(64, 128); for (let py = 0; py < 128; py++) for (let px = 0; px < 64; px++){ const u = px/63, v = py/127, al = Math.pow(1 - v, 1.25)*(1 - Math.pow(Math.abs(2*u - 1), 2.6))*Math.min(1, v*9 + 0.35), k = (py*64 + px)*4; im.data[k] = im.data[k + 1] = im.data[k + 2] = Math.round(255*al); im.data[k + 3] = 255; } g2.putImageData(im, 0, 0); }
   const shTex = new THREE.CanvasTexture(stc), w = 0.95/2.1, shadow = new THREE.BufferGeometry();   // a stone's shadow thrown straight out from the flames: narrow at the stone, widening and fading as it goes
   shadow.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -w, 0, 0, w, 1, 0, 1, 1, 0, -1], 3)); shadow.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2)); shadow.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); shadow.setIndex([0, 1, 2, 0, 2, 3]);
@@ -1621,7 +1651,7 @@ function fireRing(o){ let q = o.seed; const r2 = () => (q = (q*16807) % 21474836
   const P=PLACES.campfire, cx=P.x+0.6, cz=P.z+1.1, y=Hm(cx,cz);
   window.__fireRing = fireRing({cx, cz, y, n:9, ring:0.62, ringVar:0.02, aVar:0.12, sz:0.155, szVar:0.03, shLen:0.86, logY:0.2, logRy:0, logS:1, logL:1, seed:9173});
   window.FIRE_POS = {x:cx, z:cz, y}; OBST.push({x:cx, z:cz, r:0.78});
-  window.__embers = add(FIREKIT.ember, new THREE.MeshBasicMaterial({color:0xff6a2a}), cx, y+0.05, cz, {cast:false});
+  window.__embers = add(FIREKIT.ember, coalBedMat(), cx, y+0.05, cz, {cast:false}); window.__embers.onBeforeRender = () => { COAL_T.value = (performance.now()/1000) % 3600; };
   window.__fireLight = new THREE.PointLight(0xffa24a, 2, 11, 1.4); window.__fireLight.position.set(cx, y+0.7, cz); window.__fireLight.userData.fire = true; scene.add(window.__fireLight);
   window.__flames = [];
   for (let i=0;i<5;i++){ const a=i/5*6.28, r=i?0.13:0, h=i?0.38+rnd()*0.2:0.6;
@@ -1758,7 +1788,7 @@ window.__GFIRE = null; const GFIRE = window.__GFIRE = {from:Date.parse('2026-11-
 { const cx = GFIRE.x, cz = GFIRE.z, y = GFIRE.y = Hm(cx, cz); let q = 4242; const r2 = () => (q = (q*16807) % 2147483647)/2147483647, keep = m => { GFIRE.parts.push(m); return m; };
   keep(add(CylG(0.31, 0.26, 0.03, 20), M(0x7d8388), cx, y + 0.018, cz));
   { const R = fireRing({cx, cz, y, n:11, ring:0.36, ringVar:0.03, aVar:0.2, sz:0.07, szVar:0.028, shLen:0.5, logY:0.125, logRy:0.4, logS:0.61, logL:0.556, seed:4242}); GFIRE.shMat = R.shMat; for (const m of R.parts) GFIRE.parts.push(m); }   /* the same kit as the maker's campfire, smaller */
-  GFIRE.embers = keep(add(FIREKIT.ember, new THREE.MeshBasicMaterial({color:0xff6a2a}), cx, y + 0.05, cz, {cast:false, s:[0.59, 0.67, 0.59]}));
+  GFIRE.embers = keep(add(FIREKIT.ember, coalBedMat(), cx, y + 0.05, cz, {cast:false, s:[0.59, 0.67, 0.59]})); GFIRE.embers.onBeforeRender = () => { COAL_T.value = (performance.now()/1000) % 3600; };
   GFIRE.light = new THREE.PointLight(0xffa24a, 0, 9, 1.5); GFIRE.light.position.set(cx, y + 0.45, cz); GFIRE.light.userData.fire = true; scene.add(GFIRE.light);
   for (let i = 0; i < 5; i++){ const a = i/5*6.28, r = i ? 0.08 : 0, h = i ? 0.24 + r2()*0.12 : 0.38;
     const f = kitFlame(cx + Math.cos(a)*r, y + 0.085, cz + Math.sin(a)*r, i ? 0.078 : 0.115, h*1.08); f.userData.ph = r2()*6; GFIRE.flames.push(f); }
@@ -3043,7 +3073,7 @@ function motionPose(dt, t){
       const Y = U.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(F, -Math.sin(tilt)), Z = new THREE.Vector3().crossVectors(R, Y);
       const lap = !desk && (seated || ground); if (lap){ P.lapShow = (P.lapShow || 0) + ((P.lapUp || 0) - (P.lapShow || 0))*0.12; C.y += P.lapShow; }   /* over his lap the book rests on top of whatever is under it: sitting on the ground his toes stand up right where it was held, and came through the page */
       prop('NotebookOpen', C, R, Y); if (lap) props[props.length - 1].lap = true;
-      L = C.clone().addScaledVector(R, -0.1*ps).addScaledVector(Y, 0.012*ps);
+      L = desk ? C.clone().addScaledVector(R, -0.1*ps).addScaledVector(Y, 0.05*ps) : C.clone().addScaledVector(R, -0.122*ps).addScaledVector(Y, 0.014*ps).addScaledVector(Z, 0.02*ps);   /* his other hand: flat on the page at a table (on top of the paper, it used to sit inside the book's thickness); over his lap it holds the book by its outer edge, so the book is in a hand and not in the air */
       const lz = (-0.05 + mo.line*0.016)*ps, u = mo.ev === 'line' ? p : mo.ev === 'tap' ? 0.6 : 0.3;
       const nbT = WHO === 'token' && NB.live && mo.ev === 'line' ? nbTipLocal() : null;   // writing for real: the pen is where the next letter goes
       const tip = nbT ? C.clone().addScaledVector(R, nbT.x*ps).addScaledVector(Y, nbT.y*ps).addScaledVector(Z, nbT.z*ps) : C.clone().addScaledVector(R, (0.035 + 0.07*u)*ps).addScaledVector(Z, -lz).addScaledVector(Y, 0.034*ps);
@@ -3053,7 +3083,7 @@ function motionPose(dt, t){
       let pen = tip.clone().addScaledVector(A, 0.05*ps);
       if (mo.ev === 'think'){ const hd = hp(0, sh + ik.headY*0.55, 0.12*Hc); pen = pen.lerp(hd, sm01(Math.min(p*3, 1, (1 - p)*3))); }
       if (mo.ev === 'dip' && inkP){ const k = sm01(Math.min(p*3, 1, (1 - p)*3)); pen = pen.lerp(inkP.clone().addScaledVector(A, 0.05*ps), k); look = inkP; }
-      Rh = pen; if (/\bpens?\b|quill/.test(tok.doingTxt || '')) xps.push({key:'pen', mk:mkPen, hand:'R', along:A.clone().negate(), up:F.clone().negate(), off:A.clone().multiplyScalar(0.08)}); else if (/twig|stick/.test(tok.doingTxt || '')) xps.push({key:'twig', mk:mkTwig, hand:'R', along:A, up:F.clone().negate()}); else { prop('Pencil', null, null, A, 1.1*ps); props[props.length-1].hand = 'R'; props[props.length-1].along = A; }
+      Rh = pen; if (/\bpens?\b|quill/.test(tok.doingTxt || '')) xps.push({key:'pen', mk:mkPen, hand:'R', along:A.clone().negate(), up:F.clone().negate(), off:A.clone().multiplyScalar(0.08)}); else if (/twig|stick/.test(tok.doingTxt || '')) xps.push({key:'twig', mk:mkTwig, hand:'R', along:A, up:F.clone().negate()}); else { prop('Pencil', null, null, A, 0.86*ps); const pp = props[props.length-1]; pp.hand = 'R'; pp.along = A; pp.tip = tip.clone(); pp.pn = Y.clone(); }   /* (12-09 late, Cam: 'not really holding the pencil ... lots of geo penetration'. The pencil is set by its POINT now: the point stands on the page where he is writing and the shaft runs from there up through his fingers, wherever his hand really ended up, so it can no longer carry on through the book; and it is a fifth shorter.) */
       look = mo.ev === 'think' ? lookAround() : mo.ev === 'reread' ? C.clone().addScaledVector(R, (0.04 + 0.06*Math.sin(t*1.3))*ps).addScaledVector(Z, -(-0.05 + p*0.1)*ps) : tip;
       lean = seated || ground ? 0.26 : 0.12; if (mo.ev === 'think') lean = 0.06;
       hideHeld = true; busyL = busyR = true; break; }
@@ -3590,7 +3620,11 @@ function motionPose(dt, t){
   for (const pr of props){ const o = propInst(pr.kind); if (!o) continue; used.add(pr.kind); if (pr.kind === 'RoastStick') roastFood(o, pr.food);
     o.visible = true; o.scale.setScalar(pr.s);
     if (pr.hand){ mo.hProps.push(o); const hw = handW(pr.hand), ax = pr.along.clone().normalize(), up = (pr.up || U).clone();
-      if (pr.kind === 'Pencil'){ const xr = new THREE.Vector3().crossVectors(ax, F).normalize(); o.quaternion.copy(basisQ(xr, ax)); o.position.copy(hw); }
+      if (pr.kind === 'Pencil'){ let a2 = ax, pos = hw;
+        if (pr.tip){ const TL = 0.049*pr.s, d = hw.clone().sub(pr.tip), dl = d.length(), k0 = Math.min(1, Math.max(0, (0.17*ps - dl)/(0.06*ps))), k = k0*k0*(3 - 2*k0);   /* TL: from the model's origin down to its point. k: 1 while his hand is at the page, easing to 0 as it lifts away (thinking, dipping), when the pencil simply goes with the hand */
+          if (k > 0 && dl > 0.015){ const aT = d.multiplyScalar(1/dl); if (pr.pn && aT.dot(pr.pn) < 0.45) aT.addScaledVector(pr.pn, 0.45 - aT.dot(pr.pn)).normalize();   /* never laid flat on the paper or pointing up from under it */
+            a2 = ax.clone().lerp(aT, k).normalize(); pos = hw.clone().lerp(pr.tip.clone().addScaledVector(aT, TL), k); } }
+        const xr = new THREE.Vector3().crossVectors(a2, F).normalize(); o.quaternion.copy(basisQ(xr, a2)); o.position.copy(pos); }
       else { const q = basisQ(ax, up); if (pr.spin) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pr.spin)); o.quaternion.copy(q);
         o.position.copy(hw).addScaledVector(ax, -(pr.off || 0)*pr.s); if (pr.kind === 'CordCoil') o.position.addScaledVector(U, 0.01); } }
     else { o.position.copy(pr.pos); o.quaternion.copy(basisQ(pr.x, pr.y)); if (pr.lap) lapClear(o, pr, mo, P, Hc, dt); }
@@ -7008,7 +7042,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 w'; window.__BUILD = BUILD;
+const BUILD = '2026-12-09 x'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
