@@ -756,9 +756,11 @@
      Hold A or X: your hands' glow brightens and the headset listens (up to 15 s). Let go: /api/talk hears you (Whisper) and Gage answers
      (an open model on Cloudflare, free allowance). His answer is spoken by Kokoro, made in a worker in this browser (free), from where his head is,
      and his mouth opens with the loudness of his voice (window.__gageTalk, read by gageFace in index.html). Asleep, he stirs and mumbles.
-     The mic permission is asked once on the front screen ("Let Gage hear you"); here it opens silently. Voice: localStorage gageVoice, default am_fenrir (Cam's pick; see /voices). */
+     The mic permission is asked once on the front screen ("Let Gage hear you"); here it opens silently. Voice: localStorage gageVoice, default am_eric at 0.8 speed (Cam's pick; see /voices). */
   var KOKORO = 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
-  function gageVoice(){ try { return localStorage.getItem('gageVoice') || 'am_fenrir'; } catch (e) { return 'am_fenrir'; } }
+  /* (12-10, Cam: 'make it so gages voice is set to am_eric at 0.80 speed across all devices'.) am_eric at 0.8 is the built-in setting now. Each device kept its own earlier pick, so every device is reset to it once (gageVoiceSet); a pick made on /voices after that still holds on that device. The speed was fixed at 1 and not kept anywhere; it is kept beside the voice now. */
+  function gageVoice(){ try { if (localStorage.getItem('gageVoiceSet') !== '2'){ localStorage.setItem('gageVoice', 'am_eric'); localStorage.setItem('gageSpeed', '0.8'); localStorage.setItem('gageVoiceSet', '2'); } return localStorage.getItem('gageVoice') || 'am_eric'; } catch (e) { return 'am_eric'; } }
+  function gageSpeed(){ try { var v = parseFloat(localStorage.getItem('gageSpeed')); return v >= 0.5 && v <= 1.5 ? v : 0.8; } catch (e) { return 0.8; } }
   function talkInit(){
     if (A.talk || !adminKey()) return; var T = A.talk = {state:'idle', cap:'', capUntil:0, say:0, lvl:0};
     try { T.ctx = A.preCtx || new (window.AudioContext || window.webkitAudioContext)(); A.preCtx = null; T.ctx.resume(); } catch (e) { A.talk = null; return; }
@@ -795,7 +797,7 @@
         if (!j.reply){ T.state = 'idle'; caption('(he did not catch that)', 4000); return; }
         T.reply = j.reply; T.asleep = !!j.asleep; caption(j.reply, 30000);
         if (T.w){ var parts = j.reply.match(/[^.!?]+[.!?]*/g) || [j.reply]; parts = parts.map(function(x){ return x.trim(); }).filter(Boolean); T.queueEnd = 0; T.parts = parts.length;
-          parts.forEach(function(tx, k){ T.w.postMessage({id:id, part:k, last:k === parts.length - 1, text:tx, voice:gageVoice(), speed:j.asleep ? 0.82 : 1}); }); } else { T.state = 'idle'; caption(j.reply, 9000); } })
+          parts.forEach(function(tx, k){ T.w.postMessage({id:id, part:k, last:k === parts.length - 1, text:tx, voice:gageVoice(), speed:j.asleep ? gageSpeed()*0.9 : gageSpeed()}); }); } else { T.state = 'idle'; caption(j.reply, 9000); } })
       .catch(function(e){ T.state = 'idle'; caption('(could not reach the forest)', 5000); }); }
   function speak(d){ var T = A.talk, c = T.ctx; c.resume();
     var b = c.createBuffer(1, d.audio.length, d.rate); b.copyToChannel(d.audio, 0); var s = c.createBufferSource(); s.buffer = b;

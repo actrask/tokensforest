@@ -21,7 +21,7 @@
 <p class="sub">Kokoro voices, made right here in this browser (free, no server). Tap one to hear it, and choose his with “Use for Gage” (do that in the Quest browser too, since each device remembers its own). The time shows how long this device took to make the line, which is what matters for talking live in the headset.</p>
 <textarea id="txt">Huh. You again. I can hear you, you know, right in the back of my head. Sit if you want. I'm fitting the left spar, and it's fighting me.</textarea>
 <div class="row">
-  <label>Speed <input id="spd" type="range" min="0.7" max="1.2" step="0.05" value="1"> <span id="spdv">1.00</span></label>
+  <label>Speed <input id="spd" type="range" min="0.7" max="1.2" step="0.05" value="0.8"> <span id="spdv">0.80</span></label>
   <label>Engine <select id="dev"><option value="auto">auto</option><option value="webgpu">WebGPU</option><option value="wasm">WASM (CPU)</option></select></label>
 </div>
 <div id="status">Loading the voice model the first time takes a while (about 90 MB); after that the browser keeps it.</div>
@@ -34,6 +34,7 @@ const VOICES = [
   ['bm_lewis','British · the narrator'], ['bm_daniel','British'], ['bm_george','British · older'], ['bm_fable','British · storyteller']];
 const $ = id => document.getElementById(id), status = $('status');
 $('spd').oninput = () => $('spdv').textContent = (+$('spd').value).toFixed(2);
+try { if (localStorage.getItem('gageVoiceSet') !== '2'){ localStorage.setItem('gageVoice', 'am_eric'); localStorage.setItem('gageSpeed', '0.8'); localStorage.setItem('gageVoiceSet', '2'); } const sv = parseFloat(localStorage.getItem('gageSpeed')); if (sv >= 0.7 && sv <= 1.2){ $('spd').value = sv; $('spdv').textContent = sv.toFixed(2); } } catch (e) {}   // the slider starts where this device's saved speed is
 let tts = null, loading = null, ctx = null, src = null;
 async function load(){
   if (tts) return tts; if (loading) return loading;
@@ -56,8 +57,8 @@ for (const [id, what] of VOICES){
   d.innerHTML = '<b>' + id + '</b><small>' + what + '</small><button type="button">Play</button><button type="button" class="use" style="background:#3a322c;color:#efe6d6">Use for Gage</button><div class="t"></div>';
   const btn = d.querySelector('button'), t = d.querySelector('.t'), use = d.querySelector('.use');
   const mark = () => { document.querySelectorAll('.v').forEach(x => x.style.borderColor = '#3a322c'); d.style.borderColor = '#cfe8b0'; };
-  try { if ((localStorage.getItem('gageVoice') || 'am_fenrir') === id) setTimeout(mark, 0); } catch (e) {}
-  use.onclick = () => { try { localStorage.setItem('gageVoice', id); } catch (e) {} mark(); status.textContent = id + ' is now Gage\u2019s voice on this device (the headset uses the one chosen in its own browser).'; };
+  try { if (localStorage.getItem('gageVoiceSet') !== '2'){ localStorage.setItem('gageVoice', 'am_eric'); localStorage.setItem('gageSpeed', '0.8'); localStorage.setItem('gageVoiceSet', '2'); } if ((localStorage.getItem('gageVoice') || 'am_eric') === id) setTimeout(mark, 0); } catch (e) {}
+  use.onclick = () => { const sp = (+$('spd').value).toFixed(2); try { localStorage.setItem('gageVoice', id); localStorage.setItem('gageSpeed', sp); localStorage.setItem('gageVoiceSet', '2'); } catch (e) {} mark(); status.textContent = id + ' at ' + sp + ' speed is now Gage\u2019s voice on this device. Every device starts on am_eric at 0.80; a pick here changes this device only.'; };
   btn.onclick = async () => {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();   // (unlock audio on this tap)
     btn.disabled = true; t.textContent = 'making…';
