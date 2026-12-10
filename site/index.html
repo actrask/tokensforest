@@ -15,6 +15,13 @@
   function go(){ if (!run){ run = true; n = 0; fps = 0; t0 = performance.now(); requestAnimationFrame(tick); } draw(); }
   window.addEventListener('keydown', function(e){ if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return; var a = document.activeElement, tg = a && a.tagName || ''; if (/INPUT|TEXTAREA|SELECT/.test(tg) || (a && a.isContentEditable)) return;
     var k = (e.key || '').toLowerCase(); if (k !== 'f' && k !== 'l') return; on[k] = !on[k]; go(); });
+  /* (12-09, Cam: "put a transparent pause button that always shows across all devices": a see-through round button in the top right corner, over everything, from the moment the page opens.
+     Pressed, the forest stops being worked out and drawn (the page's frame() does nothing while window.__paused is set), so the device is left alone; pressed again, it goes on from where it stopped. A story being told stops and goes on with it. */
+  function pbtn(){ if (document.getElementById('pauseBtn') || !document.body) return; var b = document.createElement('button'); b.id = 'pauseBtn'; b.type = 'button';
+    b.style.cssText = 'position:fixed;right:calc(12px + env(safe-area-inset-right, 0px));top:calc(12px + env(safe-area-inset-top, 0px));z-index:99998;width:44px;height:44px;border-radius:50%;padding:0;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.2);color:rgba(255,255,255,.9);font:700 15px/1 system-ui,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation';
+    var set = function(){ var p = !!window.__paused; b.textContent = p ? '\u25B6' : '\u275A\u275A'; b.title = p ? 'Go on' : 'Pause the forest'; b.setAttribute('aria-label', b.title); b.style.background = p ? 'rgba(0,0,0,.5)' : 'rgba(0,0,0,.2)'; };
+    b.addEventListener('click', function(e){ e.stopPropagation(); window.__paused = !window.__paused; set(); try { window.__ev('pause', window.__paused ? 'paused' : 'going on'); } catch (x) {} b.blur(); }); set(); document.body.appendChild(b); }
+  if (document.body) pbtn(); else document.addEventListener('DOMContentLoaded', pbtn);
 })();</script>
 <script>/* the page's own log, from the first moment it loads: errors, warnings, failed files and notable events, kept for the Send log button (last 150 of each) */
 (function(){ var L = window.__LOG = {err:[], ev:[], t0:Date.now()}, cap = function(a, o){ a.push(o); if (a.length > 150) a.shift(); }, now = function(){ return Math.round(performance.now()); };
@@ -235,7 +242,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=67"></script>
+<script src="world-loader.js?v=70"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -2254,24 +2261,25 @@ const SLATE_GLOWS = [0, 1].map(() => { const L = new THREE.SpotLight(0x9fd8ff, 0
 function pinLight(L, host){ const lp = L.position.clone(), tp = L.target ? L.target.position.clone() : null; scene.add(L); if (tp) scene.add(L.target); PINS.push({L, host, lp, tp}); }
 function pinStep(){ for (const p of PINS){ let on = true; for (let o = p.host; o; o = o.parent){ if (!o.visible){ on = false; break; } if (o === scene) break; if (!o.parent) on = false; }
     if (!on){ p.L.intensity = 0; continue; } p.host.updateWorldMatrix(true, false); p.L.position.copy(p.lp).applyMatrix4(p.host.matrixWorld); if (p.tp) p.L.target.position.copy(p.tp).applyMatrix4(p.host.matrixWorld); } }
+const LAN_K = 0.5;   /* (12-09, Cam: "reduce the light intensity of the lanterns by 50%": every lantern, standing, hung or carried, gives half the light it did, on screens and in the headset alike; fires, the desk lamp and the bedside lamp are as they were) */
 function stageLights(t, nightK){
   pinStep();
   for (const L of LANTERNS){ const g = CH.gage.tok, out = !g.walking && g.pose === 'sleep' ? 0.12 : 1;
-    L.pl.intensity = (0.1 + 3.4*nightK) * out * (0.9 + 0.1*Math.sin(t*8.3 + L.ph)*Math.sin(t*5.1 + L.ph)); }
+    L.pl.intensity = LAN_K * (0.1 + 3.4*nightK) * out * (0.9 + 0.1*Math.sin(t*8.3 + L.ph)*Math.sin(t*5.1 + L.ph)); }
   { const g = CH.gage.tok, out = !g.walking && g.pose === 'sleep' ? 0.3 : 1, k = 0.55 + 0.45*nightK*out; LANTERN_GLOW.color.setRGB(k, k*0.86, k*0.62); }
   { const on = CARRY.on && performance.now() - CARRY.T < 400; CARRY.light.position.copy(CARRY.p);
-    CARRY.light.intensity = on ? (0.12 + 3.0*nightK)*(CARRY.low ? 0.42 : 1)*(0.9 + 0.1*Math.sin(t*8.3 + 1.7)*Math.sin(t*5.1)) : 0; { const k = (0.55 + 0.45*nightK)*(CARRY.low ? 0.5 : 1); CARRY.glow.color.setRGB(k, k*(CARRY.low ? 0.74 : 0.86), k*(CARRY.low ? 0.42 : 0.62)); } }
+    CARRY.light.intensity = on ? LAN_K*(0.12 + 3.0*nightK)*(CARRY.low ? 0.42 : 1)*(0.9 + 0.1*Math.sin(t*8.3 + 1.7)*Math.sin(t*5.1)) : 0; { const k = (0.55 + 0.45*nightK)*(CARRY.low ? 0.5 : 1); CARRY.glow.color.setRGB(k, k*(CARRY.low ? 0.74 : 0.86), k*(CARRY.low ? 0.42 : 0.62)); } }
   const tz = CH.token.tok, tOut = !tz.walking && tz.pose === 'sleep' ? 0.35 : 1, flk = 0.93 + 0.07*Math.sin(t*7.9)*Math.sin(t*4.7);   // his lanterns burn low while he sleeps
   { const kt = 0.5 + 0.5*nightK*tOut, ke = 0.5 + 0.5*nightK; TLAN_GLOW.token.color.setRGB(kt, kt*0.86, kt*0.62); TLAN_GLOW.elder.color.setRGB(ke, ke*0.86, ke*0.62);
-    TLAN_POOL.token.opacity = 0.95*nightK*tOut*flk; TLAN_POOL.elder.opacity = 0.95*nightK*flk; TLAN_POOL.token.visible = TLAN_POOL.elder.visible = nightK > 0.02; }
+    TLAN_POOL.token.opacity = LAN_K*0.95*nightK*tOut*flk; TLAN_POOL.elder.opacity = LAN_K*0.95*nightK*flk; TLAN_POOL.token.visible = TLAN_POOL.elder.visible = nightK > 0.02; }
   { const keyOn = nightK > 0.05; KEY.visible = true; KEY.shadow.autoUpdate = keyOn; if (!keyOn){ KEY.intensity = 0; KICK.intensity = 0; return; } }
   const sx = tok.x, sz = tok.z, sy = G(sx, sz) + 0.7; let best = null, bd = 1e9;
   const cands = [];
   if (window.__fireLight && window.__fireAmt > 0.15) cands.push({x:FIRE_POS.x, y:FIRE_POS.y + 0.45, z:FIRE_POS.z, c:0xffa04a, k:1.25*window.__fireAmt});
   if (window.__gFireAmt > 0.15) cands.push({x:GFIRE.x, y:GFIRE.y + 0.35, z:GFIRE.z, c:0xffa04a, k:1.3*window.__gFireAmt});   // Gage's own fire lights and shadows him too
   cands.push({x:CAMP_LIGHT.position.x, y:CAMP_LIGHT.position.y, z:CAMP_LIGHT.position.z, c:0xffc27a, k:0.9});
-  for (const L of LANTERNS) cands.push({x:L.x, y:L.y + 0.15, z:L.z, c:0xffb45a, k:1});
-  for (const L of TLAN) cands.push({x:L.x, y:L.y + 0.15, z:L.z, c:0xffb45a, k:L.who === 'token' ? 0.95*tOut : 0.95});
+  for (const L of LANTERNS) cands.push({x:L.x, y:L.y + 0.15, z:L.z, c:0xffb45a, k:LAN_K});
+  for (const L of TLAN) cands.push({x:L.x, y:L.y + 0.15, z:L.z, c:0xffb45a, k:LAN_K*(L.who === 'token' ? 0.95*tOut : 0.95)});
   if (CARRY.light.intensity > 0.05) cands.push({x:CARRY.p.x, y:CARRY.p.y + 0.05, z:CARRY.p.z, c:0xffb45a, k:CARRY.low ? 0.5 : 1});
   if (DESK.placed && DESK.on > 0.3) cands.push({x:DESK.light.position.x, y:DESK.light.position.y, z:DESK.light.position.z, c:0xffb060, k:1.6});
   for (const c of cands){ const d = Math.hypot(c.x - sx, c.z - sz) / c.k; if (d < bd){ bd = d; best = c; } }
@@ -4092,7 +4100,26 @@ function tokenEyes(root){
     face.geometry.setAttribute('normal', new THREE.BufferAttribute(fn, 3)); }
   face.updateMatrixWorld(true); const fpA = face.geometry.attributes.position, fnA = face.geometry.attributes.normal, _ta = new THREE.Vector3(), _tb = new THREE.Vector3(), _tc = new THREE.Vector3(), _bc = new THREE.Vector3();
   const sb = new THREE.Box3().setFromBufferAttribute(sp), HC = sb.getCenter(new THREE.Vector3());
-  const rc = new THREE.Raycaster(), drape = (p, n) => { rc.set(p.clone().addScaledVector(n, 0.12), n.clone().negate()); const h = rc.intersectObject(face, false)[0];
+  /* (12-09, Cam: "something you keep loading that puts my laptop to a crawl and it says the artifact isn't responding". Profiled: fitting his eyes and lids fires about seven thousand rays at the front of his head, and each was tried
+     against every one of its twelve thousand triangles through three's general raycaster: 16 s of one unbroken stall in the test browser. Rays only ever come from a handful of directions, so for each direction the triangles are sorted once
+     into a 48 by 48 grid as seen along it, and a ray is tried only against the triangles in its own square, with the plain triangle test written out on the raw numbers. Same nearest hit; #eyecheck compares every ray with the old way and logs any that differ.) */
+  const HG = new Map(), hitGrid = d => { const key = d.x.toFixed(4) + ',' + d.y.toFixed(4) + ',' + d.z.toFixed(4); let g = HG.get(key); if (g) return g;
+      const up = Math.abs(d.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0), U = new THREE.Vector3().crossVectors(up, d).normalize(), V = new THREE.Vector3().crossVectors(d, U).normalize(), nV = tri.length/3, pu = new Float32Array(nV), pv = new Float32Array(nV);
+      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let k = 0; k < nV; k++){ const X = tri[k*3], Y = tri[k*3 + 1], Z = tri[k*3 + 2], a = X*U.x + Y*U.y + Z*U.z, b = X*V.x + Y*V.y + Z*V.z; pu[k] = a; pv[k] = b; if (a < u0) u0 = a; if (a > u1) u1 = a; if (b < v0) v0 = b; if (b > v1) v1 = b; }
+      const NG = 48, su = NG/Math.max(1e-9, u1 - u0), sv = NG/Math.max(1e-9, v1 - v0), cells = Array.from({length:NG*NG}, () => []), cl = q => Math.max(0, Math.min(NG - 1, Math.floor(q)));
+      for (let f = 0; f < nV; f += 3){ const a0 = cl((Math.min(pu[f], pu[f + 1], pu[f + 2]) - u0)*su), a1 = cl((Math.max(pu[f], pu[f + 1], pu[f + 2]) - u0)*su), b0 = cl((Math.min(pv[f], pv[f + 1], pv[f + 2]) - v0)*sv), b1 = cl((Math.max(pv[f], pv[f + 1], pv[f + 2]) - v0)*sv);
+        for (let bb = b0; bb <= b1; bb++) for (let aa = a0; aa <= a1; aa++) cells[bb*NG + aa].push(f); }
+      g = {U, V, u0, v0, su, sv, NG, cells}; HG.set(key, g); return g; };
+  const fastHit = (o, d) => { const g = hitGrid(d), ca = Math.floor((o.x*g.U.x + o.y*g.U.y + o.z*g.U.z - g.u0)*g.su), cb = Math.floor((o.x*g.V.x + o.y*g.V.y + o.z*g.V.z - g.v0)*g.sv); if (ca < 0 || cb < 0 || ca >= g.NG || cb >= g.NG) return null;
+    const L = g.cells[cb*g.NG + ca]; let best = Infinity, bf = -1;
+    for (let q = 0; q < L.length; q++){ const f = L[q]*3, ax = tri[f], ay = tri[f + 1], az = tri[f + 2], e1x = tri[f + 3] - ax, e1y = tri[f + 4] - ay, e1z = tri[f + 5] - az, e2x = tri[f + 6] - ax, e2y = tri[f + 7] - ay, e2z = tri[f + 8] - az;
+      const px = d.y*e2z - d.z*e2y, py = d.z*e2x - d.x*e2z, pz = d.x*e2y - d.y*e2x, det = e1x*px + e1y*py + e1z*pz; if (det > -1e-14 && det < 1e-14) continue; const inv = 1/det, tx = o.x - ax, ty = o.y - ay, tz = o.z - az, bu = (tx*px + ty*py + tz*pz)*inv; if (bu < 0 || bu > 1) continue;
+      const qx = ty*e1z - tz*e1y, qy = tz*e1x - tx*e1z, qz = tx*e1y - ty*e1x, bw = (d.x*qx + d.y*qy + d.z*qz)*inv; if (bw < 0 || bu + bw > 1) continue; const t = (e2x*qx + e2y*qy + e2z*qz)*inv; if (t >= 0 && t < best){ best = t; bf = L[q]; } }
+    if (bf < 0) return null; const f = bf*3, fnm = new THREE.Vector3().crossVectors(new THREE.Vector3(tri[f + 3] - tri[f], tri[f + 4] - tri[f + 1], tri[f + 5] - tri[f + 2]), new THREE.Vector3(tri[f + 6] - tri[f], tri[f + 7] - tri[f + 1], tri[f + 8] - tri[f + 2])).normalize();
+    return {point:new THREE.Vector3(o.x + d.x*best, o.y + d.y*best, o.z + d.z*best), distance:best, face:{a:bf, b:bf + 1, c:bf + 2, normal:fnm}}; };
+  const EYECHK = /[#&]eyecheck/.test(location.hash) ? {n:0, bad:0, worst:0} : null; if (EYECHK) window.__eyeChk = EYECHK;
+  const rc = new THREE.Raycaster(), drape = (p, n) => { const ro = p.clone().addScaledVector(n, 0.12), rd = n.clone().negate().normalize(), h = fastHit(ro, rd);
+    if (EYECHK){ rc.set(ro, rd); const h0 = rc.intersectObject(face, false)[0], dd = (!h0 && !h) ? 0 : (!h0 || !h) ? 1 : h0.point.distanceTo(h.point); EYECHK.n++; if (dd > 1e-5) EYECHK.bad++; if (dd > EYECHK.worst) EYECHK.worst = dd; }
     if (!h) return null; const fa = h.face; _ta.fromBufferAttribute(fpA, fa.a); _tb.fromBufferAttribute(fpA, fa.b); _tc.fromBufferAttribute(fpA, fa.c); THREE.Triangle.getBarycoord(h.point, _ta, _tb, _tc, _bc);
     const nn = new THREE.Vector3(); if (isFinite(_bc.x)){ nn.addScaledVector(_ta.fromBufferAttribute(fnA, fa.a), _bc.x).addScaledVector(_tb.fromBufferAttribute(fnA, fa.b), _bc.y).addScaledVector(_tc.fromBufferAttribute(fnA, fa.c), _bc.z); }
     if (nn.lengthSq() < 1e-8) nn.copy(h.face.normal); nn.normalize(); if (nn.dot(n) < 0) nn.negate(); return {p:h.point, n:nn}; };   /* (pushed out along a facet's own flat normal, anything lifted off the face jumped sideways at every facet edge: that was the chewed outline round his eyes) */
@@ -6658,7 +6685,13 @@ function spiritDraw(t){ const sp = SPIRIT.cur; if (!sp) return;
   for (let i = 0; i < 2; i++){ const m = SPIRIT.ms[i], h = sp.hands[i]; m.visible = !!h; if (!h) continue; any = true; m.position.set(h[0], h[1], h[2]); m.lookAt(camera.position); m.scale.setScalar(0.16*sp.upm);
     const u = m.material.uniforms; u.t.value = t + i*3.7; u.op.value = op; u.tDepth.value = rtC.depthTexture; u.res.value.set(rtP.width, rtP.height); }
   if (!any) return; const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(SPIRIT.scene, camera); renderer.autoClear = ac; }
+let PAUSED_AT = 0, PAUSE_AUD = false;
+function pauseEdge(){ const p = !!window.__paused && !window.__arDraw;   /* (the pause button: nothing is worked out or drawn while it is on; a replay's clock and a story's voice wait with it) */
+  if (p && !PAUSED_AT){ PAUSED_AT = performance.now(); try { PAUSE_AUD = !NAUD.paused; if (PAUSE_AUD) NAUD.pause(); if (window.speechSynthesis) speechSynthesis.pause(); } catch {} }
+  else if (!p && PAUSED_AT){ const d = performance.now() - PAUSED_AT; PAUSED_AT = 0; if (RP.on && RP.t0) RP.t0 += d; try { if (PAUSE_AUD) NAUD.play().catch(() => {}); if (window.speechSynthesis) speechSynthesis.resume(); } catch {} clock.getDelta(); }
+  return p; }
 function frame(){
+  if (pauseEdge()){ requestAnimationFrame(frame); return; }
   statFrame();
   const arLean = !!window.__arDraw, arMk = arLean ? window.__arMark : null; if (arMk) arMk();   // (while a headset shows the forest: work it never shows is skipped, and each section below is timed for its help card)
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime, now = Date.now();
@@ -6902,7 +6935,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 k';
+const BUILD = '2026-12-09 n';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
@@ -7090,7 +7123,11 @@ async function sendLog(say){ say('Gathering the log…'); window.__ev('log', 'Se
     say('The Claude version can\'t send it by itself. <a href="' + url + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;padding:6px 12px;border-radius:8px;background:#dfe7ff;color:#0c1226;font-weight:700;text-decoration:none">Open tokensforest.com to send it</a><br>It will show you a code to paste to Claude.'); }
   catch (e) { say('Could not pack the log here (' + (e.message || e) + '). Use Copy report instead.'); } }
 if (/diary/.test(location.hash)) setTimeout(() => document.getElementById('openDiary').click(), 400);
-(function startWhenReady(){ if (CH.token.parts && CH.gage.parts) requestAnimationFrame(frame); else setTimeout(startWhenReady, 40); })(); // both models must be in before the first frame
+(function startWhenReady(){ if (!(CH.token.parts && CH.gage.parts)) return void setTimeout(startWhenReady, 40);
+  /* (12-09: the first frame used to make the graphics card build every shader of the forest at once, the page frozen until it was done: 8 s in the test browser, and on a Windows laptop that step is slow.
+     Now they are handed over first to be built in the background, and the first frame is drawn when they are ready, or after 15 s whatever happens.) */
+  let gone = false; const go = why => { if (gone) return; gone = true; try { __ev('start', 'first frame after shaders: ' + why + ', ' + Math.round(performance.now()) + ' ms'); } catch {} requestAnimationFrame(frame); };
+  try { scene.updateMatrixWorld(); renderer.compileAsync(scene, camera).then(() => go('built'), e => go('failed ' + (e && e.message))); setTimeout(() => go('waited 15 s'), 15000); } catch (e) { go('could not ask'); } })(); // both models must be in before the first frame
 </script>
 </body>
 </html>
