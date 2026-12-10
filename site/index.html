@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Token&#39;s Forest</title>
+<script>/* (12-09, Cam: "show a live framerate in the browser that I can toggle on using the "f" key. keep it off by default. also use the same thing for a timer when the page starts loading. toggle it with the "l" key.")
+   Two small readouts in the top left corner, both off until asked for: F shows frames per second (counted over the last half second), L shows the seconds since the page began to load, which stops and stays once the forest is first drawn. */
+(function(){ var on = {f:false, l:false}, box = null, fps = 0, n = 0, t0 = performance.now(), run = false;
+  function el(){ if (!box && document.body){ box = document.createElement('div'); box.id = 'hudFL'; box.style.cssText = 'position:fixed;left:10px;top:10px;z-index:99999;pointer-events:none;font:600 13px/1.35 ui-monospace,Menlo,Consolas,monospace;color:#fff;background:rgba(0,0,0,.55);padding:5px 9px;border-radius:7px;white-space:pre;display:none'; document.body.appendChild(box); } return box; }
+  function draw(){ var b = el(); if (!b) return; var rows = []; if (on.f) rows.push((fps ? fps.toFixed(0) : '--') + ' fps');
+    if (on.l){ var d = window.__loadedAt; rows.push('load ' + ((d || performance.now())/1000).toFixed(1) + ' s' + (d ? ' (done)' : ' ...')); }
+    b.textContent = rows.join('\n'); b.style.display = rows.length ? 'block' : 'none'; }
+  function tick(now){ n++; if (now - t0 >= 500){ fps = n*1000/(now - t0); n = 0; t0 = now; draw(); } else if (on.l && !window.__loadedAt) draw(); if (on.f || (on.l && !window.__loadedAt)) requestAnimationFrame(tick); else run = false; }
+  function go(){ if (!run){ run = true; n = 0; fps = 0; t0 = performance.now(); requestAnimationFrame(tick); } draw(); }
+  window.addEventListener('keydown', function(e){ if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return; var a = document.activeElement, tg = a && a.tagName || ''; if (/INPUT|TEXTAREA|SELECT/.test(tg) || (a && a.isContentEditable)) return;
+    var k = (e.key || '').toLowerCase(); if (k !== 'f' && k !== 'l') return; on[k] = !on[k]; go(); });
+})();</script>
 <script>/* the page's own log, from the first moment it loads: errors, warnings, failed files and notable events, kept for the Send log button (last 150 of each) */
 (function(){ var L = window.__LOG = {err:[], ev:[], t0:Date.now()}, cap = function(a, o){ a.push(o); if (a.length > 150) a.shift(); }, now = function(){ return Math.round(performance.now()); };
   window.__ev = function(kind, msg){ cap(L.ev, {t:now(), kind:String(kind), msg:String(msg).slice(0, 300)}); };
@@ -223,7 +235,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=64"></script>
+<script src="world-loader.js?v=65"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6807,7 +6819,7 @@ function frame(){
   renderer.setClearColor(0xffffff, 1);
   sunToScreen(); if (!BENCH.off.extras){ renderer.setRenderTarget(rtB); renderer.render(fxScene, postCam); }
   renderer.setRenderTarget(null); renderer.render(BENCH.off.post ? benchCopy() : postScene, postCam); renderer.shadowMap.autoUpdate = true; if (window.__grabNow){ const g = window.__grabNow; window.__grabNow = null; g(renderer.domElement); } cutGrab(); photoTick();
-  if ((window.__bootN || 0) < 4 && (window.__bootN = (window.__bootN || 0) + 1) === 4){ const b = document.getElementById('boot'); if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 900); } }   // the forest is drawn: lift the loading screen
+  if ((window.__bootN || 0) < 4 && (window.__bootN = (window.__bootN || 0) + 1) === 4){ window.__loadedAt = performance.now(); const b = document.getElementById('boot'); if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 900); } }   // the forest is drawn: lift the loading screen
   requestAnimationFrame(frame);
 }
 scene.traverse(o => { if ((o.isMesh || o.isInstancedMesh) && o.material && o.material.isMeshLambertMaterial) patchRim(o.material, WORLD_MUL); });
@@ -6838,7 +6850,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-09 h';
+const BUILD = '2026-12-09 i';
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
