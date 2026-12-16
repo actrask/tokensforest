@@ -2826,6 +2826,7 @@ function haloLights(nightK){
 }
 /* ---- motion: two-bone IK on elbows/knees + motivated, event-driven task animation ---- */
 const MOTIONS = [
+  ['kite', /\bkite\b|fl(y|ies|ying) (the|his|a|one) wing|wing (up |aloft )?on (a|the|its|his) (line|string|cord|twine)/],   /* (12-15, Cam: 'Show Gage trying to fly the wing like a kite') */
   ['greet', /\bwav(e|es|ing)\b|(lift|rais)\w* (a|his|one|an) (free |empty |open )?hand\b/],   /* a hand lifted to the one across the water */
   ['trap', /(check|empt|haul|lift|pull|reach|set|bait|look|feel)\w* .{0,40}\b(trap|weir|fish pot|creel|eel pot)\b|\b(trap|weir|creel)\b .{0,30}(in the (shallows|creek|water|pool)|by lantern)/],   /* a trap set in the water is worked bent right down over it, both hands in it */
   ['whittle', /whittl|carv(e|es|ing)|knife/],
@@ -3015,6 +3016,15 @@ function armFix(rig, Sp, Tl, pole){ // the arms against the fitted chest and bel
     if (!wp) break; if (T.distanceTo(Sp) > a + b) T.copy(H);   /* reaching for something past arm's length (a stretch straight up beside a head wider than his shoulders): it is the hand itself that moves aside, so the arm leans out around his head */
     T.addScaledVector(hout(wp, wm), worst*hmin + 0.003); geo(); }
   return {T, pole:at(rig.pAng)}; }
+function kiteRig(){ if (window.__kite) return window.__kite; const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({color:0x8a6a48, roughness:0.8}), cloth = new THREE.MeshStandardMaterial({color:0xd8ccae, roughness:0.95, side:THREE.DoubleSide});
+  const spar = new THREE.Mesh(CylG(0.014, 0.01, 1.3, 6), wood); spar.rotation.z = Math.PI/2; spar.castShadow = true; g.add(spar);   /* one wing like those on his stand: a spar, ribs hanging from it, canvas over them */
+  const LS = [0.42, 0.56, 0.58, 0.5, 0.4, 0.26], P = [], I = [];
+  LS.forEach((Lr, i) => { const x = -0.62 + i*0.248, rib = new THREE.Mesh(CylG(0.007, 0.005, Lr, 5), wood); rib.position.set(x, -Lr/2, 0); rib.castShadow = true; g.add(rib); P.push(x, 0, 0.006, x, -Lr, 0.006 + 0.02*Math.sin(i*1.9)); if (i){ const a = (i - 1)*2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); mg.setIndex(I); mg.computeVertexNormals(); const memb = new THREE.Mesh(mg, cloth); memb.castShadow = true; g.add(memb);
+  g.name = 'KiteWing'; g.visible = false; scene.add(g);
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(16*3), 3)); const line = new THREE.Line(lg, new THREE.LineBasicMaterial({color:0x5b4c3a})); line.frustumCulled = false; line.visible = false; scene.add(line);
+  return (window.__kite = {g, line}); }
+if (/[#&]kite\b/.test(location.hash)) (window.__moForce = window.__moForce || {}).gage = 'kite';   // #kite: see it now, wherever he is standing
 function basisQ(x, y){ const X = x.clone().normalize(), Z = new THREE.Vector3().crossVectors(X, y).normalize(), Y = new THREE.Vector3().crossVectors(Z, X);
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)); }
 function moEvent(mo, t, table){
@@ -3059,6 +3069,7 @@ function lapClear(o, pr, mo, P, Hc, dt){
 function motionPose(dt, t){
   const ik = ikRig(); if (!ik) return false;
   const P = parts, S = stand, c = CH[WHO];
+  if (WHO === 'gage' && window.__kite && (tok.walking || tok.pose === 'sleep' || (tok.motion || 'idle') !== 'kite')){ window.__kite.g.visible = false; window.__kite.line.visible = false; }   // the kite wing is out only while he is flying it
   const hideXP = () => { if (c.xp) for (const k in c.xp) c.xp[k].visible = false; };
   const asleep = tok.pose === 'sleep'; if (asleep && !tok.walking){ tok.mo = null; hideXP(); sleepPose(ik, P, S, t); return false; } if (tok.walking){ tok.mo = null; hideXP(); return false; }
   const name = tok.holding === 'lantern' && /^(idle|fix|inspect|inspectAny|light)$/.test(tok.motion || 'idle') ? 'lantern' : (tok.motion || 'idle');   // with a lantern in his hand, looking and adjusting are done with the lantern
@@ -3206,6 +3217,21 @@ function motionPose(dt, t){
         props.push({kind:'CordCoil', pos:cp, x:R.clone(), y:U.clone(), s:ps*0.9}); xps.push({key:'strand', mk:mkStrand, pos:cp.clone().addScaledVector(U, 0.015), toHand:'R'}); }
       else props.push({kind:'CordCoil', hand:'L', along:F, up:U, s:ps*0.9});
       look = J; lean = lean === 0.04 ? 0.1 : lean; busyL = busyR = true; hideHeld = true; break; }
+    case 'kite': { /* (12-15, Cam: 'Show Gage trying to fly the wing like a kite'.) One wing on a line, and the trying: he gets it up, it climbs and sways in the gusts for a while, stalls and comes down, he tugs at the line where it lies, and tries again. Both hands on the line, leaning back against it, his eyes on the wing. */
+      const KT = kiteRig(), u = (t + mo.seed*7) % 15, sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a)/(b - a))); return x*x*(3 - 2*x); };
+      const up = u < 3.2 ? sm(0, 3.2, u) : u < 10.5 ? 1 : u < 12.3 ? 1 - sm(10.5, 12.3, u) : 0;   // 0 lying on the ground .. 1 flying
+      const gust = 0.5*Math.sin(t*1.3 + mo.seed) + 0.5*Math.sin(t*0.53 + 2.1), sway = (0.2 + 0.8*up)*(0.9*Math.sin(t*0.8 + mo.seed) + 0.3*Math.sin(t*2.1));
+      const tug = u >= 12.3 ? 0.5 + 0.5*Math.sin((u - 12.3)*5.5) : 0, G0 = cpt(0, 0, 0).y;
+      const Kp = cpt(sway, 0.1 + up*(2.5 + 0.35*gust), 1.7 + up*2.6), Gp = cpt(0.02*Hc, ik.shH + (0.02 + 0.2*up - 0.1*tug)*Hc, (0.3 - 0.1*tug)*Hc);
+      Rh = Gp.clone().addScaledVector(R, 0.045*Hc); L = Gp.clone().addScaledVector(R, -0.045*Hc); L.y += 0.07*Hc;
+      look = Kp; lean = -(0.05 + 0.07*up); busyL = busyR = true; hideHeld = true;
+      KT.g.visible = KT.line.visible = true; KT.g.position.copy(Kp);
+      { const toMe = Gp.clone().sub(Kp).normalize(), X = R.clone().applyAxisAngle(toMe, 0.35*Math.sin(t*0.8 + mo.seed + 0.6)*up + (1 - up)*0.2), pitch = 0.35 + 0.75*(1 - up);
+        const Zn = toMe.clone().multiplyScalar(Math.cos(pitch)*up + 0.12).add(new THREE.Vector3(0, 1 - 0.75*up, 0)).normalize(); X.addScaledVector(Zn, -X.dot(Zn)).normalize();
+        const Yv = new THREE.Vector3().crossVectors(Zn, X); KT.g.quaternion.copy(basisQ(X, Yv));
+        const lp = KT.line.geometry.attributes.position, n = lp.count, B0 = Kp.clone().addScaledVector(Yv, -0.2), sag = (0.08 + 0.5*(1 - up))*Gp.distanceTo(B0)*0.25, q = new THREE.Vector3();
+        for (let i = 0; i < n; i++){ const f = i/(n - 1); q.copy(Gp).lerp(B0, f); q.y = Math.max(G0 + 0.015, q.y - sag*4*f*(1 - f)); lp.setXYZ(i, q.x, q.y, q.z); } lp.needsUpdate = true; }
+      break; }
     case 'hang': {
       const p = moEvent(mo, t, [['bounce', 3, 2.5, 2], ['hang', 2, 2, 1.5], ['look', 1, 1.5, 1]]);
       const Gp = cpt(0, ik.shH + 0.32*Hc, 0.2*Hc);
@@ -4673,6 +4699,7 @@ function spotFor0(it){
       if ((p === 'work' || p === 'stand') && FLOAT_RE.test(why)){ const L = benchLid(); if (L) return {x:L.F.x, z:L.F.z - 0.22, face:{x:L.F.x, z:L.F.z}, keep:true}; }
       if ((p === 'work' || p === 'stand') && /\bfil(e|es|ing)\b|\brasp|\bsand(s|ing)?\b|notch/.test(why) && (/bench|vise/.test(why) || !/wing|frame|stand\b/.test(why))) return {x:GSPOT.vise.x, z:GSPOT.vise.z, face:GSPOT.vise.face, keep:true};
       if ((p === 'work' || p === 'stand') && /hammer|\bnail|driv(e|es|ing) /.test((it?.doing || '').toLowerCase()) && !/wing|frame|stake|peg\b/.test((it?.doing || '').toLowerCase())){ const c = gBenchClear(); return {x:c + 0.1, z:CAMP.z + 1.03, face:{x:c + 0.1, z:CAMP.z + 1.45}, keep:true, nail:true}; }   // nailing is done on the bench top: he steps right up to a stretch of it with nothing standing on it
+      if ((p === 'work' || p === 'stand') && /\bkite\b|fl(y|ies|ying) (the|his|a|one) wing/.test(why)) return {x:CAMP.x + 3.3, z:CAMP.z + 4.4, face:{x:CAMP.x + 6.6, z:CAMP.z + 8.8}, keep:true};   /* (flying it: open ground beyond his wing stand, facing away from camp) */
       if ((p === 'work' || p === 'stand') && /wing|spar|splint/.test(why)){ const W = wingTarget(); if (W) return {x:W.stand.x, z:W.stand.z, face:{x:W.P.x, z:W.P.z}, keep:true}; }
       if (p !== 'sleep' && /\b(his|the|own) (fire|fire ?pit|coals|embers|flames)\b|\bby the fire\b|\bat the fire\b|\bfire ?pit\b/.test((it?.doing || '').toLowerCase())) { const dF = (it && (it.event === 'feed_fire' || it.event === 'light_fire')) || /feed|stok|blow/.test((it?.doing || '').toLowerCase()) ? 0.66 : 0.78; return {x:GFIRE.x - dF, z:GFIRE.z + 0.12*dF/0.78, face:{x:GFIRE.x, z:GFIRE.z}, keep:true}; }   // anything he does at his own fire is done beside it, facing it (sitting there is sitting on the ground)
       if ((p === 'work' || p === 'stand') && /\btarp|lean-?to|shelter/.test((it?.doing || '').toLowerCase())) return {x:LEANTO.px - 0.05, z:LEANTO.pz + 0.36, face:{x:LEANTO.px, z:LEANTO.pz}, keep:true};   // work on the tarp is done at the tarp: he stands at its front pole
@@ -6927,8 +6954,10 @@ const TOGETHER = /\b(together|beside|next to|side by side|alongside|with (him|he
 function standOff(){ let o = null; for (const id in CH) if (id !== ACTIVE && CH[id].tok) o = CH[id].tok; if (!o || o === tok || tok.walking || o.walking || /sleep|sit|lie/.test(tok.pose || '')) return;
   const dx = tok.x - o.x, dz = tok.z - o.z, d = Math.hypot(dx, dz); if (d >= 1.5 || TOGETHER.test((tok.doingTxt || '') + ' ' + (o.doingTxt || ''))) return;
   const ux = d > 0.05 ? dx/d : Math.sin(o.yaw || 0), uz = d > 0.05 ? dz/d : Math.cos(o.yaw || 0); tok.x = o.x + ux*2.2; tok.z = o.z + uz*2.2; tok.yaw = Math.atan2(-ux, -uz); }
+/* one loop only, however it is restarted: each request for the next frame outdates any request still waiting, so a restart by the watch (which on a slow machine can mistake slow for stopped) can never leave two loops running side by side */
+let FRAME_GEN = 0; function frameArm(){ const g = ++FRAME_GEN; requestAnimationFrame(() => { if (g === FRAME_GEN) frame(); }); }
 function frame(){
-  if (pauseEdge()){ requestAnimationFrame(frame); return; }
+  if (pauseEdge()){ frameArm(); return; }
   statFrame();
   const arLean = !!window.__arDraw, arMk = arLean ? window.__arMark : null; if (arMk) arMk();   // (while a headset shows the forest: work it never shows is skipped, and each section below is timed for its help card)
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime, now = Date.now();
@@ -7142,10 +7171,10 @@ function frame(){
   sunToScreen(); if (!BENCH.off.extras){ renderer.setRenderTarget(rtB); renderer.render(fxScene, postCam); }
   if (BENCH.off.post || !AA_ON){ renderer.setRenderTarget(null); renderer.render(BENCH.off.post ? benchCopy() : postScene, postCam); } else { renderer.setRenderTarget(rtAA); renderer.render(postScene, postCam); renderer.setRenderTarget(null); renderer.render(aaScene, postCam); } renderer.shadowMap.autoUpdate = true; if (window.__grabNow){ const g = window.__grabNow; window.__grabNow = null; g(renderer.domElement); } cutGrab(); photoTick();
   if ((window.__bootN || 0) < 4 && (window.__bootN = (window.__bootN || 0) + 1) === 4){ window.__loadedAt = performance.now(); const b = document.getElementById('boot'); if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 900); } }   // the forest is drawn: lift the loading screen
-  window.__frameT = performance.now(); requestAnimationFrame(frame);
+  window.__frameT = performance.now(); frameArm();
 }
 /* (12-15, Cam: 'the screen visual freezes while the narrator keeps telling the story'. The picture's loop asked for its next frame only on its last line, so one error anywhere in a frame stopped the picture for good while the recorded voice, which runs by itself, went on. A watch on it: if no frame has finished for a second and a half (and the page is showing, not paused, not in the headset), the loop is started again, and the stop is noted in the log beside whatever error caused it.) */
-setInterval(() => { const n = performance.now(); if (!window.__frameT || document.hidden || window.__paused || window.__arDraw || (renderer.xr && renderer.xr.isPresenting)) { if (window.__frameT) window.__frameT = Math.max(window.__frameT, n - 1000); return; } if (n - window.__frameT > 1500){ window.__frameT = n; try { window.__ev && window.__ev('watchdog', 'the picture had stopped; restarted (' + (RP.on ? (RP.narr ? 'narrated replay' : 'replay') : 'live') + ', ' + ACTIVE + ')'); } catch (e) {} requestAnimationFrame(frame); } }, 700);
+setInterval(() => { const n = performance.now(); if (!window.__frameT || document.hidden || window.__paused || window.__arDraw || (renderer.xr && renderer.xr.isPresenting)) { if (window.__frameT) window.__frameT = Math.max(window.__frameT, n - 1000); return; } if (n - window.__frameT > 4000){ window.__frameT = n; try { window.__ev && window.__ev('watchdog', 'the picture had stopped; restarted (' + (RP.on ? (RP.narr ? 'narrated replay' : 'replay') : 'live') + ', ' + ACTIVE + ')'); } catch (e) {} frameArm(); } }, 700);
 scene.traverse(o => { if ((o.isMesh || o.isInstancedMesh) && o.material && o.material.isMeshLambertMaterial) patchRim(o.material, WORLD_MUL); });
 camera.position.set(PLACES.burrow.x + 2.4, 1.9, PLACES.burrow.z + 4.6);
 controls.target.set(PLACES.burrow.x, 0.6, PLACES.burrow.z);
@@ -7174,7 +7203,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-15 b'; window.__BUILD = BUILD;
+const BUILD = '2026-12-15 c'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
@@ -7365,7 +7394,7 @@ if (/diary/.test(location.hash)) setTimeout(() => document.getElementById('openD
 (function startWhenReady(){ if (!(CH.token.parts && CH.gage.parts)) return void setTimeout(startWhenReady, 40);
   /* (12-09: the first frame used to make the graphics card build every shader of the forest at once, the page frozen until it was done: 8 s in the test browser, and on a Windows laptop that step is slow.
      Now they are handed over first to be built in the background, and the first frame is drawn when they are ready, or after 15 s whatever happens.) */
-  let gone = false; const go = why => { if (gone) return; gone = true; try { __ev('start', 'first frame after shaders: ' + why + ', ' + Math.round(performance.now()) + ' ms'); } catch {} requestAnimationFrame(frame); };
+  let gone = false; const go = why => { if (gone) return; gone = true; try { __ev('start', 'first frame after shaders: ' + why + ', ' + Math.round(performance.now()) + ' ms'); } catch {} frameArm(); };
   try { scene.updateMatrixWorld(); renderer.compileAsync(scene, camera).then(() => go('built'), e => go('failed ' + (e && e.message))); setTimeout(() => go('waited 15 s'), 15000); } catch (e) { go('could not ask'); } })(); // both models must be in before the first frame
 </script>
 </body>
