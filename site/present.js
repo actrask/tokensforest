@@ -24,7 +24,8 @@
     '#pres button.go:hover{background:rgba(244,234,210,.24)} #pres button.go small{display:block;opacity:.7;font-size:13px;margin-top:3px}',
     '#pres button.go[disabled]{opacity:.45;cursor:default}',
     '#pres .more{margin-top:18px;font-size:14px;opacity:.75} #pres .more a{color:inherit;cursor:pointer;text-decoration:underline;margin:0 8px}',
-    '#pres .list{margin-top:14px;max-height:34vh;overflow:auto;display:none} #pres .list.open{display:block}',
+    '#pres .list{margin-top:14px;max-height:34vh;overflow:auto;display:none} #pres .list.open{display:grid;grid-template-columns:1fr 1fr;gap:0 26px;align-items:start}',   /* (12-15, Cam: 'show the earlier days with Gage's on a left column and Token's on a right column. Not all in a single list') */
+    '#pres .list .col h4{margin:0;padding:6px 4px 8px;font:inherit;font-size:13px;letter-spacing:.12em;text-transform:uppercase;opacity:.7;text-align:left;border-bottom:1px solid rgba(244,234,210,.3);position:sticky;top:0;background:rgba(14,13,12,.82)} #pres .list p.st{grid-column:1 / -1}',
     '#pres .list button{display:block;width:100%;font:inherit;font-size:15px;background:none;border:0;border-bottom:1px solid rgba(244,234,210,.15);color:#f4ead2;padding:9px 4px;cursor:pointer;text-align:left}',
     '#presKB{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden;background:#000;opacity:0;transition:opacity 1.4s ease-in-out}',
     '#presKB.on{opacity:1} #presKB img,#presKB video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.4s ease-in-out;will-change:transform,opacity;transform-origin:50% 50%}',
@@ -70,7 +71,7 @@
     pres.querySelectorAll('button.go[data-w]').forEach(function(b){ b.onclick = function(){ play(b.dataset.w, b.dataset.d); }; });
     pres.querySelector('[data-a=dev]').onclick = function(){ setMode('dev'); };
     pres.querySelector('[data-a=earlier]').onclick = function(){ var L = pres.querySelector('.list'); L.classList.toggle('open');
-      L.innerHTML = ['token', 'gage'].map(function(w){ return READY[w].map(function(x){ return '<button data-w="' + w + '" data-d="' + x.day + '">' + NAMES[w] + ' · ' + esc(fmtDay(x.day)) + '</button>'; }).join(''); }).join('') || '<p class="st">No recorded days yet.</p>';
+      L.innerHTML = READY.gage.length + READY.token.length ? ['gage', 'token'].map(function(w){ return '<div class="col"><h4>' + NAMES[w] + '</h4>' + (READY[w].map(function(x){ return '<button data-w="' + w + '" data-d="' + x.day + '">' + esc(fmtDay(x.day)) + '</button>'; }).join('') || '<p class="st">No recorded days yet.</p>') + '</div>'; }).join('') : '<p class="st">No recorded days yet.</p>';   /* Gage's days down the left, Token's down the right, newest first in each */
       L.querySelectorAll('button').forEach(function(b){ b.onclick = function(){ play(b.dataset.w, b.dataset.d); }; }); }; }
   function endCard(who, day){ var other = who === 'token' ? 'gage' : 'token', o = READY[other][0];
     pres.innerHTML = '<div class="in"><div class="ptag">That was ' + NAMES[who] + '’s ' + esc(fmtDay(day).split(',')[0]) + '.</div>' +
