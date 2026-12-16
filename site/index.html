@@ -6921,6 +6921,12 @@ function pauseEdge(){ const p = !!window.__paused && !window.__arDraw;   /* (the
   if (p && !PAUSED_AT){ PAUSED_AT = performance.now(); try { PAUSE_AUD = !NAUD.paused; if (PAUSE_AUD) NAUD.pause(); if (window.speechSynthesis) speechSynthesis.pause(); } catch {} }
   else if (!p && PAUSED_AT){ const d = performance.now() - PAUSED_AT; PAUSED_AT = 0; if (RP.on && RP.t0) RP.t0 += d; try { if (PAUSE_AUD) NAUD.play().catch(() => {}); if (window.speechSynthesis) speechSynthesis.resume(); } catch {} clock.getDelta(); }
   return p; }
+/* (12-15, Cam: 'there are shots of token and gage next to, if not on top of, one another ... the narrator says nothing of them standing by one another'.) Each is placed from the words of his own entry, and an entry that only MENTIONS the other's stone puts its writer on that stone too.
+   In a replay, when the one being watched would stand within a meter and a half of the other, neither is walking, and neither entry speaks of being with the other, he stands off about two meters and faces him: he is watching it happen, not standing in it. */
+const TOGETHER = /\b(together|beside|next to|side by side|alongside|with (him|her|it|them|token|gage|the (small|tall|big|little|other) one)|hands? (him|it|them|over)|gives?|greets?|waves?|hugs?|shows? (him|it|them)|sits? (by|with|beside)|shares?|meets?|helps?)\b/i;
+function standOff(){ let o = null; for (const id in CH) if (id !== ACTIVE && CH[id].tok) o = CH[id].tok; if (!o || o === tok || tok.walking || o.walking || /sleep|sit|lie/.test(tok.pose || '')) return;
+  const dx = tok.x - o.x, dz = tok.z - o.z, d = Math.hypot(dx, dz); if (d >= 1.5 || TOGETHER.test((tok.doingTxt || '') + ' ' + (o.doingTxt || ''))) return;
+  const ux = d > 0.05 ? dx/d : Math.sin(o.yaw || 0), uz = d > 0.05 ? dz/d : Math.cos(o.yaw || 0); tok.x = o.x + ux*2.2; tok.z = o.z + uz*2.2; tok.yaw = Math.atan2(-ux, -uz); }
 function frame(){
   if (pauseEdge()){ requestAnimationFrame(frame); return; }
   statFrame();
@@ -6931,9 +6937,9 @@ function frame(){
   spiritRestore();
   wxStep(T, dt, t);
   if ((RP.on && RP_T != null) || now - (window.__lfhT || 0) > 500){ window.__lfhT = now; lightForHour(); }
-  for (const id in CH) if (id !== ACTIVE){ use(id); tickWorld(T, RP.on); { const a = CH[ACTIVE] && CH[ACTIVE].tok; if (a && tok !== a && tok.pose !== 'sleep'){ const dx = tok.x - a.x, dz = tok.z - a.z, d = Math.hypot(dx, dz); if (d < 0.5){ const ux = d > 0.02 ? dx/d : Math.cos(a.yaw || 0), uz = d > 0.02 ? dz/d : -Math.sin(a.yaw || 0); tok.x = a.x + ux*0.5; tok.z = a.z + uz*0.5; } } }   /* (12-12, Cam: 'why is token in gages shot'. Each is placed from his own day, and when both days put them at the same stone they stood inside one another. The one not being watched is kept half a meter off the one who is, to whichever side he was already on) */ animateToken(dt, t); }
+  for (const id in CH) if (id !== ACTIVE){ use(id); tickWorld(T, RP.on); { const a = CH[ACTIVE] && CH[ACTIVE].tok; if (a && tok !== a && tok.pose !== 'sleep'){ const dx = tok.x - a.x, dz = tok.z - a.z, d = Math.hypot(dx, dz); if (d < 0.9){ const ux = d > 0.02 ? dx/d : Math.cos(a.yaw || 0), uz = d > 0.02 ? dz/d : -Math.sin(a.yaw || 0); tok.x = a.x + ux*0.9; tok.z = a.z + uz*0.9; } } }   /* (12-12, Cam: 'why is token in gages shot'. Each is placed from his own day, and when both days put them at the same stone they stood inside one another. The one not being watched is kept half a meter off the one who is, to whichever side he was already on) */ animateToken(dt, t); }
   use(ACTIVE);
-  const status = (RP.on ? '<span style="color:var(--accent);font-weight:800">Replay · </span>' : '') + tickWorld(T, RP.on);
+  const status = (RP.on ? '<span style="color:var(--accent);font-weight:800">Replay · </span>' : '') + tickWorld(T, RP.on); if (RP.on) try { standOff(); } catch (e) {}
   if (arMk) arMk('their days, and the other one moving');
   // fire state
   const fs = fireAll(T);
@@ -7136,8 +7142,10 @@ function frame(){
   sunToScreen(); if (!BENCH.off.extras){ renderer.setRenderTarget(rtB); renderer.render(fxScene, postCam); }
   if (BENCH.off.post || !AA_ON){ renderer.setRenderTarget(null); renderer.render(BENCH.off.post ? benchCopy() : postScene, postCam); } else { renderer.setRenderTarget(rtAA); renderer.render(postScene, postCam); renderer.setRenderTarget(null); renderer.render(aaScene, postCam); } renderer.shadowMap.autoUpdate = true; if (window.__grabNow){ const g = window.__grabNow; window.__grabNow = null; g(renderer.domElement); } cutGrab(); photoTick();
   if ((window.__bootN || 0) < 4 && (window.__bootN = (window.__bootN || 0) + 1) === 4){ window.__loadedAt = performance.now(); const b = document.getElementById('boot'); if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 900); } }   // the forest is drawn: lift the loading screen
-  requestAnimationFrame(frame);
+  window.__frameT = performance.now(); requestAnimationFrame(frame);
 }
+/* (12-15, Cam: 'the screen visual freezes while the narrator keeps telling the story'. The picture's loop asked for its next frame only on its last line, so one error anywhere in a frame stopped the picture for good while the recorded voice, which runs by itself, went on. A watch on it: if no frame has finished for a second and a half (and the page is showing, not paused, not in the headset), the loop is started again, and the stop is noted in the log beside whatever error caused it.) */
+setInterval(() => { const n = performance.now(); if (!window.__frameT || document.hidden || window.__paused || window.__arDraw || (renderer.xr && renderer.xr.isPresenting)) { if (window.__frameT) window.__frameT = Math.max(window.__frameT, n - 1000); return; } if (n - window.__frameT > 1500){ window.__frameT = n; try { window.__ev && window.__ev('watchdog', 'the picture had stopped; restarted (' + (RP.on ? (RP.narr ? 'narrated replay' : 'replay') : 'live') + ', ' + ACTIVE + ')'); } catch (e) {} requestAnimationFrame(frame); } }, 700);
 scene.traverse(o => { if ((o.isMesh || o.isInstancedMesh) && o.material && o.material.isMeshLambertMaterial) patchRim(o.material, WORLD_MUL); });
 camera.position.set(PLACES.burrow.x + 2.4, 1.9, PLACES.burrow.z + 4.6);
 controls.target.set(PLACES.burrow.x, 0.6, PLACES.burrow.z);
@@ -7166,7 +7174,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-15 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-15 b'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
