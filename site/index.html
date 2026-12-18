@@ -276,7 +276,12 @@ const WALK_SPEED = 0.85; // units per second
 /* ------------------------------------------------------------------ helpers */
 let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const H0 = (x, z) => 0.28 * Math.sin(x * 0.13) * Math.cos(z * 0.11) + 0.16 * Math.sin(x * 0.31 + z * 0.17) - 0.1;
+/* (12-18, Cam: 'Create a gentle slope that gage can learn his wings on'.) The training slope: a low rounded hill in the open ground south-east of Gage's camp (about 22 m from it, where no big tree stands within 9 m), 1.9 high.
+   Its long face runs down to the west, toward the creek and into the west wind: 13 m from the top to level ground, never steeper than about 13 degrees. The other sides are shorter and steeper.
+   It is part of the ground itself (H0), so everything that stands on the ground there stands on the hill. The run down the west face is kept clear of plants (CLEARINGS). */
+const SLOPE = {x:33, z:-15, h:1.9, rw:13, re:8, rz:9.5};
+const HILL = (x, z) => { const dx = x - SLOPE.x, dz = z - SLOPE.z; if (dx < -SLOPE.rw || dx > SLOPE.re || dz < -SLOPE.rz || dz > SLOPE.rz) return 0; const d = Math.hypot(dx/(dx < 0 ? SLOPE.rw : SLOPE.re), dz/SLOPE.rz); return d >= 1 ? 0 : SLOPE.h*0.5*(1 + Math.cos(Math.PI*d)); };
+const H0 = (x, z) => 0.28 * Math.sin(x * 0.13) * Math.cos(z * 0.11) + 0.16 * Math.sin(x * 0.31 + z * 0.17) - 0.1 + HILL(x, z);
 /* the west edge of the world: a cliff falling into the sea (nobody here has seen it yet) */
 const OCEAN_Y = -24;
 const EDGE = z => -46 + 1.5*Math.sin(z*0.21) + 0.8*Math.sin(z*0.53);
@@ -1511,7 +1516,7 @@ for (let i=0;i<70;i++){
 }
 
 /* ------------------------------------------------------------------ instanced grass & ferns */
-const CLEARINGS = [[23.6, 5.0, 4.4], [3.6, 2.2, 2.7], [-5.2, 1.2, 1.8], [2.0, 13.5, 1.6], [0.15, -4.0, 1.9], [13.3, -4.6, 1.5]];   // Gage's camp, the campfire, the stump workbench, the visitor stump, the burrow door, the still pool
+const CLEARINGS = [[23.6, 5.0, 4.4], [3.6, 2.2, 2.7], [-5.2, 1.2, 1.8], [2.0, 13.5, 1.6], [0.15, -4.0, 1.9], [13.3, -4.6, 1.5], [SLOPE.x - 0.5, SLOPE.z, 2.6], [SLOPE.x - 4, SLOPE.z, 2.4], [SLOPE.x - 7.5, SLOPE.z, 2.3], [SLOPE.x - 11, SLOPE.z, 2.2]];   // Gage's camp, the campfire, the stump workbench, the visitor stump, the burrow door, the still pool
 /* the clumps are cut into tiles 18 units across (the same placements, in the same order): one mesh spanning the whole forest could never be culled, so every blade was drawn
    three times a frame (picture, sun shadows, line normals), behind the camera too. Tiles off screen are skipped, and only the tiles near the camera cast shadows (GRASS_TILES) */
 const GRASS_TILES = [], GTILE = 18;
@@ -1773,6 +1778,7 @@ let lastNextAttempt = 0;
 /* ------------------------------------------------------------------ Gage's camp: east of the creek (own RNG so Token's forest stays exactly as it was) */
 const CAMP = {x:23.5, z:4.5};
 PLACES.workshop = {name:"Gage's workshop", x:CAMP.x - 1.6, z:CAMP.z - 0.6};
+PLACES.slope = {name:'the training slope', x:SLOPE.x - 2.2, z:SLOPE.z, hidden:true};   // near the top of its west face
 const GSPOT = {
   bench:{x:CAMP.x-0.85, z:CAMP.z+0.7, face:{x:CAMP.x-0.85, z:CAMP.z+1.45}},
   vise:{x:CAMP.x-0.45, z:CAMP.z+0.98, face:{x:CAMP.x-0.45, z:CAMP.z+1.45}},   // standing at the bench vise, for filing: the work is clamped in its jaws
@@ -4706,6 +4712,7 @@ function spotFor0(it){
       if ((p === 'work' || p === 'stand') && FLOAT_RE.test(why)){ const L = benchLid(); if (L) return {x:L.F.x, z:L.F.z - 0.22, face:{x:L.F.x, z:L.F.z}, keep:true}; }
       if ((p === 'work' || p === 'stand') && /\bfil(e|es|ing)\b|\brasp|\bsand(s|ing)?\b|notch/.test(why) && (/bench|vise/.test(why) || !/wing|frame|stand\b/.test(why))) return {x:GSPOT.vise.x, z:GSPOT.vise.z, face:GSPOT.vise.face, keep:true};
       if ((p === 'work' || p === 'stand') && /hammer|\bnail|driv(e|es|ing) /.test((it?.doing || '').toLowerCase()) && !/wing|frame|stake|peg\b/.test((it?.doing || '').toLowerCase())){ const c = gBenchClear(); return {x:c + 0.1, z:CAMP.z + 1.03, face:{x:c + 0.1, z:CAMP.z + 1.45}, keep:true, nail:true}; }   // nailing is done on the bench top: he steps right up to a stretch of it with nothing standing on it
+      if ((p === 'work' || p === 'stand' || p === 'sit') && /\b(slope|hill|hillside|knoll)\b|\bglid(e|es|ed|ing)\b|\btest (run|hop|glide|flight)|\brun(s|ning)? (down|into the wind)/.test(why)) return {x:PLACES.slope.x, z:PLACES.slope.z, face:{x:SLOPE.x - 12, z:SLOPE.z}, keep:true};   /* (12-18: anything he does on the slope is done near the top of its west face, looking down the run toward camp) */
       if ((p === 'work' || p === 'stand') && /\bkite\b|fl(y|ies|ying) (the|his|a|one) wing/.test(why)) return {x:CAMP.x + 3.3, z:CAMP.z + 4.4, face:{x:CAMP.x + 6.6, z:CAMP.z + 8.8}, keep:true};   /* (flying it: open ground beyond his wing stand, facing away from camp) */
       if ((p === 'work' || p === 'stand') && /wing|spar|splint/.test(why)){ const W = wingTarget(); if (W) return {x:W.stand.x, z:W.stand.z, face:{x:W.P.x, z:W.P.z}, keep:true}; }
       if (p !== 'sleep' && /\b(his|the|own) (fire|fire ?pit|coals|embers|flames)\b|\bby the fire\b|\bat the fire\b|\bfire ?pit\b/.test((it?.doing || '').toLowerCase())) { const dF = (it && (it.event === 'feed_fire' || it.event === 'light_fire')) || /feed|stok|blow/.test((it?.doing || '').toLowerCase()) ? 0.66 : 0.78; return {x:GFIRE.x - dF, z:GFIRE.z + 0.12*dF/0.78, face:{x:GFIRE.x, z:GFIRE.z}, keep:true}; }   // anything he does at his own fire is done beside it, facing it (sitting there is sitting on the ground)
@@ -5328,6 +5335,7 @@ const FEATURE_KINDS = {
   leaf_pile:  {r:0.5},  acorns:{r:0.3}, flat_stone:{r:0.35}, stalks:{r:0.4, solid:true}, rosebush:{r:0.55, solid:true},
   sack:       {r:0.25}, lid:{r:0.1}, swept:{r:0.1}, tin:{r:0.12},   drying_rack:{r:0.5, solid:true}, boulder:{r:0.6, solid:true}, stump:{r:0.35, solid:true},
   bush:       {r:0.5, solid:true}, sapling:{r:0.2, solid:true}, pot:{r:0.15}, cairn:{r:0.25, solid:true}, puddle:{r:0.5},
+  slope:{r:0.1},   /* the training slope is the ground itself; a 'slope' entry in the world's features only tells the two of them it is there, and draws nothing */
   axe:{r:0.2}, saw:{r:0.22}, hammer:{r:0.15}, knives:{r:0.12}, nailkeg:{r:0.12}, toolchest:{r:0.3}, plank_stack:{r:0.6, solid:true}, stud_stack:{r:0.55, solid:true}
 };
 function inkWorld(id){ for (const m of featGroup.children) if (m.userData.f && m.userData.f.id === id && m.userData.inkTop) return m.localToWorld(m.userData.inkTop.clone()); return null; }
@@ -5407,6 +5415,7 @@ function makeFeature(kind, f){
         let y = 0, hp = 0; for (let i = 0; i < 5; i++){ const r = 0.19 - i*0.026, h = r*0.4; y += i ? (hp + h)*SINK : h*SINK; stone(r, 0.4, ((i*37)%5 - 2)*0.006, y, ((i*53)%5 - 2)*0.006, i*1.9, ((i%3) - 1)*0.03); hp = h; }
       } break; }
     case 'puddle': fp(new THREE.CircleGeometry(0.5,16), mats.water, 0,0.02,0, {rx:-Math.PI/2, cast:false}); break;
+    case 'slope': break;
     default: fp(wobble(DodecaG(0.2,0),0.1), mats.rock, 0,0.12,0);
   }
   return g;
