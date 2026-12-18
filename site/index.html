@@ -627,7 +627,7 @@ const post = new THREE.ShaderMaterial({
       float gf = exp(-max(wp0.y - hazeFloor, 0.)*0.25);
       float hz = (1. - exp(-max(dz0 - hazeStart, 0.)*hazeDen*(0.5/3.0)*(0.5 + 0.5*gf))) * 0.17 * (1. - isSky);   /* (15% less air, Cam 12-06: 0.2 -> 0.17) */   /* (and the air itself thinner again: 0.285 -> 0.2) */   /* the air is a third weaker again (0.425 -> 0.285) */   /* same strength, three times the reach: the air now takes 200% more distance to build up, so the farthest trunks no longer stand pale against a dark sky */   /* the air is half as strong as it was: far trunks stay closer to the sky's tone instead of standing out pale against it */   // (the air builds up half as fast with distance, and is 15% lighter overall)
       vec3 hzC = hazeCol;
-      if (duskAir > 0.001){ SKY_FLAT = 1.; vec3 hs = skyColor(normalize(vec3(dir.x, max(dir.y, 0.1), dir.z))); SKY_FLAT = 0.; hzC = mix(hazeCol, hs*0.8, duskAir*0.85); }   /* at sundown the air is lit by the sky: haze takes the horizon's color along each line of sight (orange toward the sun, violet away from it), not a neutral gray */
+      { float lowK = max(duskAir, todK); if (lowK > 0.001){ SKY_FLAT = 1.; vec3 hs = skyColor(normalize(vec3(dir.x, max(dir.y, 0.1), dir.z))); SKY_FLAT = 0.; hzC = mix(hazeCol, hs*0.8, lowK*0.85); } }   /* (12-18: and through the whole low-sun afternoon and morning, not only the last of dusk) */   /* at sundown the air is lit by the sky: haze takes the horizon's color along each line of sight (orange toward the sun, violet away from it), not a neutral gray */
       col = mix(col, hzC, hz); }
     // filmic response at night: highlights roll off, blacks sit just above the floor
     col = mix(col, aces(col*expo) + hazeCol*0.18, night);
@@ -689,12 +689,18 @@ const post = new THREE.ShaderMaterial({
       c = mix(c, nb, night*0.9*(1. - fogf)); }
     { vec3 dk = vec3(0.2,0.13,0.16) + vec3(0.8,0.87,0.84)*smoothstep(0.16, 0.6, lum), wm = mix(vec3(1.), vec3(1.0,0.8,0.58), smoothstep(0.5, 0.9, lum));
       c *= mix(vec3(1.), dk*wm, dusk); }   // sundown at the edge: what the low sun doesn't reach goes to a deep warm wash (figures read as shapes against the sky), what it does reach glows orange
-    if (duskAir > 0.001){ // dusk: the light left is the sky's, so surfaces take the horizon's hue in the direction they're seen (warm toward the sun, violet away), the shaded sides drop toward it and the lit ones keep their brightness; the pencil goes on after, so detail stays
+    /* (12-18, Cam, of pale cream trunks standing in front of an orange and violet sky at 4:46 PM: 'the background geo objects needs to blend in better with the sky'. This sky-light grade came on only for the last of dusk (duskAir), a good while after the sky had turned.
+       It now comes on with the low sun itself (lowSky: the low-sun grade todK, or dusk, whichever is more), so shaded sides take the sky's hue and drop in value as soon as the sky is colored; and looking toward the sun things are darker still (against), as they are against any bright sky. */
+    float lowSky = max(duskAir, min(1., todK*1.15)*mix(0.4, 1., smoothstep(4., 22., d0)));   /* (near things keep most of their own light and their pencil: the grade is at 40% within 4 m and full by 22 m, since it is the background that has to sit in the sky) */
+    if (lowSky > 0.001){ // dusk: the light left is the sky's, so surfaces take the horizon's hue in the direction they're seen (warm toward the sun, violet away), the shaded sides drop toward it and the lit ones keep their brightness; the pencil goes on after, so detail stays
       SKY_FLAT = 1.; vec3 hz2 = skyColor(normalize(vec3(dir.x, 0.35, dir.z))); SKY_FLAT = 0.;   /* shade is lit by the open sky above, which at dusk is the blue-violet part, not the peach band at the horizon */ float hm = max(hz2.r, max(hz2.g, hz2.b)); vec3 tint = hm > 1e-3 ? hz2/hm : vec3(1.);
-      vec3 gd = mix(vec3(1.), tint, 0.62 - 0.3*smoothstep(0.3, 0.8, lum)) * (0.6 + 0.4*smoothstep(0.08, 0.7, lum)); c *= mix(vec3(1.), gd, duskAir*(1. - 0.5*fogf)); }
+      vec3 gd = mix(vec3(1.), tint, 0.62 - 0.3*smoothstep(0.3, 0.8, lum)) * (0.6 + 0.4*smoothstep(0.08, 0.7, lum)); c *= mix(vec3(1.), gd, lowSky*(1. - 0.5*fogf));
+      { float against = smoothstep(0.1, 0.95, dot(normalize(dir.xz + vec2(1e-5)), normalize(sunW.xz + vec2(1e-5)))) * (1. - isSky); c *= 1. - 0.3*against*lowSky*(1. - 0.5*smoothstep(0.5, 0.9, lum)); } }
     ink *= 1. + night*0.8;
     c = mix(c, graphite, clamp(ink*0.8 + edge*0.85, 0., 1.));
-    SKY_FLAT = 1.; vec3 fogT = mix(paper, skyColor(normalize(vec3(dir.x, max(dir.y, 0.02 + 0.13*duskAir), dir.z))), 0.55 + 0.45*max(night, duskAir)); SKY_FLAT = 0.;
+    /* (12-18, Cam: 'again, the background geo objects needs to blend in better with the sky'. Far things fade into this tone. By day it was nearly half plain paper, and only night or the last of dusk gave it the sky's own color:
+       through a whole orange and pink afternoon the far trunks went pale cream against it. It is now the sky's color along each line of sight at any hour, with a little paper left in it at midday, and fully the sky's whenever the sun is low) */
+    SKY_FLAT = 1.; vec3 fogT = mix(paper, skyColor(normalize(vec3(dir.x, max(dir.y, 0.02 + 0.13*duskAir), dir.z))), 0.82 + 0.18*max(night, max(duskAir, todK))); SKY_FLAT = 0.;
     c = mix(c, fogT, max(fogf*0.85, vf));
     { // the sea, seen from the edge: a moving surface of long swells and wind chop rolling in to the rock. It mirrors the sky at a glancing angle and shows its own deep color looking down, glitters under the sun or the moon, breaks into whitecaps on the crests, and fades into the air at the horizon
       vec3 Ps = vv.xyz * (d0 / max(-vv.z, 1e-3)); vec3 wps = (camWorld * vec4(Ps, 1.)).xyz;
@@ -7260,7 +7266,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-18 b'; window.__BUILD = BUILD;
+const BUILD = '2026-12-18 c'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
