@@ -54,12 +54,12 @@ export async function onRequestPost({ request, env }) {
   if (!isOwner(request, env) && !isSync(request, env)) return json({ error: 'Only the forest\'s maker can talk with Gage for now.' }, 403);   // (the brain's key may test with typed text)
   if (!env.AI) return json({ error: 'The Workers AI binding "AI" is not set on the tokensforest Pages project yet.' }, 424);
   const url = new URL(request.url), visit = String(url.searchParams.get('visit') || 'loose').replace(/[^\w-]/g, '').slice(0, 40) || 'loose';
-  let heard = '';
+  let heard = '', greet = false;   // greet: he has sensed the glow arrive and walked over to it, and speaks first (12-17, Cam: 'allow him to initiate contact ... Have him tell me what's on his mind')
   try {
-    if ((request.headers.get('Content-Type') || '').includes('json')) { const b = await request.json(); heard = String(b.text || '').slice(0, 500).trim(); }
+    if ((request.headers.get('Content-Type') || '').includes('json')) { const b = await request.json(); greet = b.greet === true; heard = greet ? '' : String(b.text || '').slice(0, 500).trim(); }
     else { const buf = await request.arrayBuffer(); if (buf.byteLength > 4e6) return json({ error: 'Too long.' }, 413); heard = await hear(env, buf); }
   } catch (e) { return json({ error: 'Could not hear that: ' + (e.message || e) }, 502); }
-  if (!heard) return json({ heard: '', reply: '', asleep: false, note: 'nothing heard' });
+  if (!heard && !greet) return json({ heard: '', reply: '', asleep: false, note: 'nothing heard' });
   /* (12-17, Cam, in the headset: asked Gage how he was and got 'shut up already', then 'can't you say anything else, what's wrong with you'. Those answer a voice repeating itself, not a greeting:
      Whisper turns quiet or noisy sound into one word or phrase said over and over. Such a hearing is not passed to him or kept: the headset says he did not catch it, and shows what was heard) */
   if (garbled(heard)) return json({ heard: heard.slice(0, 120), reply: '', asleep: false, note: 'garbled' });
@@ -68,13 +68,14 @@ export async function onRequestPost({ request, env }) {
   const key = 'talk:' + visit, log = (env.PHOTO_KV && (await env.PHOTO_KV.get(key, { type: 'json' }))) || { visit, lines: [] };
   const msgs = [{ role: 'system', content: SHEET + '\n\nNOW:\n' + ctx.text + (ctx.asleep ? '\n\nYOU ARE ASLEEP under your tarp. The spirit\'s words reach you in your sleep: you stir and mumble a few drowsy, half-sensible words (at most 12), not a real answer, and drift off again.' : '') }];
   for (const l of log.lines.slice(-12)) msgs.push(l.who === 'gage' ? { role: 'assistant', content: l.text } : { role: 'user', content: '(the glow speaks inside your head) ' + l.text });
-  msgs.push({ role: 'user', content: '(the glow speaks inside your head) ' + heard });
+  if (greet && ctx.asleep) return json({ heard: '', reply: '', asleep: true, note: 'asleep' });
+  msgs.push({ role: 'user', content: greet ? '(You felt the glow arrive near your camp just now, put down what you were doing and walked over to it. It has not said anything yet. You speak first: greet it in a few words, glad of the company, then tell it what is on your mind right now.)' : '(the glow speaks inside your head) ' + heard });
   let reply = '';
   try { const r = await env.AI.run(THINK, { messages: msgs, max_tokens: ctx.asleep ? 40 : 110, temperature: 0.8 }); reply = clean(r && r.response); }
   catch (e) { return json({ heard, error: 'Gage could not answer: ' + (e.message || e) }, 502); }
   if (!reply) reply = ctx.asleep ? 'Mm... not now...' : 'Hm.';
   const at = new Date().toISOString();
-  log.lines.push({ at, who: 'spirit', text: heard }, { at, who: 'gage', text: reply, asleep: ctx.asleep }); log.lines = log.lines.slice(-60); log.last = at; log.start = log.start || at;
+  if (greet) log.lines.push({ at, who: 'gage', text: reply, greet: true }); else log.lines.push({ at, who: 'spirit', text: heard }, { at, who: 'gage', text: reply, asleep: ctx.asleep }); log.lines = log.lines.slice(-60); log.last = at; log.start = log.start || at;
   if (env.PHOTO_KV) await env.PHOTO_KV.put(key, JSON.stringify(log), { expirationTtl: TTL });
   return json({ heard, reply, asleep: ctx.asleep });
 }

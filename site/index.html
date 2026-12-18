@@ -243,7 +243,7 @@
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=81"></script>
+<script src="world-loader.js?v=82"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -3740,7 +3740,7 @@ function animateToken(dt, t){
   token.position.set(tok.x, G(tok.x, tok.z) + (!tok.walking && tok.pose === 'sleep' ? (isInside(tok.x, tok.z) ? 0.1 : WHO === 'gage' ? 0.08 : 0) : 0), tok.z);
   { /* a greeting is for someone: he turns his whole self to face the one across the water, not just his neck, and turns back to his work when the hand comes down */
     if (tok.gApplied !== undefined && Math.abs(tok.yaw - tok.gApplied) < 1e-9) tok.yaw = tok.gBase;
-    let oth = null; if (tok.motion === 'greet' && !tok.walking) for (const id in CH){ if (id === WHO) continue; const o = CH[id]; if (o && o.tok && o.group && o.group.visible) oth = o.tok; }
+    let oth = null; if (tok.motion === 'greet' && !tok.walking && !(WHO === 'gage' && COME.ph === 'with')) for (const id in CH){ if (id === WHO) continue; const o = CH[id]; if (o && o.tok && o.group && o.group.visible) oth = o.tok; }
     if (oth && Math.hypot(oth.x - tok.x, oth.z - tok.z) > 0.8){ tok.gBase = tok.yaw; let d = Math.atan2(oth.x - tok.x, oth.z - tok.z) - tok.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       tok.yaw += d; tok.gApplied = tok.yaw; } else tok.gApplied = undefined; }
   let dy = tok.yaw - token.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -4846,6 +4846,35 @@ function walkMsOf(tl, i){
   const it = tl[i]; const from = i > 0 ? spotFor(tl[i-1]) : spot(STATE?.place || it.place), to = spotFor(it);
   const pts = route(from, to); let d = 0; for (let k=1;k<pts.length;k++) d += Math.hypot(pts[k].x-pts[k-1].x, pts[k].z-pts[k-1].z);
   return {from, to, pts, dist:d, ms: d > 0.3 ? Math.min(d / WALK_SPEED * 1000, (it.e - it.s) * 0.5) : 0};
+}
+/* (12-17, Cam, in the headset: 'can you allow him to initiate contact and walk up to my forest spirit location and acknowledge me? When I spawn in his world let him sense me and walk towards my location so I don't have to manually move for him to see me.')
+   The headset (ar.js, comeTick) says each frame where the spirit is: window.__come = {x, z, S (forest units to a real meter), t, n (the visit), call, stay}. Laid over what his day gives him, live only and never while he sleeps:
+   'go': he walks his own paths (route) to a spot 1.25 m short of the spirit, following if it moves; 'with': he stands there turned to it, lifts a hand, and stays while it is near or they are talking (stay);
+   'back': he walks back to where his day has him. Once a visit. If the spirit appears right beside him he stays as he is. The phase is written back to __come.ph, where the headset reads it to have him speak first. */
+const COME = {ph:'idle'};
+function spiritCome(){
+  const c = window.__come, g = CH.gage && CH.gage.tok, pn = performance.now(); if (!g) return;
+  if (!c || RP.on || pn - c.t > 600 || g.pose === 'sleep'){ COME.ph = 'idle'; if (c) c.ph = 'idle'; return; }
+  if (COME.n !== c.n){ COME.n = c.n; COME.done = false; COME.ph = 'idle'; }
+  const dt = Math.min(0.1, Math.max(0, (pn - (COME.pn || pn))/1000)); COME.pn = pn;
+  const S = c.S || 1, home = {x:g.x, z:g.z};
+  const len = pts => { let d = 0; for (let k = 1; k < pts.length; k++) d += Math.hypot(pts[k].x - pts[k-1].x, pts[k].z - pts[k-1].z); return d; };
+  const beside = from => { const dx = from.x - c.x, dz = from.z - c.z, d = Math.hypot(dx, dz) || 1, r = 1.25*S; return {x:c.x + dx/d*r, z:c.z + dz/d*r}; };
+  const go = (from, to, ph) => { let pts = null; try { pts = route(from, to); } catch (e) {} if (!pts || pts.length < 2) pts = [from, to]; pts = pts.map(p => ({x:p.x, z:p.z})); COME.pts = pts; COME.dist = len(pts); COME.d = 0; COME.ph = ph; COME.to = to; COME.rt = pn; COME.cur = {x:from.x, z:from.z}; };
+  const step = txt => { COME.d += WALK_SPEED*dt; const at = alongRoute(COME.pts, Math.min(COME.d, COME.dist)); COME.cur = {x:at.x, z:at.z}; if (COME.d >= COME.dist) return true;
+    g.x = at.x; g.z = at.z; g.yaw = at.yaw; g.walking = true; g.pose = 'stand'; g.motion = 'idle'; g.holding = ''; g.carry = false; g.stepUp = 0; g.doingTxt = txt; return false; };
+  if (COME.ph === 'idle'){
+    if (!c.call || COME.done || !isFinite(c.x) || !isFinite(g.x)){ c.ph = 'idle'; return; }
+    if (Math.hypot(g.x - c.x, g.z - c.z) < 1.7*S){ COME.ph = 'with'; COME.inPlace = true; COME.t0 = pn; }
+    else { COME.inPlace = false; go(home, beside(home), 'go'); } }
+  if (COME.ph === 'go'){
+    if (pn - COME.rt > 1500){ const to = beside(COME.cur); if (Math.hypot(to.x - COME.to.x, to.z - COME.to.z) > 1.2*S) go(COME.cur, to, 'go'); else COME.rt = pn; }
+    if (step('walking over to the glow')){ COME.ph = 'with'; COME.at = COME.cur; COME.yaw = Math.atan2(c.x - COME.cur.x, c.z - COME.cur.z); COME.t0 = pn; } }
+  if (COME.ph === 'with'){
+    if (!COME.inPlace){ g.x = COME.at.x; g.z = COME.at.z; g.yaw = COME.yaw; g.walking = false; g.pose = 'stand'; g.motion = pn - COME.t0 < 3200 ? 'greet' : 'idle'; g.holding = ''; g.carry = false; g.doingTxt = 'with the glow'; }
+    if (!c.stay && pn - COME.t0 > 5000){ if (COME.inPlace){ COME.ph = 'idle'; COME.done = true; } else go(COME.at, home, 'back'); } }
+  else if (COME.ph === 'back'){ COME.pts[COME.pts.length - 1] = home; if (step('walking back to his work')){ COME.ph = 'idle'; COME.done = true; } }
+  c.ph = COME.ph;
 }
 function alongRoute(pts, dist){
   for (let k=1;k<pts.length;k++){ const a=pts[k-1], b=pts[k], L=Math.hypot(b.x-a.x, b.z-a.z);
@@ -6970,6 +6999,7 @@ function frame(){
   for (const id in CH) if (id !== ACTIVE){ use(id); tickWorld(T, RP.on); { const a = CH[ACTIVE] && CH[ACTIVE].tok; if (a && tok !== a && tok.pose !== 'sleep'){ const dx = tok.x - a.x, dz = tok.z - a.z, d = Math.hypot(dx, dz); if (d < 0.9){ const ux = d > 0.02 ? dx/d : Math.cos(a.yaw || 0), uz = d > 0.02 ? dz/d : -Math.sin(a.yaw || 0); tok.x = a.x + ux*0.9; tok.z = a.z + uz*0.9; } } }   /* (12-12, Cam: 'why is token in gages shot'. Each is placed from his own day, and when both days put them at the same stone they stood inside one another. The one not being watched is kept half a meter off the one who is, to whichever side he was already on) */ animateToken(dt, t); }
   use(ACTIVE);
   const status = (RP.on ? '<span style="color:var(--accent);font-weight:800">Replay · </span>' : '') + tickWorld(T, RP.on); if (RP.on) try { standOff(); } catch (e) {}
+  try { spiritCome(); } catch (e) {}
   if (arMk) arMk('their days, and the other one moving');
   // fire state
   const fs = fireAll(T);
@@ -7212,7 +7242,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-16 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-17 a'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

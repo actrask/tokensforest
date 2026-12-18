@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.8';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.9';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -243,7 +243,7 @@
         A.t0 = performance.now(); loadPlace(); makeCard();
         A.secs = {}; A.secN = 0; A.secShow = []; A.markT = 0;
         window.__arMark = function(label){ var n = performance.now(); if (label && A.markT) A.secs[label] = (A.secs[label] || 0) + n - A.markT; A.markT = n; };   // the page's sections, timed (see frame() in index.html)
-        A.face = null; visitStart(); if (walk()) talkInit();
+        A.face = null; A.come = null; visitStart(); if (walk()) talkInit();
         A.on = true; window.__arDraw = draw;
         r.setAnimationLoop(tick);
       });
@@ -253,7 +253,7 @@
   function stop(){
     var K = A.K; if (!K) return; var r = K.renderer, s = A.save;
     A.on = false; window.__arDraw = null; window.__arMark = null; window.__btVR = false;
-    visitSend(true); A.visit = null; aurOff(); A.face = null; talkOff();
+    visitSend(true); A.visit = null; aurOff(); A.face = null; A.come = null; window.__come = null; talkOff();
     if (A.story){ try { window.__forest.stop(); } catch (e) {} A.story = null; } WALK.x = WALK0.x; WALK.z = WALK0.z; if (A.veil){ if (A.veil.parent) A.veil.parent.remove(A.veil); A.veil.geometry.dispose(); A.veil.material.dispose(); A.veil = null; }
     try { r.setAnimationLoop(null); } catch (e) {}
     unbake();
@@ -792,13 +792,26 @@
     if (T.bufN < T.ctx.sampleRate*0.35){ T.state = 'idle'; caption('', 1); return; }
     T.state = 'thinking'; caption('…', 30000); var id = ++T.say;
     fetch('/api/talk?visit=' + encodeURIComponent((A.visit && A.visit.id) || ''), {method:'POST', headers:{'Content-Type':'audio/wav', 'X-Forest-Admin':adminKey()}, body:wav16(bufs, T.ctx.sampleRate)})
-      .then(function(r){ return r.json(); }).then(function(j){ if (id !== T.say) return;
+      .then(function(r){ return r.json(); }).then(function(j){ if (id !== T.say) return; gotReply(j, id); })
+      .catch(function(e){ T.state = 'idle'; caption('(could not reach the forest)', 5000); }); }
+  function gotReply(j, id){ var T = A.talk; if (!T) return;
         if (j.error){ T.state = 'idle'; caption('(' + j.error.slice(0, 90) + ')', 8000); return; }
         if (!j.reply){ T.state = 'idle'; caption(j.heard ? '(he did not catch that. It sounded like: ' + String(j.heard).slice(0, 70) + ')' : '(he did not catch that)', j.heard ? 8000 : 4000); return; }
         T.reply = j.reply; T.asleep = !!j.asleep; caption(T.w && j.heard ? 'You: ' + String(j.heard).slice(0, 120) : j.reply, 30000);   /* (6.8, Cam: 'Why is he being so combative?' He answers what the headset heard, which was never shown. It shows on his card now until he starts to speak) */
         if (T.w){ var parts = j.reply.match(/[^.!?]+[.!?]*/g) || [j.reply]; parts = parts.map(function(x){ return x.trim(); }).filter(Boolean); T.queueEnd = 0; T.parts = parts.length;
-          parts.forEach(function(tx, k){ T.w.postMessage({id:id, part:k, last:k === parts.length - 1, text:tx, voice:gageVoice(), speed:j.asleep ? gageSpeed()*0.9 : gageSpeed()}); }); } else { T.state = 'idle'; caption(j.reply, 9000); } })
-      .catch(function(e){ T.state = 'idle'; caption('(could not reach the forest)', 5000); }); }
+          parts.forEach(function(tx, k){ T.w.postMessage({id:id, part:k, last:k === parts.length - 1, text:tx, voice:gageVoice(), speed:j.asleep ? gageSpeed()*0.9 : gageSpeed()}); }); } else { T.state = 'idle'; caption(j.reply, 9000); } }
+  /* (6.9, Cam: 'allow him to initiate contact and walk up to my forest spirit location and acknowledge me ... Have him tell me what's on his mind'.) Each frame the page is told where you are (window.__come; spiritCome in index.html walks him over, once a visit, 2.5 s after you arrive, never from his sleep or in a told story).
+     He stays while you are within 6 m (8 s of grace) or the two of you are talking, up to 4 minutes after the last words. When he has reached you (ph 'with') he speaks first: /api/talk {greet:true} (owner devices; others get the walk and the lifted hand). */
+  function comeTick(S, now){ var K = A.K, c = K.CH.gage, tk = c && c.tok, T = A.talk, cam = K.camera.position;
+    if (A.story || !tk || !isFinite(tk.x)){ window.__come = null; return; }
+    var C = A.come || (A.come = {n:Date.now(), t0:now, greeted:false, near:now, last:now});
+    var busy = !!(T && T.state !== 'idle'); if (busy) C.last = now; if (Math.hypot(cam.x - tk.x, cam.z - tk.z)/S < 6) C.near = now;
+    var ph = (window.__come && window.__come.n === C.n && window.__come.ph) || 'idle';
+    window.__come = {x:cam.x, z:cam.z, S:S, t:now, n:C.n, call:now - C.t0 > 2500, stay:busy || (now - C.near < 8000 && now - C.last < 240000), ph:ph};
+    if (ph === 'with' && !C.greeted){ C.greeted = true; C.last = now; talkGreet(); } }
+  function talkGreet(){ var T = A.talk; if (!T || T.state !== 'idle' || !adminKey()) return; T.state = 'thinking'; var id = ++T.say;
+    fetch('/api/talk?visit=' + encodeURIComponent((A.visit && A.visit.id) || ''), {method:'POST', headers:{'Content-Type':'application/json', 'X-Forest-Admin':adminKey()}, body:JSON.stringify({greet:true})})
+      .then(function(r){ return r.json(); }).then(function(j){ if (id !== T.say) return; if (j.error || !j.reply){ T.state = 'idle'; return; } gotReply(j, id); }).catch(function(){ if (id === T.say) T.state = 'idle'; }); }
   function speak(d){ var T = A.talk, c = T.ctx; c.resume();
     var b = c.createBuffer(1, d.audio.length, d.rate); b.copyToChannel(d.audio, 0); var s = c.createBufferSource(); s.buffer = b;
     if (!T.pan){ T.pan = c.createPanner(); T.pan.panningModel = 'HRTF'; T.pan.distanceModel = 'inverse'; T.pan.refDistance = 1; T.pan.rolloffFactor = 0.8;
@@ -876,7 +889,7 @@
     var tl = A.test || 0;
     A.save.grass.forEach(function(p){ if (tl >= 1){ if (p[0].count){ p[4] = p[0].count; p[0].count = 0; } } else if (p[4] != null){ p[0].count = p[4]; p[4] = null; } });
     if (A.bake) A.bake.meshes.forEach(function(m){ m.visible = tl < 2; });
-    if (walk()){ faceViewer(S, B0, Math.min(0.1, dt), now); spiritHands(S, B0, YF, now, dayAmt); visitTick(Math.min(0.1, dt), now); talkTick(S); }
+    if (walk()){ faceViewer(S, B0, Math.min(0.1, dt), now); spiritHands(S, B0, YF, now, dayAmt); visitTick(Math.min(0.1, dt), now); talkTick(S); comeTick(S, now); }
     var gq = gpuBegin(r), td0 = performance.now();
     try { if (tl >= 3){ A.empty = A.empty || new T.Scene(); if (A.card) A.empty.add(A.card.mesh); r.render(A.empty, K.camera); K.scene.add(A.card.mesh); } else r.render(K.scene, K.camera);
       labels(S, B0, now); if (A.dome){ A.dome.visible = A.dim > 0.02; }
