@@ -141,7 +141,22 @@ const TOKEN_NOTE =
 
 function clean(t) { return String(t || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160); }
 
-function promptFor(who, scene, clock, style) {
+/* (12-18, Cam: an empty frame of Gage's camp came back with Gage sawing at a severed hand and Token standing by, from a lower, closer camera. Every request said 'Gage is the main character', said what he was doing just then,
+   and carried his reference photo, in the frame or not; the model staged him, moved the camera to suit, and made up the rest.) The page now says who is really in the frame (`seen`). Nobody: the picture is told so, first and last,
+   and gets no word of what anyone is doing, no character notes and no reference photos. One of them: only he is named. Without `seen` (older pages, the headset) it is as before. */
+const EMPTY_LEAD = 'THERE IS NOBODY IN THIS FRAME. It is a picture of a place with no one in it: no person, no creature, no figure near or far. The result must also have nobody in it. ' +
+  'Do not add any character, person, child, creature, animal, hand, arm, leg, body or body part anywhere, and do not show anyone working, sawing, cooking or carrying. ' +
+  'Wherever the instructions below speak of a main character, a hero or \'him\', they do not apply to this frame: there is no one to light, keep sharp or place. Keep sharp what the camera in the frame is plainly looking at. ' +
+  'The camera does not move: same position, same height, same angle, same lens; every object stays exactly where it is in the frame, at the same size, and nothing is added in the foreground. ';
+const EMPTY_TAIL = ' LAST CHECK BEFORE YOU FINISH: count the people and creatures in the result. The count must be zero. If any figure, face, hand or limb has appeared, remove it and show the empty ground, bench or wall that is there in the frame. Compare the camera with the frame: if the view is lower, closer, wider or turned, put it back.';
+function promptFor(who, scene, clock, style, seen) {
+  if (Array.isArray(seen)) {
+    if (!seen.length) return LOOK_LEAD + EMPTY_LEAD + (clock ? 'Time and weather in the forest: ' + clean(clock) + '. ' : '') + PROMPT.replace('@@STYLE@@', STYLE_TEXT[style]) + LOOK_TAIL + EMPTY_TAIL;
+    const main = seen.includes(who) ? who : seen[0], nm = w => w === 'gage' ? 'Gage' : 'Token', both = seen.includes('gage') && seen.includes('token');
+    const lead2 = (both ? 'Both Gage and Token are in this frame; ' + nm(main) + ' is the main character. ' : 'Only ' + nm(main) + ' is in this frame; he is the main character. The other one is not here: do not add him. ') + 'Do not add any other person or creature, and do not move the camera to show anyone better. ';
+    const ctx2 = (scene && main === who ? 'What is happening: ' + clean(scene) + '. ' : '') + (clock ? 'Time and weather in the forest: ' + clean(clock) + '. ' : '');
+    return LOOK_LEAD + lead2 + ctx2 + (main === 'gage' ? GAGE_ATTITUDE : '') + PROMPT.replace('@@STYLE@@', STYLE_TEXT[style]) + ' ' + (seen.includes('gage') ? GAGE_NOTE[style] + (main === 'gage' ? GAGE_ATTITUDE : '') : '') + (seen.includes('token') ? TOKEN_NOTE : '') + LOOK_TAIL;
+  }
   const lead = who === 'gage' ? 'This frame is from Gage\'s view; Gage is the main character. ' :
                who === 'token' ? 'This frame is from Token\'s view; Token is the main character. ' : '';
   const ctx = (scene ? 'What is happening: ' + clean(scene) + '. ' : '') + (clock ? 'Time and weather in the forest: ' + clean(clock) + '. ' : '');
@@ -248,7 +263,9 @@ async function handle({ request, env }) {
 
   const model = MODELS[body.model] ? body.model : 'nanopro';
   const style = body.style === 'realistic' ? 'realistic' : 'stylized';
-  const refKey = style === 'realistic' && SKETCHES[body.who + '_realistic'] ? body.who + '_realistic' : body.who;
+  const seen = Array.isArray(body.seen) ? body.seen.filter(w => w === 'token' || w === 'gage').slice(0, 2) : null;   // who the page says is really in the frame (null: it did not say)
+  const refWho0 = seen ? (seen.includes(body.who) ? body.who : seen[0] || '') : body.who;                          // whose reference photo goes with the frame: only someone who is in it
+  const refKey = style === 'realistic' && SKETCHES[refWho0 + '_realistic'] ? refWho0 + '_realistic' : refWho0;
   const m = MODELS[model];
   const cast = Array.isArray(body.cast) ? body.cast.filter(w => w === 'token' || w === 'gage').slice(0, 2) : [];
   const D = typeof body.shot === 'string' && body.shot.trim() && m.refs ? directed(body.shot, cast.length ? cast : [body.who]) : null;   // a directed day-film shot
@@ -256,7 +273,7 @@ async function handle({ request, env }) {
     method: 'POST',
     headers: { Authorization: `Key ${env.FAL_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(D ? m.body(image, aspect, D.prompt, D.refs.map(f => new URL('/' + f, request.url).href), null)
-                           : m.body(image, aspect, promptFor(body.who, body.scene, body.clock, style), m.refs ? (SKETCHES[refKey] || SKETCHES[body.who] || []).map(f => new URL('/' + f, request.url).href) : [], refKey)),
+                           : m.body(image, aspect, promptFor(body.who, body.scene, body.clock, style, seen), m.refs && refWho0 ? (SKETCHES[refKey] || SKETCHES[refWho0] || []).map(f => new URL('/' + f, request.url).href) : [], refKey)),
   });
   if (!r.ok) {
     const detail = (await r.text()).slice(0, 300);

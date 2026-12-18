@@ -82,6 +82,20 @@
 
   function txt(id){ var e = document.getElementById(id); return e ? (e.textContent || '').trim().slice(0, 160) : ''; }
   function adminHeaders(){ var h = {'Content-Type':'application/json'}; try { var k = localStorage.getItem('forestAdmin'); if (k) h['X-Forest-Admin'] = k; } catch (e) {} return h; }
+/* (12-18, Cam, of a picture of Gage's empty camp that came back with Gage sawing and Token standing by: 'I wanted to see a rendering of the shot I pointed the camera at, not the perspective changed and of course not added characters'.)
+     Who is really in the frame: a character counts when he is shown, in front of the lens, inside the picture's edges, and nothing stands between the lens and him (three points on him are tried: head, chest, feet; one clear line is enough).
+     Sent with the frame as `seen`, so the picture is told only about those in it, or that nobody is. If this cannot be worked out it sends nothing and the picture is made the old way. */
+  function seenNow(){ try { var K = window.__arKit; if (!K || !K.CH || !K.camera) return null; var T = K.THREE, cam = K.camera, out = [], ray = new T.Raycaster(), cp = new T.Vector3(); cam.getWorldPosition(cp);
+      ['token', 'gage'].forEach(function(id){ var c = K.CH[id], g = c && c.group; if (!g) return; var vis = true; for (var o = g; o; o = o.parent) if (!o.visible) vis = false; if (!vis) return;
+        var box = new T.Box3().setFromObject(g); if (box.isEmpty()) return; var lo = box.min.y, hi = box.max.y, cx = (box.min.x + box.max.x)/2, cz = (box.min.z + box.max.z)/2, ok = false;
+        { var nt = new T.Vector3(cx, hi, cz).project(cam), nb = new T.Vector3(cx, lo, cz).project(cam); if (Math.abs(nt.y - nb.y) < 0.07) return; }   // smaller than about a thirtieth of the picture's height: too far off to be told about (the picture would make a feature of him)
+        [0.85, 0.5, 0.12].forEach(function(f){ if (ok) return; var p = new T.Vector3(cx, lo + (hi - lo)*f, cz), n = p.clone().project(cam); if (n.z < -1 || n.z > 1 || Math.abs(n.x) > 1.02 || Math.abs(n.y) > 1.02) return;
+          var d = p.distanceTo(cp); if (d > 90) return; ray.set(cp, p.clone().sub(cp).normalize()); ray.far = d - 0.25; ray.near = 0.05;
+          var hits = ray.intersectObjects(K.scene.children, true).filter(function(h){ if (!h.object.visible || !h.object.isMesh) return false; var m = h.object.material; if (m && (m.transparent || m.visible === false || m.opacity < 0.6)) return false; for (var q = h.object; q; q = q.parent){ if (q === g) return false; if (!q.visible) return false; } return true; });
+          if (!hits.length) ok = true; });
+        if (ok) out.push(id); });
+      return out; } catch (e) { return null; } }
+  window.__seenNow = seenNow;
   function whoNow(){ var b = document.querySelector('#who button.on'); return b && b.dataset.w || ''; }
 
   var gal = el('div', {id:'prGal'}), galTitle = el('h3', {}, 'Your forest photos'), grid = el('div', {id:'prGrid'}), galBar = el('div', {id:'prGalBar'});
@@ -122,14 +136,14 @@
   var LAST = null, REDO = false;   // the last captured frame, so it can be re-developed in the other look
   function shoot(){
     if (busy) { shade.classList.add('on'); return; }
-    grab().then(function(g){ LAST = {data: g.data, aspect: g.aspect, who: whoNow(), scene: txt('statusTxt'), clock: txt('clock')}; develop(LAST); });
+    grab().then(function(g){ LAST = {data: g.data, aspect: g.aspect, who: whoNow(), scene: txt('statusTxt'), clock: txt('clock'), seen: seenNow()}; develop(LAST); });
   }
   function develop(c){
     if (busy) return; busy = true; photo = ''; showing = 'photo'; bCompare.textContent = 'Show original'; setButtons(); count.textContent = ''; navL.style.display = navR.style.display = 'none';
     original = c.data; img.src = original; frame.classList.add('dev'); msg.textContent = 'Developing the ' + STYLE + ' photo\u2026 (about 30 seconds)'; msg.style.display = 'flex';
     shade.classList.add('on'); paintStyle();
     var style = STYLE;
-    fetch('/api/photoreal', {method:'POST', headers: adminHeaders(), body: JSON.stringify({image: c.data, aspect: c.aspect, who: c.who, scene: c.scene, clock: c.clock, style: style})})
+    fetch('/api/photoreal', {method:'POST', headers: adminHeaders(), body: JSON.stringify({image: c.data, aspect: c.aspect, who: c.who, scene: c.scene, clock: c.clock, style: style, seen: c.seen || undefined})})
       .then(function(r){ return r.json().catch(function(){ return {error:'The photo did not develop.'}; }); })
       .then(function(j){
         if (j.url && j.url.charAt(0) === '/') j.url = location.origin + j.url;
