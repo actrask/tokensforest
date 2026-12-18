@@ -40,6 +40,12 @@ async function hear(env, buf) {
 }
 const clean = s => String(s || '').replace(/\*[^*]*\*/g, '').replace(/\([^)]*\)/g, '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
 
+// the same word or short phrase over and over: six words or more of which a quarter or fewer are different, or one run of 2 to 5 words said three times in a row
+function garbled(s) {
+  const w = String(s).toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean);
+  if (w.length >= 6 && new Set(w).size <= Math.max(2, Math.floor(w.length / 4))) return true;
+  return /\b((?:[a-z0-9']+ ){1,4}[a-z0-9']+) \1 \1\b/.test(w.join(' '));
+}
 export async function onRequestGet({ request, env }) {
   if (!isOwner(request, env) && !isSync(request, env)) return json({ error: 'Private.' }, 403);
   return json({ ai: !!env.AI, kv: !!env.PHOTO_KV });
@@ -54,6 +60,9 @@ export async function onRequestPost({ request, env }) {
     else { const buf = await request.arrayBuffer(); if (buf.byteLength > 4e6) return json({ error: 'Too long.' }, 413); heard = await hear(env, buf); }
   } catch (e) { return json({ error: 'Could not hear that: ' + (e.message || e) }, 502); }
   if (!heard) return json({ heard: '', reply: '', asleep: false, note: 'nothing heard' });
+  /* (12-17, Cam, in the headset: asked Gage how he was and got 'shut up already', then 'can't you say anything else, what's wrong with you'. Those answer a voice repeating itself, not a greeting:
+     Whisper turns quiet or noisy sound into one word or phrase said over and over. Such a hearing is not passed to him or kept: the headset says he did not catch it, and shows what was heard) */
+  if (garbled(heard)) return json({ heard: heard.slice(0, 120), reply: '', asleep: false, note: 'garbled' });
 
   const raw = env.PHOTO_KV ? await env.PHOTO_KV.get('world:snapshot') : null, w = raw ? JSON.parse(raw) : null, ctx = context(w);
   const key = 'talk:' + visit, log = (env.PHOTO_KV && (await env.PHOTO_KV.get(key, { type: 'json' }))) || { visit, lines: [] };

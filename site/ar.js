@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.7';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '6.8';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -794,8 +794,8 @@
     fetch('/api/talk?visit=' + encodeURIComponent((A.visit && A.visit.id) || ''), {method:'POST', headers:{'Content-Type':'audio/wav', 'X-Forest-Admin':adminKey()}, body:wav16(bufs, T.ctx.sampleRate)})
       .then(function(r){ return r.json(); }).then(function(j){ if (id !== T.say) return;
         if (j.error){ T.state = 'idle'; caption('(' + j.error.slice(0, 90) + ')', 8000); return; }
-        if (!j.reply){ T.state = 'idle'; caption('(he did not catch that)', 4000); return; }
-        T.reply = j.reply; T.asleep = !!j.asleep; caption(j.reply, 30000);
+        if (!j.reply){ T.state = 'idle'; caption(j.heard ? '(he did not catch that. It sounded like: ' + String(j.heard).slice(0, 70) + ')' : '(he did not catch that)', j.heard ? 8000 : 4000); return; }
+        T.reply = j.reply; T.asleep = !!j.asleep; caption(T.w && j.heard ? 'You: ' + String(j.heard).slice(0, 120) : j.reply, 30000);   /* (6.8, Cam: 'Why is he being so combative?' He answers what the headset heard, which was never shown. It shows on his card now until he starts to speak) */
         if (T.w){ var parts = j.reply.match(/[^.!?]+[.!?]*/g) || [j.reply]; parts = parts.map(function(x){ return x.trim(); }).filter(Boolean); T.queueEnd = 0; T.parts = parts.length;
           parts.forEach(function(tx, k){ T.w.postMessage({id:id, part:k, last:k === parts.length - 1, text:tx, voice:gageVoice(), speed:j.asleep ? gageSpeed()*0.9 : gageSpeed()}); }); } else { T.state = 'idle'; caption(j.reply, 9000); } })
       .catch(function(e){ T.state = 'idle'; caption('(could not reach the forest)', 5000); }); }
@@ -804,7 +804,7 @@
     if (!T.pan){ T.pan = c.createPanner(); T.pan.panningModel = 'HRTF'; T.pan.distanceModel = 'inverse'; T.pan.refDistance = 1; T.pan.rolloffFactor = 0.8;
       T.an = c.createAnalyser(); T.an.fftSize = 512; T.gain = c.createGain(); T.gain.connect(T.an); T.an.connect(T.pan); T.pan.connect(c.destination); T.td = new Float32Array(T.an.fftSize); }
     T.gain.gain.value = T.asleep ? 0.55 : 1; s.connect(T.gain); var at = Math.max(c.currentTime + 0.02, T.queueEnd || 0); T.queueEnd = at + b.duration; T.src = s; (T.srcs = T.srcs || []).push(s); T.state = 'speaking';
-    s.onended = function(){ if (T.src === s && d.last){ T.src = null; T.state = 'idle'; caption(T.reply, 5000); } }; s.start(at); }
+    if (!d.part) caption(T.reply, 30000); s.onended = function(){ if (T.src === s && d.last){ T.src = null; T.state = 'idle'; caption(T.reply, 5000); } }; s.start(at); }
   function talkTick(S){ var T = A.talk; if (!T || !T.ctx) return; var K = A.K, c = K.CH.gage, L = T.ctx.listener, cam = K.camera, s = 1/S;
     var p = cam.position, f = (A.tv1 || (A.tv1 = new K.THREE.Vector3())).set(0, 0, -1).applyQuaternion(cam.quaternion), u = (A.tv2 || (A.tv2 = new K.THREE.Vector3())).set(0, 1, 0).applyQuaternion(cam.quaternion);
     if (L.positionX){ L.positionX.value = p.x*s; L.positionY.value = p.y*s; L.positionZ.value = p.z*s; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = u.x; L.upY.value = u.y; L.upZ.value = u.z; }
