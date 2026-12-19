@@ -1,6 +1,7 @@
 // /api/talk: Cam, as a forest spirit in the headset ("Into the Forest"), talks with Gage.
 //   POST (owner only, header X-Forest-Admin)  body: a WAV recording (Content-Type audio/wav), or JSON { text }   ?visit=<visit id>
 //     -> { heard, reply, asleep }   heard: what Whisper heard; reply: Gage's answer, to be spoken in the headset (Kokoro)
+//   GET ?recent=1 (owner or sync key) -> { talks: [...] }   the last 30 hours of talk, for the hourly brain
 //   GET ?ping=1 (owner) -> { ai: true|false }   whether the Workers AI binding ("AI") is set on the Pages project
 // Free: Cloudflare Workers AI (Whisper to hear, Llama 3.3 70B to answer) within its daily free allowance.
 // Every exchange is kept in PHOTO_KV 'talk:<visit>' so the hourly brain can write the conversation into his notebook.
@@ -79,6 +80,19 @@ async function command(env, heard) {
 }
 export async function onRequestGet({ request, env }) {
   if (!isOwner(request, env) && !isSync(request, env)) return json({ error: 'Private.' }, 403);
+  /* (12-18, Cam said yes to having both of them remember their talks with the spirit.) GET ?recent=1[&hours=30] (owner or the brain's sync key): every visit's talk whose last words fall in that window, oldest first,
+     as {talks:[{visit, start, last, lines:[{at, who:'spirit'|'gage'|'token', to (whom the spirit was speaking with), text, greet, asleep}]}]}. The hourly brain reads this and lets each of them remember what was said. */
+  const url = new URL(request.url);
+  if (url.searchParams.get('recent')) {
+    if (!env.PHOTO_KV) return json({ talks: [] });
+    const hours = Math.max(1, Math.min(24*14, +url.searchParams.get('hours') || 30)), since = Date.now() - hours*3600e3, talks = [];
+    let cursor; do { const l = await env.PHOTO_KV.list({ prefix: 'talk:', cursor }); cursor = l.list_complete ? null : l.cursor;
+      for (const k of l.keys) { const t = await env.PHOTO_KV.get(k.name, { type: 'json' }); if (!t || !t.last || Date.parse(t.last) < since) continue;
+        talks.push({ visit: t.visit, start: t.start, last: t.last, lines: (t.lines || []).map(x => ({ at: x.at, who: x.who, to: x.who === 'spirit' ? (x.to || 'gage') : undefined, text: x.text, greet: x.greet || undefined, asleep: x.asleep || undefined })) }); }
+    } while (cursor && talks.length < 40);
+    talks.sort((a, b) => Date.parse(a.last) - Date.parse(b.last));
+    return json({ talks });
+  }
   return json({ ai: !!env.AI, kv: !!env.PHOTO_KV });
 }
 export async function onRequestPost({ request, env }) {
