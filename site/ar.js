@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.1';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.2';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -350,6 +350,9 @@
     else {
       if (A.anchor && A.anchor.anchorSpace){ var ap = null; try { ap = f.getPose(A.anchor.anchorSpace, ref); } catch (e) {} if (ap){ P.x = ap.transform.position.x; P.y = ap.transform.position.y; P.z = ap.transform.position.z; P.yaw = yawOf(ap.transform.orientation); } }
       if (walk()){   // Into the Forest: you walk; the right stick only makes the patch smaller or larger to fit your room
+        /* (7.2, Cam: 'How do I switch between gage and token in the headset?' There was no way: the patch of forest you walk in was always Gage's camp, and Token's home is 25 m off across the creek, outside the widest patch.
+           A flick of the left stick now moves the patch: left (west) to Token's home, right (east) back to Gage's camp. The ground is laid again the same way it is after a resize) */
+        if (Math.abs(st.lx || 0) > 0.7){ if (!A.campFlick){ A.campFlick = true; var tw = st.lx < 0 ? {x:2.2, z:-1.2} : WALK0; if (Math.hypot(WALK.x - tw.x, WALK.z - tw.z) > 1){ WALK.x = tw.x; WALK.z = tw.z; A.crop = null; A.snap = null; A.rebake = true; A.face = null; A.faceT = null; } } } else A.campFlick = false;
         if (st.ry){ A.walkR = Math.max(1.2, Math.min(15.24, A.walkR - st.ry*dt*1.6)); A.walkResize = performance.now(); A.crop = null; }
         else if (A.walkResize && performance.now() - A.walkResize > 700){ A.walkResize = 0; savePlace(); A.snap = null; A.rebake = true; }
       }
@@ -629,7 +632,7 @@
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
     g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText(walk() ? (A.story ? 'Gage\u2019s day, ' + A.story.day.slice(5).replace('-', '/') + (A.story.over ? ': all told' : (function(){ try { return window.__forest.audio.paused ? ': paused (trigger)' : ': being told'; } catch (e) { return ''; } })()) : 'Into the Forest: Gage\u2019s camp') : "Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER + (A.natOn ? ' \u00b7 page look' : ''), W - (A.natOn ? 250 : 120), 56); g.fillStyle = '#efe6d6';
-    g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Come close', 'Gage turns to you; see what he is doing'], ['B or Y', 'show or hide this card'], ['Hold A or X', adminKey() ? 'talk to Gage' : (A.pairNote && performance.now() - A.pairNote < 12000 ? 'not paired: exit, tap Pair on the front screen' : 'talk to Gage (pair this headset first)')], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
+    g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Left stick', 'left: Token\'s home, right: Gage\'s camp'], ['Come close', 'he turns to you; see what he is doing'], ['B or Y', 'show or hide this card'], ['Hold A or X', adminKey() ? 'talk to whoever is nearer' : (A.pairNote && performance.now() - A.pairNote < 12000 ? 'not paired: exit, tap Pair on the front screen' : 'talk to Gage (pair this headset first)')], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
     L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
