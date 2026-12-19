@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.0';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.1';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -253,7 +253,7 @@
   function stop(){
     var K = A.K; if (!K) return; var r = K.renderer, s = A.save;
     A.on = false; window.__arDraw = null; window.__arMark = null; window.__btVR = false;
-    visitSend(true); A.visit = null; aurOff(); A.face = null; A.faceT = null; A.come = null; window.__come = null; window.__inHeadset = false; talkOff();
+    visitSend(true); A.visit = null; aurOff(); A.face = null; A.faceT = null; A.come = null; window.__come = null; window.__inHeadset = false; window.__cmd = null; window.__fireCmd = null; talkOff();
     if (A.story){ try { window.__forest.stop(); } catch (e) {} A.story = null; } WALK.x = WALK0.x; WALK.z = WALK0.z; if (A.veil){ if (A.veil.parent) A.veil.parent.remove(A.veil); A.veil.geometry.dispose(); A.veil.material.dispose(); A.veil = null; }
     try { r.setAnimationLoop(null); } catch (e) {}
     unbake();
@@ -763,6 +763,14 @@
   function gageSpeed(){ try { var v = parseFloat(localStorage.getItem('gageSpeed')); return v >= 0.5 && v <= 1.5 ? v : 0.8; } catch (e) { return 0.8; } }
 /* (7.0, Cam: 'Introduce a way to interact with token.') The same hold-to-talk reaches whichever of the two is nearer to you when you start speaking (talkWho): his name goes with the recording (/api/talk?who=), he answers in his own voice from where his head is, and his card shows the words.
      Token's voice is 'bm_fable' at 0.9 unless this device has its own pick (localStorage tokenVoice, tokenSpeed). Token also turns his head and then himself to look at you when you come within 2 m, the way Gage does (faceTok: Gage's own code run on Token). Gage alone walks over and speaks first. */
+/* (7.1, Cam: 'I also want to be able to give them commands on the fly'.) When the talk service hears an order in what you said it sends it back as `do`; setCmd hands it to the page (window.__cmd, spiritCmd in index.html), with the spot on the ground you were looking at when you let go of the button ('over there': gazeGround).
+     cmdTick keeps the page told where you are while an order stands, so 'come here' and 'follow me' work. The orders and any fire they lit end with the visit. */
+  function gazeGround(S){ var K = A.K, cam = K.camera, p = cam.position, f = new K.THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), G = K.G;
+    if (G) for (var d = 0.5*S; d < 70*S; d += 0.35*S){ var x = p.x + f.x*d, y = p.y + f.y*d, z = p.z + f.z*d; if (y <= G(x, z)) return {x:x, z:z}; }
+    var h = Math.hypot(f.x, f.z) || 1; return {x:p.x + f.x/h*12*S, z:p.z + f.z/h*12*S}; }
+  function setCmd(who, d){ if (!d || !d.cmd) return; var W = window.__cmd || (window.__cmd = {}); A.cmdN = (A.cmdN || 0) + 1;
+    W[who === 'token' ? 'token' : 'gage'] = {n:A.cmdN, go:d.go || 'none', far:!!d.far, pose:d.pose || 'none', doing:String(d.doing || '').slice(0, 90), fire:d.fire || 'none', follow:!!d.follow, stop:!!d.stop, there:(A.talk && A.talk.there) || null}; }
+  function cmdTick(S, now){ var W = window.__cmd; if (!W) return; var cam = A.K.camera.position; W.t = now; W.sx = cam.x; W.sz = cam.z; W.S = S; }
   function talkWho(){ var K = A.K, cam = K.camera.position, best = 'gage', bd = 1e9; ['gage', 'token'].forEach(function(id){ var c = K.CH[id], g = c && c.group; if (!g || !g.visible || !c.tok || !isFinite(c.tok.x)) return; var d = Math.hypot(cam.x - g.position.x, cam.z - g.position.z); if (d < bd){ bd = d; best = id; } }); return best; }
   function tokenVoice(){ try { return localStorage.getItem('tokenVoice') || 'bm_fable'; } catch (e) { return 'bm_fable'; } }
   function tokenSpeed(){ try { var v = parseFloat(localStorage.getItem('tokenSpeed')); return v >= 0.5 && v <= 1.5 ? v : 0.9; } catch (e) { return 0.9; } }
@@ -796,7 +804,7 @@
     ws(0, 'RIFF'); dv.setUint32(4, 36 + m*2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, m*2, true);
     for (var i = 0; i < m; i++){ var a = Math.floor(i*r), b = Math.min(n, Math.floor((i + 1)*r)), s = 0; for (var j = a; j < b; j++) s += all[j]; s /= Math.max(1, b - a); dv.setInt16(44 + i*2, Math.max(-1, Math.min(1, s))*32767, true); }
     return new Blob([dv], {type:'audio/wav'}); }
-  function talkUp(){ var T = A.talk; if (!T || T.state !== 'listening') return; var bufs = T.bufs || []; T.bufs = null;
+  function talkUp(){ var T = A.talk; if (!T || T.state !== 'listening') return; var bufs = T.bufs || []; T.bufs = null; try { T.there = gazeGround(A.lastS || 1); } catch (e) { T.there = null; }
     if (T.bufN < T.ctx.sampleRate*0.35){ T.state = 'idle'; caption('', 1); return; }
     T.state = 'thinking'; caption('…', 30000); var id = ++T.say;
     fetch('/api/talk?who=' + (T.who || 'gage') + '&visit=' + encodeURIComponent((A.visit && A.visit.id) || ''), {method:'POST', headers:{'Content-Type':'audio/wav', 'X-Forest-Admin':adminKey()}, body:wav16(bufs, T.ctx.sampleRate)})
@@ -805,6 +813,7 @@
   function gotReply(j, id){ var T = A.talk; if (!T) return;
         if (j.error){ T.state = 'idle'; caption('(' + j.error.slice(0, 90) + ')', 8000); return; }
         if (!j.reply){ T.state = 'idle'; caption(j.heard ? '(he did not catch that. It sounded like: ' + String(j.heard).slice(0, 70) + ')' : '(he did not catch that)', j.heard ? 8000 : 4000); return; }
+        try { setCmd(T.who, j.do); } catch (e) {}
         T.reply = j.reply; T.asleep = !!j.asleep; caption(T.w && j.heard ? 'You: ' + String(j.heard).slice(0, 120) : j.reply, 30000);   /* (6.8, Cam: 'Why is he being so combative?' He answers what the headset heard, which was never shown. It shows on his card now until he starts to speak) */
         if (T.w){ var parts = j.reply.match(/[^.!?]+[.!?]*/g) || [j.reply]; parts = parts.map(function(x){ return x.trim(); }).filter(Boolean); T.queueEnd = 0; T.parts = parts.length;
           parts.forEach(function(tx, k){ T.w.postMessage({id:id, part:k, last:k === parts.length - 1, text:tx, voice:T.who === 'token' ? tokenVoice() : gageVoice(), speed:(T.who === 'token' ? tokenSpeed() : gageSpeed())*(j.asleep ? 0.9 : 1)}); }); } else { T.state = 'idle'; caption(j.reply, 9000); } }
@@ -897,7 +906,7 @@
     var tl = A.test || 0;
     A.save.grass.forEach(function(p){ if (tl >= 1){ if (p[0].count){ p[4] = p[0].count; p[0].count = 0; } } else if (p[4] != null){ p[0].count = p[4]; p[4] = null; } });
     if (A.bake) A.bake.meshes.forEach(function(m){ m.visible = tl < 2; });
-    if (walk()){ faceViewer(S, B0, Math.min(0.1, dt), now); faceTok(S, B0, Math.min(0.1, dt), now); spiritHands(S, B0, YF, now, dayAmt); visitTick(Math.min(0.1, dt), now); talkTick(S); comeTick(S, now); }
+    if (walk()){ faceViewer(S, B0, Math.min(0.1, dt), now); faceTok(S, B0, Math.min(0.1, dt), now); spiritHands(S, B0, YF, now, dayAmt); visitTick(Math.min(0.1, dt), now); talkTick(S); comeTick(S, now); A.lastS = S; cmdTick(S, now); }
     var gq = gpuBegin(r), td0 = performance.now();
     try { if (tl >= 3){ A.empty = A.empty || new T.Scene(); if (A.card) A.empty.add(A.card.mesh); r.render(A.empty, K.camera); K.scene.add(A.card.mesh); } else r.render(K.scene, K.camera);
       labels(S, B0, now); if (A.dome){ A.dome.visible = A.dim > 0.02; }

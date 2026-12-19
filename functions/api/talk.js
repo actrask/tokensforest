@@ -55,6 +55,28 @@ function garbled(s) {
   if (w.length >= 6 && new Set(w).size <= Math.max(2, Math.floor(w.length / 4))) return true;
   return /\b((?:[a-z0-9']+ ){1,4}[a-z0-9']+) \1 \1\b/.test(w.join(' '));
 }
+/* (12-18, Cam: 'I also want to be able to give them commands on the fly in the vr headset ... go over there and lay down or, go set a fire in the fire pit, or put out the fire, or walk all the way to the edge of the map, and everything in between'.)
+   Orders. When what the spirit said looks like one (MAYBE_CMD), a second small call reads it into a fixed form the page can act on (index.html, spiritCmd): where to go, how far, what pose, what to do there, the fire, follow, stop.
+   The answer he speaks is then written knowing he has decided to do it. Anything the reader cannot place comes back as no order, and he simply answers. */
+const MAYBE_CMD = /\b(go|walk|come|run|head|move|follow|stay|stop|wait|halt|lie|lay|sit|stand|get up|wake|sleep|rest|light|set|start|build|make|put out|douse|kill|smother|feed|tend|dance|wave|jump|turn|look|bring|pick|carry|climb|fish|paint|write|draw|hammer|saw|file|cook|eat|drink|sweep|gather|dig|stretch|bow|kneel|crouch|never mind|carry on|back to)\b/i;
+const CMD_SHEET = `You turn one spoken sentence into an order for a character in a forest, as JSON only. The speaker is a spirit talking to the character.
+Reply with ONE JSON object and nothing else: {"cmd":true|false,"go":"none|here|there|home|bed|fire|bench|creek|pool|cliff|slope|stump|other_camp|north|south|east|west|away","far":true|false,"pose":"none|stand|sit|lie|crouch","doing":"","fire":"none|light|out","follow":true|false,"stop":true|false}
+cmd: true only if the sentence asks the character to DO something with his body or go somewhere. A question, a remark or small talk is {"cmd":false}.
+go: where to go first. "over there", "that spot", "where I am looking" = there. "come here", "to me" = here. "follow me" = follow:true. His own camp or home = home; his bed = bed; the fire, fire pit, fire ring = fire; workbench = bench; the creek or stream = creek; the still pool = pool; the cliff, the sea, the ocean = cliff; the hill or training slope = slope; the visitor stump or basket = stump; the other one's camp, across the creek = other_camp. A compass way = north, south, east or west. "go away", "back off" = away. If no place is named = none (he does it where he stands).
+far: true when told to go all the way, as far as he can, to the edge of the map or of the forest. "walk to the edge of the map" with no direction = go west, far true.
+pose: lie for lie down, lay down, go to sleep, rest on the ground; sit; crouch or kneel; stand for stand up, get up, wake up.
+doing: if he is asked to perform an action (wave, dance, hammer, saw, write, paint, fish, cook, eat, sweep, stretch, look at the sky, anything), a short phrase for it starting with the -ing verb, in the third person, e.g. "waving one arm", "hammering at his bench". Otherwise "".
+fire: light for light, set, start, build or make a fire; out for put out, douse, kill or smother it. Otherwise none.
+stop: true for stop, never mind, that is enough, carry on with what you were doing, go back to your day.`;
+async function command(env, heard) {
+  if (!MAYBE_CMD.test(heard)) return null;
+  try { const r = await env.AI.run(THINK, { messages: [{ role: 'system', content: CMD_SHEET }, { role: 'user', content: heard }], max_tokens: 120, temperature: 0 });
+    const m = String((r && r.response) || '').match(/\{[\s\S]*\}/); if (!m) return null; const j = JSON.parse(m[0]); if (!j || j.cmd !== true) return null;
+    const one = (v, list) => list.includes(v) ? v : list[0];
+    return { cmd: true, go: one(j.go, ['none', 'here', 'there', 'home', 'bed', 'fire', 'bench', 'creek', 'pool', 'cliff', 'slope', 'stump', 'other_camp', 'north', 'south', 'east', 'west', 'away']), far: j.far === true,
+      pose: one(j.pose, ['none', 'stand', 'sit', 'lie', 'crouch']), doing: String(j.doing || '').replace(/[^\w ',-]/g, '').slice(0, 90), fire: one(j.fire, ['none', 'light', 'out']), follow: j.follow === true, stop: j.stop === true };
+  } catch (e) { return null; }
+}
 export async function onRequestGet({ request, env }) {
   if (!isOwner(request, env) && !isSync(request, env)) return json({ error: 'Private.' }, 403);
   return json({ ai: !!env.AI, kv: !!env.PHOTO_KV });
@@ -75,11 +97,12 @@ export async function onRequestPost({ request, env }) {
   if (garbled(heard)) return json({ heard: heard.slice(0, 120), reply: '', asleep: false, note: 'garbled' });
 
   const raw = env.PHOTO_KV ? await env.PHOTO_KV.get('world:snapshot') : null, w = raw ? JSON.parse(raw) : null, ctx = context(w, who);
+  const order = greet ? null : await command(env, heard); if (order && ctx.asleep) ctx.asleep = false;   // an order wakes him
   const key = 'talk:' + visit, log = (env.PHOTO_KV && (await env.PHOTO_KV.get(key, { type: 'json' }))) || { visit, lines: [] };
   const msgs = [{ role: 'system', content: (who === 'token' ? SHEET_TOKEN : SHEET) + '\n\nNOW:\n' + ctx.text + (ctx.asleep ? '\n\nYOU ARE ASLEEP ' + (who === 'token' ? 'in your bed in your tree' : 'under your tarp') + '. The spirit\'s words reach you in your sleep: you stir and mumble a few drowsy, half-sensible words (at most 12), not a real answer, and drift off again.' : '') }];
   for (const l of log.lines.filter(l => (l.who === 'spirit' ? (l.to || 'gage') : l.who) === who).slice(-12)) msgs.push(l.who === who ? { role: 'assistant', content: l.text } : { role: 'user', content: '(the glow speaks inside your head) ' + l.text });   // each of them remembers only his own talk with the glow
   if (greet && ctx.asleep) return json({ heard: '', reply: '', asleep: true, note: 'asleep' });
-  msgs.push({ role: 'user', content: greet ? '(You felt the glow arrive near your camp just now, put down what you were doing and walked over to it. It has not said anything yet. You speak first: greet it in a few words, glad of the company, then tell it what is on your mind right now.)' : '(the glow speaks inside your head) ' + heard });
+  msgs.push({ role: 'user', content: greet ? '(You felt the glow arrive near your camp just now, put down what you were doing and walked over to it. It has not said anything yet. You speak first: greet it in a few words, glad of the company, then tell it what is on your mind right now.)' : '(the glow speaks inside your head) ' + heard + (order ? (order.stop ? ' (It is letting you go back to what you were doing. Say a few words as you turn back to it.)' : ' (It is asking you to do something, and you decide to do it, in your own way: you may grumble or wonder why, but you set about it now. Say a few words as you start; do not refuse and do not describe it at length.)') : '') });
   let reply = '';
   try { const r = await env.AI.run(THINK, { messages: msgs, max_tokens: ctx.asleep ? 40 : 110, temperature: 0.8 }); reply = clean(r && r.response); }
   catch (e) { return json({ heard, error: NAME + ' could not answer: ' + (e.message || e) }, 502); }
@@ -87,5 +110,5 @@ export async function onRequestPost({ request, env }) {
   const at = new Date().toISOString();
   if (greet) log.lines.push({ at, who, text: reply, greet: true }); else log.lines.push({ at, who: 'spirit', to: who, text: heard }, { at, who, text: reply, asleep: ctx.asleep }); log.lines = log.lines.slice(-60); log.last = at; log.start = log.start || at;
   if (env.PHOTO_KV) await env.PHOTO_KV.put(key, JSON.stringify(log), { expirationTtl: TTL });
-  return json({ heard, reply, asleep: ctx.asleep, who });
+  return json({ heard, reply, asleep: ctx.asleep, who, do: order || undefined });
 }
