@@ -438,7 +438,7 @@ sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
 const rtC = new THREE.WebGLRenderTarget(1, 1, {depthTexture: new THREE.DepthTexture()});
-const rtN = new THREE.WebGLRenderTarget(1, 1);
+const rtN = new THREE.WebGLRenderTarget(1, 1, {depthTexture: new THREE.DepthTexture()});   /* (12-19, Cam: 'Hide the cell shading on objects behind gages wing fabric'. The outline pass keeps its own depth, so the picture pass can tell when the outline it is about to draw belongs to something that lies behind what the picture shows there, and leave it out: see hidK in the picture shader) */
 /* (12-09, Cam: "how do we get rid of the jagged harsh edges where the geo meets the sky?" The sky is put in by the finishing pass wherever nothing was drawn, one whole pixel at a time, so every outline against it was a staircase,
    and the bright rim on the trunks made each step plain. Films soften that edge in the lens and in the air; drawn pictures by sampling each pixel many times. Here the finished picture is drawn into rtAA first, then one more pass
    looks for strong edges and blends along them (FXAA): the steps become a smooth line, the rim light stays, flat areas are not touched. #noaa turns it off to compare.) */
@@ -499,11 +499,11 @@ function patchOccFade(m){
   m.needsUpdate = true; return m; }
 patchOccFade(normalMatClip);
 const post = new THREE.ShaderMaterial({
-  uniforms:{tColor:{value:rtC.texture}, tDepth:{value:rtC.depthTexture}, tNormal:{value:rtN.texture}, tBloom:{value:null}, tPart:{value:null}, cine:{value:0}, dusk:{value:0}, res:{value:new THREE.Vector2()}, near:{value:camera.near}, far:{value:camera.far}, k:{value:1}, night:{value:0}, sunAmt:{value:1}, invProj:{value:new THREE.Matrix4()}, camWorld:{value:new THREE.Matrix4()}, viewProj:{value:new THREE.Matrix4()}, galM:{value:new THREE.Matrix3()}, tStars:{value:null}, sunW:{value:new THREE.Vector3(0,1,0)}, moonW:{value:new THREE.Vector3(0,0.4,-1)}, moonVis:{value:0}, time:{value:0}, veil:{value:new THREE.Vector2(1,1)}, cavePos:{value:new THREE.Vector2(-37,-24.6)}, dofAmt:{value:0}, focusD:{value:5}, aoScale:{value:500}, aoAmt:{value:0.6}, hazeCol:{value:new THREE.Color(0.06,0.075,0.12)}, duskAir:{value:0}, todK:{value:0}, todC:{value:new THREE.Color(1,1,1)}, todS:{value:new THREE.Color(1,1,1)}, hazeDen:{value:0.07}, hazeStart:{value:3}, hazeFloor:{value:0}, expo:{value:1.3}},
+  uniforms:{tColor:{value:rtC.texture}, tDepth:{value:rtC.depthTexture}, tNormal:{value:rtN.texture}, tDepthN:{value:rtN.depthTexture}, tBloom:{value:null}, tPart:{value:null}, cine:{value:0}, dusk:{value:0}, res:{value:new THREE.Vector2()}, near:{value:camera.near}, far:{value:camera.far}, k:{value:1}, night:{value:0}, sunAmt:{value:1}, invProj:{value:new THREE.Matrix4()}, camWorld:{value:new THREE.Matrix4()}, viewProj:{value:new THREE.Matrix4()}, galM:{value:new THREE.Matrix3()}, tStars:{value:null}, sunW:{value:new THREE.Vector3(0,1,0)}, moonW:{value:new THREE.Vector3(0,0.4,-1)}, moonVis:{value:0}, time:{value:0}, veil:{value:new THREE.Vector2(1,1)}, cavePos:{value:new THREE.Vector2(-37,-24.6)}, dofAmt:{value:0}, focusD:{value:5}, aoScale:{value:500}, aoAmt:{value:0.6}, hazeCol:{value:new THREE.Color(0.06,0.075,0.12)}, duskAir:{value:0}, todK:{value:0}, todC:{value:new THREE.Color(1,1,1)}, todS:{value:new THREE.Color(1,1,1)}, hazeDen:{value:0.07}, hazeStart:{value:3}, hazeFloor:{value:0}, expo:{value:1.3}},
   vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
   fragmentShader:`
   uniform float todK; uniform vec3 todC, todS;
-  uniform sampler2D tColor, tDepth, tNormal, tBloom, tPart; uniform vec2 res; uniform float near, far, k, night, sunAmt, moonVis, time, cine, dusk; uniform mat4 invProj, camWorld; uniform vec2 veil, cavePos; uniform float dofAmt, focusD, aoScale, aoAmt, hazeDen, hazeStart, hazeFloor, expo, duskAir; uniform float wxCloud, wxRain, wxSnow, wxFlash, wxWet, wxFrost, wxCover, wxWind; uniform mat4 viewProj; uniform vec3 hazeCol; uniform mat3 galM; uniform sampler2D tStars; uniform vec3 sunW, moonW; varying vec2 vUv;
+  uniform sampler2D tColor, tDepth, tNormal, tDepthN, tBloom, tPart; uniform vec2 res; uniform float near, far, k, night, sunAmt, moonVis, time, cine, dusk; uniform mat4 invProj, camWorld; uniform vec2 veil, cavePos; uniform float dofAmt, focusD, aoScale, aoAmt, hazeDen, hazeStart, hazeFloor, expo, duskAir; uniform float wxCloud, wxRain, wxSnow, wxFlash, wxWet, wxFrost, wxCover, wxWind; uniform mat4 viewProj; uniform vec3 hazeCol; uniform mat3 galM; uniform sampler2D tStars; uniform vec3 sunW, moonW; varying vec2 vUv;
   vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0., 1.); }
   float lin(float d){ float z=d*2.-1.; return (2.*near*far)/(far+near-z*(far-near)); }
   float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -640,7 +640,8 @@ const post = new THREE.ShaderMaterial({
     float dU=lin(texture2D(tDepth,vUv+vec2(0,t.y)).r), dD=lin(texture2D(tDepth,vUv-vec2(0,t.y)).r);
     float ne = length(nL-nR)+length(nU-nD);
     float de = (abs(dL-dR)+abs(dU-dD))/max(d0,0.5);
-    float edge = max(smoothstep(0.45,1.0,ne), smoothstep(0.035,0.09,de));
+    float hidK = smoothstep(0.10 + 0.03*d0, 0.20 + 0.06*d0, lin(texture2D(tDepthN, vUv).r) - d0);   // 1 where the outline pass saw something well behind what the picture shows here (a cloth, or anything else, that is in the picture but not in the outline pass): the lines of what lies behind it are not drawn through it
+    float edge = max(smoothstep(0.45,1.0,ne)*(1. - hidK), smoothstep(0.035,0.09,de));
     float nA = texture2D(tNormal, vUv).a, flameK = nA > 0.4 ? clamp((1. - nA)*2., 0., 1.) : 0.;   /* (alpha 1: ordinary; 0.5..1: a flame is in front, by how dense; 0: see-through cloth) */
     { float thru = nA > 0.4 ? 0. : 1. - nA;   // under see-through cloth the lines of what it covers are not drawn crisp: they are spread into a soft glow that gives the cloth its shape
       if (thru > 0.01){ float acc = smoothstep(0.3, 1.0, ne);
@@ -7368,7 +7369,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-19 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-19 b'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
