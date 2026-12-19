@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.2';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.3';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -254,7 +254,7 @@
     var K = A.K; if (!K) return; var r = K.renderer, s = A.save;
     A.on = false; window.__arDraw = null; window.__arMark = null; window.__btVR = false;
     visitSend(true); A.visit = null; aurOff(); A.face = null; A.faceT = null; A.come = null; window.__come = null; window.__inHeadset = false; window.__cmd = null; window.__fireCmd = null; talkOff();
-    if (A.story){ try { window.__forest.stop(); } catch (e) {} A.story = null; } WALK.x = WALK0.x; WALK.z = WALK0.z; if (A.veil){ if (A.veil.parent) A.veil.parent.remove(A.veil); A.veil.geometry.dispose(); A.veil.material.dispose(); A.veil = null; }
+    if (A.story){ try { window.__forest.stop(); } catch (e) {} A.story = null; } WALK.x = WALK0.x; WALK.z = WALK0.z; A.roamed = false; A.turnFlick = false; A.recT = 0; try { peekOff(); } catch (e) {} if (A.veil){ if (A.veil.parent) A.veil.parent.remove(A.veil); A.veil.geometry.dispose(); A.veil.material.dispose(); A.veil = null; }
     try { r.setAnimationLoop(null); } catch (e) {}
     unbake();
     if (A.card){ K.scene.remove(A.card.mesh); A.card.tex.dispose(); A.card.mesh.geometry.dispose(); A.card.mesh.material.dispose(); A.card = null; }
@@ -328,18 +328,19 @@
       if (ax.length >= 4){ var sx = Math.abs(ax[2]) > 0.2 ? ax[2] : 0, sy = Math.abs(ax[3]) > 0.2 ? ax[3] : 0; if (src.handedness === 'left'){ st.lx += sx; st.ly += sy; } else { st.rx += sx; st.ry += sy; } }
       var k4 = 'a' + src.handedness, k5 = 'b' + src.handedness, p4 = !!(b[4] && b[4].pressed), p5 = !!(b[5] && b[5].pressed);
       var k0 = 't' + src.handedness, p0 = !!(b[0] && b[0].pressed), k3 = 's' + src.handedness, p3 = !!(b[3] && b[3].pressed);
-      if (p3 && !A.btn[k3]){ A.test = ((A.test || 0) + 1) % TESTS.length; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.lastNow = 0; A.gpuMs = 0; } A.btn[k3] = p3;
-      if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; A.cardSet = false; } if (p0 && !A.btn[k0] && !walk()) toggleTops(); if (p0 && !A.btn[k0] && walk() && A.story){ try { var au = window.__forest.audio; if (au.paused) au.play(); else au.pause(); } catch (e) {} } if (walk()){ if (p4 && !A.btn[k4]) talkDown(); else if (!p4 && A.btn[k4]) talkUp(); } A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
+      if (p3 && !A.btn[k3] && walk()) campHop(f, ref); else if (p3 && !A.btn[k3]){ A.test = ((A.test || 0) + 1) % TESTS.length; A.fpsN = 0; A.fpsT = 0; A.fps = 0; A.lastNow = 0; A.gpuMs = 0; } A.btn[k3] = p3;
+      if (p5 && !A.btn[k5]){ A.cardOn = !A.cardOn; A.cardSet = false; } if (p0 && !A.btn[k0] && !walk()) toggleTops(); if (p0 && !A.btn[k0] && walk() && !A.story) peekSet(!A.peek); if (p0 && !A.btn[k0] && walk() && A.story){ try { var au = window.__forest.audio; if (au.paused) au.play(); else au.pause(); } catch (e) {} } if (walk()){ if (p4 && !A.btn[k4]) talkDown(); else if (!p4 && A.btn[k4]) talkUp(); } A.btn[k4] = p4; A.btn[k5] = p5; A.btn[k0] = p0;
       hands.push(h); }
     A.handRef = []; for (var hi = 0; hi < s.inputSources.length; hi++){ var hsrc = s.inputSources[hi]; if (!hsrc.gripSpace) continue; var hpz = f.getPose(hsrc.gripSpace, ref); if (hpz) A.handRef.push(hpz.transform.position); }   // (controllers or bare hands: where each one is, for the spirit glow)
     var held = hands.filter(function(h){ return h.grip && h.pos; });
     if (walk() && held.length > 1) held = held.slice(0, 1);   // (life size is not resized by hand)
     var mode = held.length >= 2 ? 2 : held.length;
     if (mode !== (A.grab ? A.grab.mode : 0) || (A.grab && mode === 1 && A.grab.id !== held[0].id)){
-      if (mode === 0){ A.grab = null; savePlace(); dropAnchor(); if (A.bake && (P.size > A.bakedSize*1.6 || P.size < A.bakedSize/1.6)) A.snap = null, A.rebake = true; }
+      if (mode === 0){ A.grab = null; savePlace(); if (!(walk() && A.roamed)) dropAnchor(); if (A.bake && (P.size > A.bakedSize*1.6 || P.size < A.bakedSize/1.6)) A.snap = null, A.rebake = true; }
       else if (mode === 1){ var c = held[0]; A.grab = {mode:1, id:c.id, p0:{x:c.pos.x, y:c.pos.y, z:c.pos.z}, y0:c.yaw, P0:{x:P.x, y:P.y, z:P.z, yaw:P.yaw, size:P.size}}; A.anchor = null; A.anchorWant++; }
       else { var a = held[0].pos, bb = held[1].pos; A.grab = {mode:2, m0:{x:(a.x + bb.x)/2, y:(a.y + bb.y)/2, z:(a.z + bb.z)/2}, a0:Math.atan2(bb.x - a.x, bb.z - a.z), d0:Math.max(0.05, Math.hypot(bb.x - a.x, bb.z - a.z, bb.y - a.y)), P0:{x:P.x, y:P.y, z:P.z, yaw:P.yaw, size:P.size}}; A.anchor = null; A.anchorWant++; }
     }
+    if (walk() && held.length && (st.ry || st.ly)){ var rz = Math.abs(st.ry) > Math.abs(st.ly) ? st.ry : st.ly; A.walkR = Math.max(1.2, Math.min(15.24, A.walkR - rz*dt*1.6)); A.walkResize = performance.now(); A.crop = null; }   // (7.3: the patch is resized with a grip held and either stick pushed up or down; the sticks alone now move you)
     var g = A.grab;
     if (g && g.mode === 1){ var c1 = held[0], d = c1.yaw - g.y0, cs = Math.cos(d), sn = Math.sin(d), ox = g.P0.x - g.p0.x, oz = g.P0.z - g.p0.z;
       P.x = c1.pos.x + ox*cs + oz*sn; P.z = c1.pos.z - ox*sn + oz*cs; P.y = walk() ? 0 : g.P0.y + (c1.pos.y - g.p0.y); P.yaw = g.P0.yaw + d; }   // (at life size it stays on the floor)
@@ -350,11 +351,19 @@
     else {
       if (A.anchor && A.anchor.anchorSpace){ var ap = null; try { ap = f.getPose(A.anchor.anchorSpace, ref); } catch (e) {} if (ap){ P.x = ap.transform.position.x; P.y = ap.transform.position.y; P.z = ap.transform.position.z; P.yaw = yawOf(ap.transform.orientation); } }
       if (walk()){   // Into the Forest: you walk; the right stick only makes the patch smaller or larger to fit your room
-        /* (7.2, Cam: 'How do I switch between gage and token in the headset?' There was no way: the patch of forest you walk in was always Gage's camp, and Token's home is 25 m off across the creek, outside the widest patch.
-           A flick of the left stick now moves the patch: left (west) to Token's home, right (east) back to Gage's camp. The ground is laid again the same way it is after a resize) */
-        if (Math.abs(st.lx || 0) > 0.7){ if (!A.campFlick){ A.campFlick = true; var tw = st.lx < 0 ? {x:2.2, z:-1.2} : WALK0; if (Math.hypot(WALK.x - tw.x, WALK.z - tw.z) > 1){ WALK.x = tw.x; WALK.z = tw.z; A.crop = null; A.snap = null; A.rebake = true; A.face = null; A.faceT = null; } } } else A.campFlick = false;
-        if (st.ry){ A.walkR = Math.max(1.2, Math.min(15.24, A.walkR - st.ry*dt*1.6)); A.walkResize = performance.now(); A.crop = null; }
-        else if (A.walkResize && performance.now() - A.walkResize > 700){ A.walkResize = 0; savePlace(); A.snap = null; A.rebake = true; }
+        /* (7.3, Cam 12-18: 'I shouldn't need 2 controllers to do that... There needs to be free roam vr controls in addition to a peek inside-esque mode'.
+           Either stick moves you through the forest the way you look (the forest slides the other way), so one controller in either hand is enough; the right stick sideways turns you in steps of 30 degrees.
+           The patch of ground follows: when you have gone well off its middle it is laid again around you. A click of either stick hops between the two homes (campHop); the trigger opens Token's tree (peekSet).) */
+        if (A.walkResize && performance.now() - A.walkResize > 700){ A.walkResize = 0; savePlace(); A.snap = null; A.rebake = true; }
+        var vpw = A.story ? null : f.getViewerPose(ref);
+        if (vpw){ var hpw = vpw.transform.position, hyw = yawOf(vpw.transform.orientation), dtr = Math.min(0.05, dt), nowR = performance.now();
+          var turn = Math.abs(st.rx) > Math.abs(st.ry) ? st.rx : 0, mvY = Math.max(-1, Math.min(1, st.ly + (turn ? 0 : st.ry))), mvX = Math.abs(st.lx) > 1 ? st.lx/Math.abs(st.lx) : st.lx;
+          if (mvX || mvY){ var spw = 1.3*dtr, fwW = -mvY*spw, rtW = mvX*spw; P.x += Math.sin(hyw)*fwW - Math.cos(hyw)*rtW; P.z += Math.cos(hyw)*fwW + Math.sin(hyw)*rtW; A.anchor = null; A.anchorWant++; A.roamed = true; A.roamT = nowR; }
+          if (Math.abs(turn) > 0.6){ if (!A.turnFlick){ A.turnFlick = true; var dT = (turn > 0 ? -1 : 1)*Math.PI/6, cT = Math.cos(dT), sT = Math.sin(dT), oxT = P.x - hpw.x, ozT = P.z - hpw.z; P.x = hpw.x + oxT*cT + ozT*sT; P.z = hpw.z - oxT*sT + ozT*cT; P.yaw += dT; A.anchor = null; A.anchorWant++; A.roamed = true; } }
+          else if (Math.abs(st.rx) < 0.3) A.turnFlick = false;
+          if (A.roamed && nowR - (A.recT || 0) > 5000){ var cw = A.K.camera.position, dCw = Math.hypot(cw.x - WALK.x, cw.z - WALK.z), Rw = A.walkR*A.upmS;   // (where you stand in the forest, as of the last frame drawn)
+            if (dCw > 0.8*Rw || (dCw > 0.4*Rw && nowR - (A.roamT || 0) > 600)){ WALK.x = Math.max(-40, Math.min(46, cw.x)); WALK.z = Math.max(-46, Math.min(46, cw.z)); P.x = hpw.x; P.z = hpw.z; A.recT = nowR; A.crop = null; A.snap = null; A.rebake = true; } }
+        }
       }
       else if (st.rx || st.ry || st.lx || st.ly){
         var vp3 = f.getViewerPose(ref), hp3 = vp3 ? vp3.transform.position : {x:P.x, z:P.z}, hy3 = vp3 ? yawOf(vp3.transform.orientation) : 0;
@@ -368,6 +377,26 @@
       else if (A.nudge && performance.now() - A.nudge > 600){ A.nudge = 0; savePlace(); dropAnchor(); }
     }
   }
+  function campHop(f, ref){ if (A.story) return;   // (7.3) a click of either stick: from Gage's camp to Token's home, or back; you arrive standing in the middle of it
+    var tk = {x:2.2, z:-1.2}, tw = Math.hypot(WALK.x - tk.x, WALK.z - tk.z) > Math.hypot(WALK.x - WALK0.x, WALK.z - WALK0.z) ? tk : WALK0, P = A.place, vp = f.getViewerPose(ref);
+    WALK.x = tw.x; WALK.z = tw.z; if (vp){ P.x = vp.transform.position.x; P.z = vp.transform.position.z; P.y = 0; }
+    A.anchor = null; A.anchorWant++; A.roamed = true; A.recT = performance.now(); A.crop = null; A.snap = null; A.rebake = true; A.face = null; A.faceT = null; A.cardSet = false; }
+  /* (7.3) Peek inside: Token's home tree, and his room in it, are sliced level at 1.25 m above his floor (about your waist at this scale), so you look down into the room over the cut trunk.
+     Only that tree is cut: a cutting plane of its own on the materials of the trunk and the room, never the renderer's planes (those would also take the card, the captions and every other tree). */
+  function peekSet(on){ var K = A.K, T = K.THREE, r = K.renderer; A.peek = !!on;
+    if (!A.peekPl){ if (!on) return; A.peekPl = new T.Plane(new T.Vector3(0, -1, 0), 1e4); A.peekMats = []; A.peekLocal = r.localClippingEnabled; r.localClippingEnabled = true;
+      var live = new Set(); for (var id in K.CH){ var gch = K.CH[id].group; if (gch) gch.traverse(function(o){ live.add(o); }); }
+      var at = null, wp = new T.Vector3(), sph = new T.Sphere(), seen = new Set(); K.scene.updateMatrixWorld(true);
+      K.scene.traverse(function(o){ if (!at && o.name === 'Burrow'){ o.getWorldPosition(wp); at = {x:wp.x, y:wp.y, z:wp.z}; } });
+      if (!at) at = {x:0, y:K.G(0, -5.6), z:-5.6};
+      A.peekY = at.y + 1.25;
+      K.scene.traverse(function(o){ if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.userData.arOwn || live.has(o)) return; var g = o.geometry; if (!g || !g.attributes.position) return;
+        var inB = o.name === 'HomeTrunk'; for (var q = o; q && !inB; q = q.parent) if (q.name === 'Burrow') inB = true;
+        if (!inB){ if (!g.boundingSphere) g.computeBoundingSphere(); sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);   // other things in the room that reach above the cut (what hangs on his wall)
+          if (sph.radius > 1.5 || Math.hypot(sph.center.x - at.x, sph.center.z - at.z) > 2.0 || sph.center.y + sph.radius < A.peekY || sph.center.y > at.y + 2.6) return; }
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(function(m){ if (!m || m.isShaderMaterial || seen.has(m)) return; seen.add(m); A.peekMats.push([m, m.clippingPlanes]); m.clippingPlanes = [A.peekPl]; m.needsUpdate = true; }); }); }
+    A.peekPl.constant = on ? A.peekY : 1e4; }
+  function peekOff(){ if (A.peekPl){ A.peekMats.forEach(function(p){ p[0].clippingPlanes = p[1]; p[0].needsUpdate = true; }); try { A.K.renderer.localClippingEnabled = A.peekLocal; } catch (e) {} } A.peekPl = null; A.peekMats = null; A.peek = false; }
   function toggleTops(){ A.tops = !A.tops; sides(); }
   function sides(){ var T = A.K.THREE; if (A.bake) A.bake.meshes.forEach(function(m){ var want = A.tops ? m.userData.side : T.DoubleSide; if (m.material.side !== want){ m.material.side = want; m.material.needsUpdate = true; } }); }   // cut trunks are seen from inside too
 
@@ -632,7 +661,7 @@
     var C = A.card; if (!C) return; var g = C.c.getContext('2d'), W = C.c.width, H = C.c.height;
     g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(30,25,22,0.86)'; var r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.fill();
     g.fillStyle = '#efe6d6'; g.font = '700 34px system-ui, sans-serif'; g.fillText(walk() ? (A.story ? 'Gage\u2019s day, ' + A.story.day.slice(5).replace('-', '/') + (A.story.over ? ': all told' : (function(){ try { return window.__forest.audio.paused ? ': paused (trigger)' : ': being told'; } catch (e) { return ''; } })()) : 'Into the Forest: Gage\u2019s camp') : "Token's Forest, on your table", 34, 58); g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.6)'; g.fillText('build ' + VER + (A.natOn ? ' \u00b7 page look' : ''), W - (A.natOn ? 250 : 120), 56); g.fillStyle = '#efe6d6';
-    g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Walk', 'go up to anything and around it'], ['Hold a grip', 'carry the camp, turn it with your wrist'], ['Right stick', 'up or down: smaller or larger patch'], ['Left stick', 'left: Token\'s home, right: Gage\'s camp'], ['Come close', 'he turns to you; see what he is doing'], ['B or Y', 'show or hide this card'], ['Hold A or X', adminKey() ? 'talk to whoever is nearer' : (A.pairNote && performance.now() - A.pairNote < 12000 ? 'not paired: exit, tap Pair on the front screen' : 'talk to Gage (pair this headset first)')], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
+    g.font = '500 25px system-ui, sans-serif'; var L = walk() ? [['Either stick', 'push to glide through the forest'], ['Right stick', 'sideways: turn'], ['Click a stick', 'hop: Gage\'s camp / Token\'s home'], ['Trigger', 'open or close Token\'s tree'], ['Hold a grip', 'carry the patch; + stick: resize'], ['Hold A or X', adminKey() ? 'talk to whoever is nearer' : (A.pairNote && performance.now() - A.pairNote < 12000 ? 'not paired: exit, tap Pair on the front screen' : 'talk (pair this headset first)')], ['B or Y', 'hide this card']] : [['Left stick', 'move over the forest'], ['Right stick', 'turn where you stand, raise or lower'], ['Hold one grip', 'move it, turn with your wrist'], ['Hold both grips', 'pull apart to resize'], ['Trigger', A.tops ? 'cut the trees low' : 'show the treetops'], ['B or Y', 'hide this card']];
     L.forEach(function(l, i){ var y = 98 + i*34; g.fillStyle = '#e9b866'; g.fillText(l[0], 34, y); g.fillStyle = '#efe6d6'; g.fillText(l[1], 270, y); });
     g.font = '500 21px system-ui, sans-serif'; g.fillStyle = 'rgba(239,230,214,0.75)';
     var B = A.bake, P = A.place;
@@ -919,7 +948,7 @@
     A.info = {calls:r.info.render.calls, tris:r.info.render.triangles};
     return true;
   }
-  A.toggleTops = toggleTops; A.setTest = function(n){ A.test = n; };
+  A.toggleTops = toggleTops; A.peekSet = peekSet; A.peekOff = peekOff; A.setTest = function(n){ A.test = n; };
   A.idle = idle; A.idleOn = idleOn; A.idleOff = idleOff;
   window.__ar = A;   // (for looking at it from the console)
 })();
