@@ -22,6 +22,11 @@ export async function onRequestGet({ request, env }) {
   if (!isOwner(request, env) && !isSync(request, env)) return json({ error: 'Private.' }, 403);
   const unseen = new URL(request.url).searchParams.get('unseen');
   let v = await all(env); if (unseen) v = v.filter(x => !x.seenAt);
+  /* (12-18, Cam said yes to both of them remembering their talks with the spirit.) Each visit the brain has not written about yet carries the words really exchanged in it (functions/api/talk.js keeps them under the same visit id):
+     talk:[{at, who:'spirit'|'gage'|'token', to, text}], at most the last 40 lines, each cut to 240 letters. A visit with no talk has no such field. */
+  if (unseen) v = await Promise.all(v.map(async x => { try { const t = await env.PHOTO_KV.get('talk:' + String(x.id || '').replace(/[^\w-]/g, '').slice(0, 40), { type: 'json' });
+    const lines = ((t && t.lines) || []).slice(-40).map(l => ({ at: l.at, who: l.who, to: l.who === 'spirit' ? (l.to || 'gage') : undefined, text: String(l.text || '').slice(0, 240) }));
+    return lines.length ? { ...x, talk: lines } : x; } catch (e) { return x; } }));
   return json({ visits: v, now: new Date().toISOString() });
 }
 export async function onRequestPost({ request, env }) {
