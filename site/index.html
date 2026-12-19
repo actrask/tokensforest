@@ -244,7 +244,7 @@ window.__ldMark = function(n){ (window.__ldm = window.__ldm || []).push([n, perf
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=84"></script>
+<script src="world-loader.js?v=85"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -7091,7 +7091,7 @@ function frame(){
   if (window.__flames) for (const f of window.__flames){ const p=f.userData.ph; const A=Math.max(0.001, fs.flame); f.visible = fs.flame > 0.01; f.scale.set(A*(1+Math.sin(t*9+p)*0.12), A*(0.8+Math.abs(Math.sin(t*7.3+p*2))*0.45), A*(1+Math.cos(t*11+p)*0.12)); f.rotation.y=p; const b=f.userData.b; f.scale.x*=b[0]; f.scale.y*=b[1]; f.scale.z*=b[0]; }
   FIREKIT.flameMat.uniforms.uT.value = t;
   { const gf = gageFire(T); for (const m of GFIRE.parts) m.visible = gf.show; GFIRE.embers.visible = gf.show && gf.embers > 0.01; GFIRE.embers.material.color.setRGB(0.25 + 0.75*gf.embers, 0.12 + 0.3*gf.embers, 0.05);   // Gage's fire
-    GFIRE.light.intensity = (gf.flame + 0.15*gf.embers)*(0.4 + 2.6*(1 - dayAmt))*   /* (12-18, Cam, of Gage at his fire in the dusk with no light on him: 'the fire should be illuminating the rocks and gage and props, creating dramatic rim lighting'. The fire's light was a third of this and reached 9 m) */ (0.85 + 0.15*Math.sin(t*12.1 + 2)*Math.sin(t*8.3)); window.__gFireAmt = gf.flame;
+    GFIRE.light.intensity = (window.__inHeadset || renderer.xr.isPresenting ? 0.5 : 1)*(gf.flame + 0.15*gf.embers)*(0.4 + 2.6*(1 - dayAmt))*   /* (12-18, Cam: 'In the vr world, decrease gages fire pit light intensity by 50% it's currently way overblown'. The headset draws without the page's picture pass, which is what holds a bright light down on a screen) */    /* (12-18, Cam, of Gage at his fire in the dusk with no light on him: 'the fire should be illuminating the rocks and gage and props, creating dramatic rim lighting'. The fire's light was a third of this and reached 9 m) */ (0.85 + 0.15*Math.sin(t*12.1 + 2)*Math.sin(t*8.3)); window.__gFireAmt = gf.flame;
     if (!GFIRE.ro){ GFIRE.ro = 1; scene.traverse(o => { if (o.isMesh && (o.material === mats.path || o.material === mats.ground)) o.renderOrder = -19; }); }   // (the dirt pads and paths count as ground too: drawn before the painted shadows)
     GFIRE.shMat.opacity = Math.min(0.72, (gf.flame*0.78 + gf.embers*0.12)*(1 - 0.75*dayAmt))*(0.86 + 0.14*Math.sin(t*12.1 + 2)*Math.sin(t*8.3));
     for (const f of GFIRE.flames){ const p = f.userData.ph, A = Math.max(0.001, gf.flame); f.visible = gf.flame > 0.01; f.scale.set(A*(1 + Math.sin(t*9.4 + p)*0.12), A*(0.8 + Math.abs(Math.sin(t*7.1 + p*2))*0.45), A*(1 + Math.cos(t*10.6 + p)*0.12)); f.rotation.y = p; const b = f.userData.b; f.scale.x *= b[0]; f.scale.y *= b[1]; f.scale.z *= b[0]; }
@@ -7313,7 +7313,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-18 e'; window.__BUILD = BUILD;
+const BUILD = '2026-12-18 f'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

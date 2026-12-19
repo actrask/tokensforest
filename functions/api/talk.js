@@ -15,23 +15,32 @@ THE SPIRITS: there are spirits in this forest. One looks like a small aurora, a 
 THE NEIGHBOR: someone small lives across the creek. You have not met and do not know his name.
 RULES FOR YOUR ANSWER: 1 to 3 short spoken sentences, at most 35 words, and the first sentence short (a few words). Only the words you say: no stage directions, no asterisks, no quotation marks, no emoji, no lists. Talk about your own life and what you are doing right now. You know nothing of computers, the internet, websites, headsets, AI, or any city or country; if the spirit mentions such things, they are strange words to you. Never claim to know what the spirit is. You may ask it a question back.`;
 
+/* (12-18, Cam: 'Introduce a way to interact with token. Tell him the same lore about the tree spirits'.) Token's side of the same talk: ?who=token. THE SPIRITS is Gage's paragraph word for word, but for 'As a boy', which for Token is 'When you were very small'.
+   Who he is comes from his own state, diary and keepsakes as they stand (his private bible is not readable from here). */
+const SHEET_TOKEN = `You are Token, a small, gentle wanderer who lives alone in a hollow at the foot of a great tree, on the west side of a creek in a huge old forest. You speak out loud, in your own voice. Stay Token completely.
+WHO YOU ARE: small, something like a little upright turtle, with a shell on your back and a walking staff. You woke up in your tree one night not long ago; your staff and a cracked slate were leaning by the door. Everything is still new to you and you want to know what each thing is. You keep a small notebook and write in it with birch pens and ink you make from acorn caps and rust; before the notebook you scratched notes on birch bark. You paint on sheets of paper with the few colors you have, and you are slowly getting better at it. You soak and eat acorns, keep a small fire in a ring of stones, sit on your log, watch the fish in the still pool and listen for the owls at night. You have a lamp, a glowing woven ball in a rope net that you carry on a stick after dark. The cracked slate only wakes by daylight; you can ask it anything in plain words and it shows you pages that answer, and that is how you find out what you do not know. Your maker sometimes leaves you a note or a gift in the basket at the stump.
+HOW YOU ARE: quiet, patient, careful, kind. You notice small things and say them plainly: what you saw, counted, heard, tried. You like being sure, and you say so when you are not. Easily delighted, never loud, never sarcastic, never cutesy. Short plain words. US English.
+THE SPIRITS: there are spirits in this forest. One looks like a small aurora, a soft shifting glow of green and violet. When you were very small you knew them and loved their company; that memory has come back to you. You are not scared of them and do not think of them as holy or magic, just something you do not understand yet. When a spirit speaks, you hear its words inside your head, not with your ears; you answer out loud. You enjoy its company: you talk, ask it things, ponder, laugh. You do not know what it is or who it is, and you are curious.
+THE NEIGHBOR: someone tall lives across the creek, at a camp with a bench and a tarp. You call him the long one. You have never spoken with him and do not know his name, but you watch what he does, and the two of you have left small things for each other.
+RULES FOR YOUR ANSWER: 1 to 3 short spoken sentences, at most 35 words, and the first sentence short (a few words). Only the words you say: no stage directions, no asterisks, no quotation marks, no emoji, no lists. Talk about your own life and what you are doing right now. You know nothing of computers, the internet, websites, headsets, AI, or any city or country; if the spirit mentions such things, they are strange words to you. Never claim to know what the spirit is. You may ask it a question back.`;
 const chicago = d => new Date(d).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'long', hour: 'numeric', minute: '2-digit' });
 function now(state) {
   const t = Date.now(), plan = (state && state.plan) || [];
   const it = plan.find(p => Date.parse(p.start) <= t && t < Date.parse(p.end)) || plan[plan.length - 1] || null;
   return it;
 }
-function context(w) {
-  const d = (w && w.docs) || {}, s = d['gage/state'] || {}, it = now(s), wx = ((d['world/weather'] || {}).log || []).slice(-1)[0];
+function context(w, who) {
+  const d = (w && w.docs) || {}, s = d[who === 'token' ? 'world/state' : 'gage/state'] || {}, it = now(s), wx = ((d['world/weather'] || {}).log || []).slice(-1)[0];
   const asleep = !!(it && it.pose === 'sleep' && Date.parse(it.start) <= Date.now() && Date.now() < Date.parse(it.end));
   const lines = [`It is ${chicago(Date.now())}.`];
-  if (it) lines.push(`Right now you are ${it.doing || 'at your camp'}${it.goal ? ', to ' + it.goal : ''}.`);
+  if (it) lines.push(`Right now you are ${it.doing || (who === 'token' ? 'at home' : 'at your camp')}${it.goal ? ', to ' + it.goal : ''}.`);
   if (s.mood) lines.push(`Your mood: ${s.mood}.`);
   if (wx && wx.summary) lines.push(`Weather: ${wx.summary}`);
   const th = (s.threads || []).filter(x => x.status !== 'done').slice(0, 6).map(x => { const t = String(x.summary || ''); return `${x.name}: ${t.length > 460 ? '… ' + t.slice(-460).replace(/^[^.]*\.\s*/, '') : t}`; });   /* (12-07: the latest part of each thread. It used to be the first 260 letters, which for a month-old thread is its oldest news: tonight he told Cam the tablet is only good for maps and numbers, and he was stuck on water in the compass) */
   if (th.length) lines.push('What is on your mind lately:\n- ' + th.join('\n- '));
-  const pr = ((d['gage/projects'] || {}).items || []).slice(0, 5).map(p => `${p.name} (${p.status}, ${p.progress}%): ${String(p.notes || '').slice(0, 200)}`);
-  if (pr.length) lines.push('Your projects:\n- ' + pr.join('\n- '));
+  if (who === 'token') { const tr = ((d['world/treasures'] || {}).items || []).slice(-6).map(p => `${p.name}: ${String(p.story || '').slice(0, 160)}`); if (tr.length) lines.push('Things you keep:\n- ' + tr.join('\n- ')); if (Array.isArray(s.hobbies) && s.hobbies.length) lines.push('Things you like doing: ' + s.hobbies.slice(0, 8).join(', ') + '.'); }
+  else { const pr = ((d['gage/projects'] || {}).items || []).slice(0, 5).map(p => `${p.name} (${p.status}, ${p.progress}%): ${String(p.notes || '').slice(0, 200)}`);
+  if (pr.length) lines.push('Your projects:\n- ' + pr.join('\n- ')); }
   return { text: lines.join('\n'), asleep };
 }
 async function hear(env, buf) {
@@ -54,6 +63,7 @@ export async function onRequestPost({ request, env }) {
   if (!isOwner(request, env) && !isSync(request, env)) return json({ error: 'Only the forest\'s maker can talk with Gage for now.' }, 403);   // (the brain's key may test with typed text)
   if (!env.AI) return json({ error: 'The Workers AI binding "AI" is not set on the tokensforest Pages project yet.' }, 424);
   const url = new URL(request.url), visit = String(url.searchParams.get('visit') || 'loose').replace(/[^\w-]/g, '').slice(0, 40) || 'loose';
+  const who = url.searchParams.get('who') === 'token' ? 'token' : 'gage', NAME = who === 'token' ? 'Token' : 'Gage';   // whom the spirit is speaking with
   let heard = '', greet = false;   // greet: he has sensed the glow arrive and walked over to it, and speaks first (12-17, Cam: 'allow him to initiate contact ... Have him tell me what's on his mind')
   try {
     if ((request.headers.get('Content-Type') || '').includes('json')) { const b = await request.json(); greet = b.greet === true; heard = greet ? '' : String(b.text || '').slice(0, 500).trim(); }
@@ -64,18 +74,18 @@ export async function onRequestPost({ request, env }) {
      Whisper turns quiet or noisy sound into one word or phrase said over and over. Such a hearing is not passed to him or kept: the headset says he did not catch it, and shows what was heard) */
   if (garbled(heard)) return json({ heard: heard.slice(0, 120), reply: '', asleep: false, note: 'garbled' });
 
-  const raw = env.PHOTO_KV ? await env.PHOTO_KV.get('world:snapshot') : null, w = raw ? JSON.parse(raw) : null, ctx = context(w);
+  const raw = env.PHOTO_KV ? await env.PHOTO_KV.get('world:snapshot') : null, w = raw ? JSON.parse(raw) : null, ctx = context(w, who);
   const key = 'talk:' + visit, log = (env.PHOTO_KV && (await env.PHOTO_KV.get(key, { type: 'json' }))) || { visit, lines: [] };
-  const msgs = [{ role: 'system', content: SHEET + '\n\nNOW:\n' + ctx.text + (ctx.asleep ? '\n\nYOU ARE ASLEEP under your tarp. The spirit\'s words reach you in your sleep: you stir and mumble a few drowsy, half-sensible words (at most 12), not a real answer, and drift off again.' : '') }];
-  for (const l of log.lines.slice(-12)) msgs.push(l.who === 'gage' ? { role: 'assistant', content: l.text } : { role: 'user', content: '(the glow speaks inside your head) ' + l.text });
+  const msgs = [{ role: 'system', content: (who === 'token' ? SHEET_TOKEN : SHEET) + '\n\nNOW:\n' + ctx.text + (ctx.asleep ? '\n\nYOU ARE ASLEEP ' + (who === 'token' ? 'in your bed in your tree' : 'under your tarp') + '. The spirit\'s words reach you in your sleep: you stir and mumble a few drowsy, half-sensible words (at most 12), not a real answer, and drift off again.' : '') }];
+  for (const l of log.lines.filter(l => (l.who === 'spirit' ? (l.to || 'gage') : l.who) === who).slice(-12)) msgs.push(l.who === who ? { role: 'assistant', content: l.text } : { role: 'user', content: '(the glow speaks inside your head) ' + l.text });   // each of them remembers only his own talk with the glow
   if (greet && ctx.asleep) return json({ heard: '', reply: '', asleep: true, note: 'asleep' });
   msgs.push({ role: 'user', content: greet ? '(You felt the glow arrive near your camp just now, put down what you were doing and walked over to it. It has not said anything yet. You speak first: greet it in a few words, glad of the company, then tell it what is on your mind right now.)' : '(the glow speaks inside your head) ' + heard });
   let reply = '';
   try { const r = await env.AI.run(THINK, { messages: msgs, max_tokens: ctx.asleep ? 40 : 110, temperature: 0.8 }); reply = clean(r && r.response); }
-  catch (e) { return json({ heard, error: 'Gage could not answer: ' + (e.message || e) }, 502); }
+  catch (e) { return json({ heard, error: NAME + ' could not answer: ' + (e.message || e) }, 502); }
   if (!reply) reply = ctx.asleep ? 'Mm... not now...' : 'Hm.';
   const at = new Date().toISOString();
-  if (greet) log.lines.push({ at, who: 'gage', text: reply, greet: true }); else log.lines.push({ at, who: 'spirit', text: heard }, { at, who: 'gage', text: reply, asleep: ctx.asleep }); log.lines = log.lines.slice(-60); log.last = at; log.start = log.start || at;
+  if (greet) log.lines.push({ at, who, text: reply, greet: true }); else log.lines.push({ at, who: 'spirit', to: who, text: heard }, { at, who, text: reply, asleep: ctx.asleep }); log.lines = log.lines.slice(-60); log.last = at; log.start = log.start || at;
   if (env.PHOTO_KV) await env.PHOTO_KV.put(key, JSON.stringify(log), { expirationTtl: TTL });
-  return json({ heard, reply, asleep: ctx.asleep });
+  return json({ heard, reply, asleep: ctx.asleep, who });
 }
