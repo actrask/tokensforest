@@ -7181,7 +7181,7 @@ function frame(){
     RIMW.rimColor.value.copy(rimCol); RIMW.rimColorW.value.setRGB(1.0,0.82,0.55).lerp(new THREE.Color(0.32,0.52,1.0), 1-dayAmt);
     const nightK = 1 - dayAmt;
     RIMW.rimStr.value = 0.95*dayAmt + nightK*(0.75 + 0.45*post.uniforms.moonVis.value);
-    TOKEN_MUL.value = DIR.on && DIR.shot && /^sun-/.test(DIR.shot.kind || '') ? 1.0 : 1.7 + 1.6*cineAmt + 0.8*nightK; { const tt = CH.token.tok, lit = tt.pose === 'sleep' && !tt.walking ? 0 : roomAmt; WORLD_MUL.value = (0.6 + 0.3*cineAmt) * (1 - 0.55*nightK*(1 - 0.75*lit)); }   // (a lantern-lit room is not as dark as the night outside)
+    TOKEN_MUL.value = DIR.on && DIR.shot && /^sun-/.test(DIR.shot.kind || '') ? 1.0 : 1.35 + 1.6*cineAmt + 0.25*nightK;   /* (12-19, Cam: 'There's too much fresnel illumination on gage and tokens characters right now'. The characters' rim comes down: by day a fifth less (1.7 -> 1.35), at night about 45% less (the night lift 0.8 -> 0.25, a lantern's or fire's extra 0.3 -> 0.15), and the wide wrap round his sides is kept for the film cameras only) */ { const tt = CH.token.tok, lit = tt.pose === 'sleep' && !tt.walking ? 0 : roomAmt; WORLD_MUL.value = (0.6 + 0.3*cineAmt) * (1 - 0.55*nightK*(1 - 0.75*lit)); }   // (a lantern-lit room is not as dark as the night outside)
     const camDir = new THREE.Vector3().subVectors(token.position, camera.position).setY(0).normalize();
     backLight.position.set(token.position.x + camDir.x*6, token.position.y + 3.2, token.position.z + camDir.z*6);
     backLight.target.position.copy(token.position); backLight.color.copy(RIMW.rimColorW.value); backLight.intensity = Math.max(3.2*cineAmt, (DIR.on ? 2.6 : 1.3)*nightK);   // a hot cool rim from behind at night carves him out of the dark (Richardson's back light)
@@ -7195,7 +7195,7 @@ function frame(){
         if (ORB.g && ORB.g.visible && ORB.light.intensity > 0.05) see(ORB.at.x, ORB.at.y + ORB.r, ORB.at.z); }
       const want = Math.min(1, best*2.4)*nightK; RIMW.mk = (RIMW.mk || 0) + (want - (RIMW.mk || 0))*0.06; RIMW.mv = RIMW.mv || new THREE.Vector3(0, 0.35, -1);
       if (best > 0){ const v = new THREE.Vector3(bx - tp.x, by + 0.5 - tp.y, bz - tp.z).normalize().transformDirection(camera.matrixWorldInverse); v.z = Math.min(v.z, -0.3); v.y = Math.max(v.y, 0.1); RIMW.mv.lerp(v.normalize(), 0.08); }
-      const mk = RIMW.mk; if (mk > 0.01){ RIMW.rimDir.value.lerp(RIMW.mv, 0.85*mk).normalize(); rimCol.lerp(new THREE.Color(1.0, 0.68, 0.36), 0.8*mk); RIMW.rimColor.value.copy(rimCol); TOKEN_MUL.value *= 1 + 0.3*mk; } }
+      const mk = RIMW.mk; if (mk > 0.01){ RIMW.rimDir.value.lerp(RIMW.mv, 0.85*mk).normalize(); rimCol.lerp(new THREE.Color(1.0, 0.68, 0.36), 0.8*mk); RIMW.rimColor.value.copy(rimCol); TOKEN_MUL.value *= 1 + 0.15*mk; } }
     if ((window.__envT = (window.__envT||0) + dt) > 2){ window.__envT = 0; const mv = post.uniforms.moonVis.value*nightK, ek = Math.round(dayAmt*50) + '|' + Math.round(mv*25);   /* the reflection pictures are repainted (and re-filtered, which is costly) only when the light has actually changed: doing it every two seconds regardless made a regular hitch */
       if (ek !== window.__envKey && !arLean){ window.__envKey = ek; paintGlassEnv(dayAmt, mv); if (window.paintCorneaEnv) window.paintCorneaEnv(dayAmt, mv); } }
     if (window.__hemiBase != null){ hemi.intensity = window.__hemiBase*(1 - 0.45*cineAmt) + 2.5*WXS.flash; sun.intensity = window.__sunBase*(1 - 0.25*cineAmt); }
@@ -7368,7 +7368,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-18 h'; window.__BUILD = BUILD;
+const BUILD = '2026-12-19 a'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
