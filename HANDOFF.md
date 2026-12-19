@@ -264,3 +264,8 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
 - Memory of the talks: `/api/spirits?unseen=1` now attaches `talk` (the lines kept under the same visit id) to each visit; the brain's SPIRITS OF THE FOREST section gained a TALK paragraph and Token (2026-12-18). `/api/talk?recent=1` also exists (owner or sync key).
 - One-time scheduled task "add the training slope to the world's features" (trig_014vskEEuYCwYsUYvEhBY4bB, 2026-12-18 21:12 Chicago).
 - Not done: god rays and cel shading in the headset (needs in-material toon bands, an ink edge and shaft geometry; the desktop look is a full-screen pass the headset skips).
+
+## Dec 18, night
+- Headset 7.2 (ar.js v720): in "Into the Forest", flick the LEFT stick left to move the walk-in patch to Token's home (2.2, -1.2), right to go back to Gage's camp (WALK0). Untested in a headset.
+- Hourly brain prompt updated twice (64,225 bytes of 65,536): the spirits' TALK paragraph (Token included), and a built-in "training slope" line in the world list (workshop item whose doing names "the slope"). Working copy: /home/claude/brain/brain_v3.txt (private workspace only; it holds secrets, never commit it).
+- The one-time task that was to add training-slope-1218 to world/features ran but wrote nothing; the brain line replaces it.
