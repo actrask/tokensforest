@@ -2413,8 +2413,15 @@ function orbBuild(){ const g = new THREE.Group(), r = ORB.r, cv = document.creat
   for (const sx of [-1, 1]){ const m = new THREE.Mesh(new THREE.CylinderGeometry(r*0.04, r*0.04, r*1.2, 6), rope); m.position.set(sx*r*0.3, 2.04*r + r*0.5, 0); m.rotation.z = sx*0.55; g.add(m); }    // two strands up to the stick
   { const m = new THREE.Mesh(new THREE.CylinderGeometry(r*0.09, r*0.07, r*2.7, 8), wood); m.rotation.z = Math.PI/2; m.position.y = 2.04*r + r*1.02; g.add(m); ORB.top = m.position.y; }
   g.traverse(o => { if (o.isMesh){ o.castShadow = o !== ball; o.receiveShadow = false; } }); g.scale.setScalar(0.001); scene.add(g); ORB.g = g;
-  const pm = TLAN_POOL.token.clone(); pm.userData.keep = true; pm.opacity = 0; ORB.pool = new THREE.Mesh(TLAN_POOL.geo, pm); ORB.pool.rotation.x = -Math.PI/2; ORB.pool.layers.set(2); ORB.pool.renderOrder = 2; ORB.pool.scale.setScalar(0.8); scene.add(ORB.pool); }
-function orbPark(){ const rc = new THREE.Raycaster(); rc.layers.set(0); const dn = new THREE.Vector3(0, -1, 0), clear = (x, z) => { try { rc.set(new THREE.Vector3(x, G(x, z) + 1.1, z), dn); rc.far = 1.4; const h = rc.intersectObjects(scene.children, true).find(q => q.object.isMesh && q.object.visible && q.object !== ORB.pool); return !h || Math.abs(h.point.y - G(x, z)) < 0.05; } catch (e) { return false; } };
+  const pm = TLAN_POOL.token.clone(); pm.userData.keep = true; pm.opacity = 0; ORB.pool = new THREE.Mesh(TLAN_POOL.geo, pm); ORB.pool.rotation.x = -Math.PI/2; ORB.pool.layers.set(2); ORB.pool.renderOrder = 2; ORB.pool.scale.setScalar(0.95); scene.add(ORB.pool); }
+/* (12-19, Cam: 'Tokens lantern he carries around appears small then suddenly grows to the correct size in every shot it's in. This shouldn't happen. It should also glow a bit more. It penetrates the log geo in one shot.'
+   - The lamp used to shrink away and grow back whenever its place changed by more than 2.5 m, which is every cut of a replay. It is now simply there, full size, and its glow is set at once too.
+   - Where he sets it down is tested for clear ground (nothing standing on it: a log, a stone, the fire ring), trying both sides of him and behind before it gives up.
+   - More glow: the ball about a quarter brighter at night, a stronger light (4.2 -> 6.0) and a wider, stronger pool on the ground. (A halo plane round the ball was tried and never showed in the picture; left out.)) */
+function orbClear(x, z){ if (!ORB.rc){ ORB.rc = new THREE.Raycaster(); ORB.rc.layers.set(0); } const rc = ORB.rc; try { rc.set(new THREE.Vector3(x, G(x, z) + 1.1, z), new THREE.Vector3(0, -1, 0)); rc.far = 1.4; const own = o => { for (let q = o; q; q = q.parent) if (q === ORB.g) return true; return false; };
+    const h = rc.intersectObjects(scene.children, true).find(q => q.object.isMesh && q.object.visible && q.object !== ORB.pool && !own(q.object)); return !h || Math.abs(h.point.y - G(x, z)) < 0.05; } catch (e) { return false; } }
+function orbFree(x, z){ const d = ORB.r; return !isInside(x, z) && [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].every(q => orbClear(x + q[0], z + q[1])); }
+function orbPark(){ const clear = orbClear;
   for (const rad of [1.45, 1.2, 0.9, 0.6]) for (let k = 0; k < 12; k++){ const a = Math.PI + (k % 2 ? 1 : -1)*Math.ceil(k/2)*0.42, x = TREE.x + Math.sin(a)*rad, z = TREE.z + Math.cos(a)*rad;   // from the back of the room round toward the door, the wall side first
       if ([[0, 0], [0.13, 0], [-0.13, 0], [0, 0.13], [0, -0.13]].every(d => clear(x + d[0], z + d[1]))) return {x, z}; }
   return {x:TREE.x - 1.1, z:TREE.z - 0.5}; }
@@ -2424,14 +2431,16 @@ function orbStep(t, nightK){ const c = CH.token; if (!c || !c.group || !c.parts 
   else if (tk.walking){ mode = 'hand'; const f = c.parts.ForeL, m = f.isMesh ? f : f.children.find(q => q.isMesh);
     if (!ORB.hl){ ORB.hl = new THREE.Vector3(); if (m){ m.geometry.computeBoundingBox(); m.geometry.boundingBox.getCenter(ORB.hl); if (m !== f) ORB.hl.applyMatrix4(m.matrix); ORB.hl.multiplyScalar(1.9); } }   // the far end of his forearm: his hand
     const hp = f.localToWorld(ORB.hl.clone()); tx = hp.x; tz = hp.z; ty = Math.max(hp.y - ORB.top, G(tx, tz) + 0.03); ry = (tk.yaw || 0) + Math.PI/2; ORB.set = null; }
-  else { mode = 'set'; if (!ORB.set || Math.hypot(ORB.set.x - tk.x, ORB.set.z - tk.z) > 1.3){ const a = (tk.yaw || 0) + 1.3; let x = tk.x + Math.sin(a)*0.6, z = tk.z + Math.cos(a)*0.6; if (isInside(x, z)){ x = tk.x; z = tk.z + 0.45; } ORB.set = {x, z}; } tx = ORB.set.x; tz = ORB.set.z; ty = G(tx, tz); }
+  else { mode = 'set'; if (!ORB.set || Math.hypot(ORB.set.x - tk.x, ORB.set.z - tk.z) > 1.3){ let x = tk.x, z = tk.z + 0.45, ok = false;
+      for (const rad of [0.6, 0.85, 1.1]){ for (const da of [1.3, -1.3, 2.2, -2.2, 0.6, -0.6, Math.PI]){ const a = (tk.yaw || 0) + da, cx = tk.x + Math.sin(a)*rad, cz = tk.z + Math.cos(a)*rad; if (orbFree(cx, cz)){ x = cx; z = cz; ok = true; break; } } if (ok) break; }
+      ORB.set = {x, z}; } tx = ORB.set.x; tz = ORB.set.z; ty = G(tx, tz); }
   const far = Math.hypot(tx - ORB.at.x, tz - ORB.at.z) > 2.5 || !ORB.mode;
-  if (far){ ORB.sc += (0 - ORB.sc)*0.3; if (ORB.sc < 0.04 || !ORB.mode){ ORB.at.set(tx, ty, tz); ORB.mode = mode; ORB.sc = 0.04; } }
-  else { ORB.mode = mode; ORB.sc += (1 - ORB.sc)*0.14; if (mode === 'hand') ORB.at.set(tx, ty, tz); else ORB.at.lerp(new THREE.Vector3(tx, ty, tz), 0.16); }
+  if (far){ ORB.at.set(tx, ty, tz); ORB.mode = mode; ORB.sc = 1; ORB.k = null; }
+  else { ORB.mode = mode; ORB.sc = 1; if (mode === 'hand') ORB.at.set(tx, ty, tz); else ORB.at.lerp(new THREE.Vector3(tx, ty, tz), 0.16); }
   const g = ORB.g; g.position.copy(ORB.at); g.rotation.y = ry; g.scale.setScalar(Math.max(0.001, ORB.sc)); g.visible = ORB.sc > 0.02;
-  const low = tk.pose === 'sleep' && !tk.walking ? 0.3 : 1, want = Math.min(1, nightK*1.25)*low; ORB.k += (want - ORB.k)*0.05; const k = ORB.k*(0.96 + 0.04*Math.sin(t*1.7)*Math.sin(t*0.9 + 1.1));
-  ORB.mat.color.setRGB(0.6 + 0.4*k, 0.5 + 0.24*k, 0.36 - 0.02*k);   /* straw by day; at night a deep amber, kept under white so the weave still shows through the glow */ ORB.light.position.set(ORB.at.x, ORB.at.y + r*ORB.sc, ORB.at.z); ORB.light.intensity = LAN_K*4.2*k*ORB.sc;
-  ORB.pool.position.set(ORB.at.x, G(ORB.at.x, ORB.at.z) + 0.02, ORB.at.z); ORB.pool.material.opacity = 0.5*k*ORB.sc*(1 - Math.min(1, Math.max(0, ORB.at.y - G(ORB.at.x, ORB.at.z))/0.8)); }
+  const low = tk.pose === 'sleep' && !tk.walking ? 0.3 : 1, want = Math.min(1, nightK*1.25)*low; if (ORB.k == null || isNaN(ORB.k)) ORB.k = want; ORB.k += (want - ORB.k)*0.05; const k = ORB.k*(0.96 + 0.04*Math.sin(t*1.7)*Math.sin(t*0.9 + 1.1));
+  ORB.mat.color.setRGB(0.6 + 0.66*k, 0.5 + 0.4*k, 0.36 + 0.04*k);   /* straw by day; at night a deep amber, kept under white so the weave still shows through the glow */ ORB.light.position.set(ORB.at.x, ORB.at.y + r*ORB.sc, ORB.at.z); ORB.light.intensity = LAN_K*6.0*k*ORB.sc;
+  ORB.pool.position.set(ORB.at.x, G(ORB.at.x, ORB.at.z) + 0.02, ORB.at.z); ORB.pool.material.opacity = 0.72*k*ORB.sc*(1 - Math.min(1, Math.max(0, ORB.at.y - G(ORB.at.x, ORB.at.z))/0.8)); }
 function stageLights(t, nightK){
   pinStep(); try { orbStep(t, nightK); } catch (e) { if (!ORB.err){ ORB.err = 1; console.warn('orb', e); } }
   for (const L of LANTERNS){ const g = CH.gage.tok, out = !g.walking && g.pose === 'sleep' ? 0.12 : 1;
@@ -7369,7 +7378,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-19 b'; window.__BUILD = BUILD;
+const BUILD = '2026-12-19 c'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
