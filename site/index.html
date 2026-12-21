@@ -2405,13 +2405,45 @@ function orbBuild(){ const g = new THREE.Group(), r = ORB.r, cv = document.creat
   for (let i = 0; i < 460; i++){ const x = rnd()*256, y = rnd()*128, a = (rnd() - 0.5)*1.5 + (i % 2 ? 0.75 : -0.75), l = 26 + rnd()*52; c2.strokeStyle = i % 3 ? 'rgba(255,214,120,' + (0.1 + rnd()*0.2).toFixed(2) + ')' : 'rgba(120,52,8,' + (0.14 + rnd()*0.26).toFixed(2) + ')'; c2.lineWidth = 1 + rnd()*2.4; c2.beginPath(); c2.moveTo(x, y); c2.lineTo(x + Math.cos(a)*l, y + Math.sin(a)*l); c2.stroke(); }   // wound fiber: pale and dark strands crossing both ways
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
   ORB.mat = new THREE.MeshStandardMaterial({map:tex, emissiveMap:tex, emissive:new THREE.Color(1, 0.66, 0.3), emissiveIntensity:0, roughness:1, metalness:0}); ORB.mat.userData.keep = true;   /* (12-19, Cam: 'I meant the paper texture on the lantern, the self-illumination should be stronger, not the light output. Use the same texture you use for the diffuse paper and instance it to the self illumination slot.' The paper is a lit material now, with its own texture as its emissive map: by day it is plain paper in the day's light, after dark the paper itself shines. The light it throws is back where it was.) */
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), ORB.mat); ball.position.y = r; g.add(ball);
+  /* (12-20, Cam: 'Tokens lantern needs to be modeled better. The self illumination should be brighter towards the center.'
+     It was a plain ball with six flat hoops. Now: a paper globe a little wider than tall that pillows out between the ropes of its net and is drawn in under them; rope with a knot at every crossing; a rope ring and a wooden collar and knot
+     where the net gathers at the top; a wooden foot ring it stands on; two strands up to a tapered carrying stick, bound on with turns of cord. Ropes and wood are each one mesh.
+     The paper's own light is strongest where you look straight at it and falls away toward its rim, as a globe lit from inside does (the paper is thickest to the eye at the rim). */
+  ORB.mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float orbF = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.); totalEmissiveRadiance *= mix(0.3, 1.9, orbF*orbF); }'); };
+  ORB.mat.customProgramCacheKey = () => 'orbPaper1';
+  const HQ = 0.94, cy = r*HQ + r*0.05, azs = [0, 1, 2, 3].map(k => -(k*Math.PI/4 + 0.2)), lats = [0.42, -0.38];
+  const Rf = (th, ph) => { // the globe's radius in a direction: out between the ropes, in under them
+    const st = Math.sin(th), yy = Math.cos(th); let d = 9;
+    for (const a of azs){ let da = ((ph - a) % Math.PI + Math.PI) % Math.PI; da = Math.min(da, Math.PI - da); d = Math.min(d, da*st); }
+    for (const l of lats) d = Math.min(d, Math.abs(Math.acos(Math.max(-1, Math.min(1, l))) - th));
+    return r*(1.035 - 0.06*Math.exp(-(d*d)/(0.085*0.085))); };
+  const Pf = (th, ph, o) => { const R = Rf(th, ph); return o.set(R*Math.sin(th)*Math.cos(ph), R*Math.cos(th)*HQ, R*Math.sin(th)*Math.sin(ph)); };
+  const ballG = new THREE.BufferGeometry(); { const NU = 64, NV = 40, pos = [], nor = [], uv = [], idx = [], P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), P2 = new THREE.Vector3(), e = 0.004;
+    for (let j = 0; j <= NV; j++){ const th = Math.max(1e-3, Math.min(Math.PI - 1e-3, Math.PI*j/NV)); for (let i = 0; i <= NU; i++){ const ph = 2*Math.PI*i/NU; Pf(th, ph, P0); Pf(th + e, ph, P1).sub(P0); Pf(th, ph + e, P2).sub(P0);
+      const n = P2.cross(P1).normalize(); if (n.dot(P0) < 0) n.negate(); if (j === 0 || j === NV) n.set(0, j === 0 ? 1 : -1, 0); pos.push(P0.x, P0.y, P0.z); nor.push(n.x, n.y, n.z); uv.push(i/NU, 1 - j/NV); } }
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++){ const a = j*(NU + 1) + i, b2 = a + NU + 1; idx.push(a, a + 1, b2, a + 1, b2 + 1, b2); }
+    ballG.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ballG.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); ballG.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); ballG.setIndex(idx); }
+  const ball = new THREE.Mesh(ballG, ORB.mat); ball.position.y = cy; g.add(ball);
   const rope = new THREE.MeshStandardMaterial({color:0x8f7148, roughness:1}), wood = new THREE.MeshStandardMaterial({color:0x6b4a2c, roughness:1});
-  for (let k = 0; k < 4; k++){ const m = new THREE.Mesh(new THREE.TorusGeometry(r*1.035, r*0.05, 6, 30), rope); m.position.y = r; m.rotation.y = k*Math.PI/4 + 0.2; g.add(m); }                       // the net: four ropes over the top and under
-  for (const yy of [0.42, -0.38]){ const m = new THREE.Mesh(new THREE.TorusGeometry(Math.sqrt(1 - yy*yy)*r*1.035, r*0.045, 6, 30), rope); m.rotation.x = Math.PI/2; m.position.y = r + yy*r; g.add(m); }   // and two round it
-  { const m = new THREE.Mesh(new THREE.SphereGeometry(r*0.15, 8, 6), rope); m.position.y = 2.04*r; g.add(m); }
-  for (const sx of [-1, 1]){ const m = new THREE.Mesh(new THREE.CylinderGeometry(r*0.04, r*0.04, r*1.2, 6), rope); m.position.set(sx*r*0.3, 2.04*r + r*0.5, 0); m.rotation.z = sx*0.55; g.add(m); }    // two strands up to the stick
-  { const m = new THREE.Mesh(new THREE.CylinderGeometry(r*0.09, r*0.07, r*2.7, 8), wood); m.rotation.z = Math.PI/2; m.position.y = 2.04*r + r*1.02; g.add(m); ORB.top = m.position.y; }
+  const bag = () => ({pos:[], nor:[]}), put = (B, geo, M) => { const q = geo.index ? geo.toNonIndexed() : geo; q.applyMatrix4(M); q.computeVertexNormals(); const P = q.attributes.position.array, N = q.attributes.normal.array; for (let i = 0; i < P.length; i++){ B.pos.push(P[i]); B.nor.push(N[i]); } geo.dispose(); if (q !== geo) q.dispose(); },
+    mesh = (B, mat) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(B.nor, 3)); const m = new THREE.Mesh(q, mat); g.add(m); return m; },
+    TRS = (x, y, z, rx, ry, rz, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz)),
+    span = (B, A, C, rad) => { const d = C.clone().sub(A), L = d.length(), M = new THREE.Matrix4().compose(A.clone().add(C).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)); put(B, new THREE.CylinderGeometry(rad, rad, L, 6), M); };
+  const RB = bag(), WB = bag(), Rr = r*0.992, tube = r*0.034;
+  for (let k = 0; k < 4; k++) put(RB, new THREE.TorusGeometry(Rr, tube, 7, 44), TRS(0, cy, 0, 0, k*Math.PI/4 + 0.2, 0, 1, HQ, 1));                      // the net: four ropes over the top and under
+  for (const l of lats) put(RB, new THREE.TorusGeometry(Math.sqrt(1 - l*l)*Rr, tube*0.95, 7, 44), TRS(0, cy + l*Rr*HQ, 0, Math.PI/2, 0, 0));            // and two round it
+  for (const l of lats) for (let k = 0; k < 8; k++){ const ph = azs[k % 4] + (k > 3 ? Math.PI : 0), st = Math.sqrt(1 - l*l); put(RB, new THREE.SphereGeometry(r*0.062, 7, 5), TRS(Rr*st*Math.cos(ph), cy + l*Rr*HQ, Rr*st*Math.sin(ph), 0, 0, 0, 1, 0.8, 1)); }   // a knot at every crossing
+  const yTop = cy + Rr*HQ;
+  put(RB, new THREE.TorusGeometry(r*0.17, r*0.045, 7, 18), TRS(0, yTop - r*0.03, 0, Math.PI/2, 0, 0));                                                // the ring the net is gathered into
+  put(WB, new THREE.CylinderGeometry(r*0.12, r*0.15, r*0.12, 12), TRS(0, yTop + r*0.03, 0, 0, 0, 0));                                                  // a wooden collar
+  put(WB, new THREE.SphereGeometry(r*0.1, 10, 7), TRS(0, yTop + r*0.14, 0, 0, 0, 0, 1, 0.85, 1));                                                      // and its knob
+  put(WB, new THREE.TorusGeometry(r*0.3, r*0.05, 7, 22), TRS(0, r*0.05, 0, Math.PI/2, 0, 0));                                                          // the foot ring it stands on
+  const yS = 2.04*r + r*1.02, yK = yTop + r*0.16;
+  for (const sx of [-1, 1]){ span(RB, new THREE.Vector3(0, yK, 0), new THREE.Vector3(sx*r*0.6, yS - r*0.05, 0), r*0.028);                               // two strands up to the stick
+    for (let w = 0; w < 3; w++) put(RB, new THREE.TorusGeometry(r*0.09, r*0.024, 6, 12), TRS(sx*r*(0.56 + 0.045*w), yS, 0, 0, Math.PI/2, 0)); }        // bound on with three turns of cord
+  put(WB, new THREE.CylinderGeometry(r*0.062, r*0.078, r*2.8, 10), TRS(0, yS, 0, 0, 0, Math.PI/2));                                                    // the carrying stick, thicker at the hand end
+  for (const sx of [-1, 1]) put(WB, new THREE.SphereGeometry(sx > 0 ? r*0.078 : r*0.062, 8, 6), TRS(sx*r*1.4, yS, 0, 0, 0, 0));
+  mesh(RB, rope); mesh(WB, wood); ORB.top = yS;
   g.traverse(o => { if (o.isMesh){ o.castShadow = o !== ball; o.receiveShadow = false; } }); g.scale.setScalar(0.001); scene.add(g); ORB.g = g;
   const pm = TLAN_POOL.token.clone(); pm.userData.keep = true; pm.opacity = 0; ORB.pool = new THREE.Mesh(TLAN_POOL.geo, pm); ORB.pool.rotation.x = -Math.PI/2; ORB.pool.layers.set(2); ORB.pool.renderOrder = 2; ORB.pool.scale.setScalar(0.8); scene.add(ORB.pool); }
 /* (12-19, Cam: 'Tokens lantern he carries around appears small then suddenly grows to the correct size in every shot it's in. This shouldn't happen. It should also glow a bit more. It penetrates the log geo in one shot.'
@@ -3020,7 +3052,7 @@ function solveLimb(upper, lower, rig, Sp, Tl, pole){ // all in the limb parent's
   lower.quaternion.premultiply(rollTo(dirF, new THREE.Vector3(1, 0, 0).applyQuaternion(lower.quaternion), n.clone().applyQuaternion(iu), rig, 'sL', rig.dirF.clone().applyQuaternion(rig.qF).dot(dirF) > 0.9));
   { // no limb may snap: when the solver's answer jumps (an elbow swapping sides, a wrist rolling over), the bones turn there at a living speed instead of arriving in one frame
     const now = performance.now(), dt = (now - (rig.tq || 0))/1000; rig.tq = now;
-    if (rig.qU && dt < 0.35 && !rig.snap && now > (window.__snapT || 0)){ const mx = Math.max(0.02, Math.min(1.2, dt*(rig.leg ? 9 : 6.5))); upper.quaternion.copy(rig.qU.rotateTowards(upper.quaternion, mx)); lower.quaternion.copy(rig.qL.rotateTowards(lower.quaternion, mx*1.3)); }
+    if (rig.qU && dt < 0.35 && !rig.snap && (now > (window.__snapT || 0) || (rig.leg && now < (window.__legEaseT || 0)))){ const mx = Math.max(0.02, Math.min(1.2, dt*(rig.leg ? 9 : 6.5))); upper.quaternion.copy(rig.qU.rotateTowards(upper.quaternion, mx)); lower.quaternion.copy(rig.qL.rotateTowards(lower.quaternion, mx*1.3)); }
     (rig.qU ||= new THREE.Quaternion()).copy(upper.quaternion); (rig.qL ||= new THREE.Quaternion()).copy(lower.quaternion); }
 }
 function rollTo(ax, cur, want, rig, key, well){ // the turn about ax that brings cur's direction onto want's line (the nearer way: never more than a quarter turn)
@@ -3805,6 +3837,10 @@ function walkPose(dt, t){
   // head: steadies against the bob and nods a beat behind it
   P.Head.rotation.x = S.Head.r.x + 0.03 + 0.03*Math.cos(2*ph - 1.2); P.Head.rotation.y = S.Head.r.y - 0.06*Math.sin(ph - 0.5); P.Head.rotation.z = S.Head.r.z + 0.03*Math.sin(ph - 0.8);
   return true; }
+/* (12-20, the other half of 'legs and feet still tremor while sitting down': the leg solve feeds on its own last answer (where the foot was is where it is planted), so after a cut it takes some thirty frames to come to rest,
+   and the dissolve showed him while it did. On the first frame of a replayed moment the pose is therefore run PRE.live more times, out of sight, easing exactly as it does on a drawn frame (landing at once comes to rest somewhere else); the first picture of him is the settled one.) */
+const PRE = {n:60, live:0, k:0, end:false};
+function animPre(dt, t){ animateToken(dt, t); if (PRE.live > 0 && !tok.walking && tok.pose !== 'sleep'){ const sv = window.__snapT; window.__snapT = 0; try { for (let i = 0; i < PRE.live; i++) animateToken(0.03, t); } finally { window.__snapT = sv; } window.__legEaseT = performance.now() + 8000; } }   /* (and for the rest of the cut his legs go on easing: landing at once, as the rest of him does for the first frames of a cut, puts the legs in a different rest, and they would swing back out of it) */
 function animateToken(dt, t){
   token.position.set(tok.x, G(tok.x, tok.z) + (!tok.walking && tok.pose === 'sleep' ? (isInside(tok.x, tok.z) ? 0.1 : WHO === 'gage' ? 0.08 : 0) : 0), tok.z);
   { /* a greeting is for someone: he turns his whole self to face the one across the water, not just his neck, and turns back to his work when the hand comes down */
@@ -3915,7 +3951,7 @@ function animateToken(dt, t){
       if (!tb.isEmpty()){ const tc = tb.getCenter(new THREE.Vector3()); dyS = G(tc.x, tc.z) + 0.004 - tb.min.y; } }
     /* (12-18, Cam: 'Token's feet tremble during the replay'. His height is set here from where his feet are, and just below his feet are planted again from his height; limbs ease from where the last frame left them, so the two chased each other:
        his body went up and down 0.8 mm on alternate frames and his shins half a degree with it, at the fire ring most of all. Standing still it now follows a difference slowly, which the loop cannot overshoot; a new pose (over 5 cm) still lands at once, and walking follows the ground as before) */
-    if (Math.abs(dyS) < 0.35){ const f0 = tok.footDy, e = f0 == null ? 0 : dyS - f0; tok.footDy = f0 == null || Math.abs(e) > 0.05 ? dyS : f0 + e*(tok.walking ? 0.5 : 0.2); token.position.y += tok.footDy; }
+    if (Math.abs(dyS) < 0.35){ const f0 = tok.footDy, e = f0 == null ? 0 : dyS - f0; tok.footDy = f0 == null || Math.abs(e) > 0.05 || performance.now() < (window.__snapT || 0) ? dyS : f0 + e*(tok.walking ? 0.5 : 0.2); token.position.y += tok.footDy; }   /* (12-20, Cam: 'Tokens legs and feet still tremor while sitting down'. Settled, he is still. But at every cut of a story his height started from the moment before and crept to the new one over the next second, some 18 mm when he sat, and his legs were planted again on every frame of that climb. His limbs already land at once on a cut (__snapT); his height now does too.) */
   }
   if (tok.mo && tok.mo.hProps && tok.mo.hProps.length && !tok.walking){ const dy = token.position.y - tok.mo.pY; if (Math.abs(dy) > 1e-4){ for (const o of tok.mo.hProps) o.position.y += dy; tok.mo.pY = token.position.y; } }   /* what he holds stays in his hand when his body settles onto his feet or his seat (it was left behind at the old height) */
   /* feet never go through the ground: sitting or squatting low outdoors, a sole that would end up under the ground is planted on it instead and the knee folds up and out to make room (cross-legged when he sits, knees high when he squats) */
@@ -5924,6 +5960,7 @@ function startReplayNow(entry, narr){
   const actionMs = Math.max(60000, it.e - it.s - w.ms);
   const ACTION_SEC = narr ? 45 : it.place === 'cliff' ? 46 : 16;   // a moment at the cliff edge plays long enough for the whole run of sundown shots
   DIR.on = true; DIR.shot = null; DIR.lastWalk = null; DIR.sunN = -1; DIR.narrN = 0; DIR.want = null;
+  PRE.k = 3; PRE.end = true; window.__snapT = Math.max(window.__snapT || 0, performance.now() + 250);   // a replayed moment begins settled, whichever way it was started
   Object.assign(RP, {on:true, fading:false, narr:!!narr, cuts, cutI:-1, it, walkSec, walkMs:w.ms, actionMs, ACTION_SEC, t0:performance.now(), entry, ang:Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z), saveCam:camera.position.clone()});
   document.getElementById('diary').classList.remove('open');
   rpBar.querySelector('.rpT').textContent = `Replay · ${new Date(Date.parse(entry.at)).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})} · ${entry.title || ''}`;
@@ -7130,12 +7167,12 @@ function frame(){
   statFrame();
   const arLean = !!window.__arDraw, arMk = arLean ? window.__arMark : null; if (arMk) arMk();   // (while a headset shows the forest: work it never shows is skipped, and each section below is timed for its help card)
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime, now = Date.now();
-  RP_T = RP.on ? replayClock() : null;
+  RP_T = RP.on ? replayClock() : null; PRE.live = 0; if (PRE.k > 0){ PRE.k--; PRE.live = PRE.n; } else if (PRE.end && performance.now() > (window.__snapT || 0)){ PRE.end = false; PRE.live = PRE.n; } if (PRE.live && /[#&]nopre\b/.test(location.hash)) PRE.live = 0;   // (on each of the first three frames of a replayed moment, since the new pose may take a frame or two to arrive, and once more when the cut's landing-at-once is over)
   const T = RP_T ?? now;
   spiritRestore();
   wxStep(T, dt, t);
   if ((RP.on && RP_T != null) || now - (window.__lfhT || 0) > 500){ window.__lfhT = now; lightForHour(); }
-  for (const id in CH) if (id !== ACTIVE){ use(id); tickWorld(T, RP.on); { const a = CH[ACTIVE] && CH[ACTIVE].tok; if (a && tok !== a && tok.pose !== 'sleep'){ const dx = tok.x - a.x, dz = tok.z - a.z, d = Math.hypot(dx, dz); if (d < 0.9){ const ux = d > 0.02 ? dx/d : Math.cos(a.yaw || 0), uz = d > 0.02 ? dz/d : -Math.sin(a.yaw || 0); tok.x = a.x + ux*0.9; tok.z = a.z + uz*0.9; } } }   /* (12-12, Cam: 'why is token in gages shot'. Each is placed from his own day, and when both days put them at the same stone they stood inside one another. The one not being watched is kept half a meter off the one who is, to whichever side he was already on) */ animateToken(dt, t); }
+  for (const id in CH) if (id !== ACTIVE){ use(id); tickWorld(T, RP.on); { const a = CH[ACTIVE] && CH[ACTIVE].tok; if (a && tok !== a && tok.pose !== 'sleep'){ const dx = tok.x - a.x, dz = tok.z - a.z, d = Math.hypot(dx, dz); if (d < 0.9){ const ux = d > 0.02 ? dx/d : Math.cos(a.yaw || 0), uz = d > 0.02 ? dz/d : -Math.sin(a.yaw || 0); tok.x = a.x + ux*0.9; tok.z = a.z + uz*0.9; } } }   /* (12-12, Cam: 'why is token in gages shot'. Each is placed from his own day, and when both days put them at the same stone they stood inside one another. The one not being watched is kept half a meter off the one who is, to whichever side he was already on) */ animPre(dt, t); }
   use(ACTIVE);
   const status = (RP.on ? '<span style="color:var(--accent);font-weight:800">Replay · </span>' : '') + tickWorld(T, RP.on); if (RP.on) try { standOff(); } catch (e) {}
   try { spiritCome(); } catch (e) {}
@@ -7152,7 +7189,7 @@ function frame(){
   updateTreasureVisibility(T);
   if (arMk) arMk('fires, smoke, treasures');
   window.__fireAmt = fs.flame;
-  animateToken(dt, t);
+  animPre(dt, t);
   spiritStep(T, dt);
   if (arMk) arMk('moving the one in view');
   gageFace(T, t); tokenFace(T, t); wxLeaves(dt, T);
@@ -7384,7 +7421,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-19 d'; window.__BUILD = BUILD;
+const BUILD = '2026-12-20 a'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
