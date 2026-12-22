@@ -277,3 +277,9 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
 - Token's closed eyes: EyeRim hidden while lids are shut; lid normals blended 68% toward the head's radial normal.
 - Tremor after cuts: footDy lands at once inside window.__snapT; startReplayNow opens a 250 ms snap window and arms PRE (animPre): the pose is run 60 extra eased turns on each of the first three frames and once when the window ends, and legs keep easing through the window (__legEaseT). Measured with /home/claude/test_trem10.py (leg travel in first 50 frames: 276 -> 54 over 32 moments). #nopre turns it off.
 - Daily sync: functions/api/world/merge.js (X-Forest-Sync, public docs only, never removes) + scheduled task trig_017GMrdQ3pBgqm5DmPcYGW3H at 5:13 AM Central. The task's prompt holds the sync key; never copy it into the repo.
+
+## Dec 21
+- Gage's fire light 0.25x (GFIRE.light), standing storm lanterns LAN_G halved, Token's lamp light LAN_K 0.25 (LAN_K drives ONLY Token's lamp) and its paper glow 1.35*k. Token's lamp casts shadows (orbShadow: point shadow 512, 8 m, every third frame, off in the headset; #noorbshadow).
+- Narration light: lightClock changes the light only when the shot changes (a spoken hour waits for the cut); cutGrab makes a plain cut, not a dissolve, when dayAmt differs across it; KICK/KEY/ORB.k land at once inside __snapT.
+- Low-sun grade (lowSky) cut to 10% within 5 m. Did NOT fix Cam's "filled in / ground brighter than characters" low-sun shot: a daytime bounce light on the subject was tried and made almost no visible difference (removed). Open.
+- Test harness rebuilt after a workspace reset: /home/claude/harness.py (opens index.html#dev with forestWelcomed set), t_base.py, t_lamp.py. Not in the repo.

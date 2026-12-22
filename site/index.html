@@ -692,7 +692,7 @@ const post = new THREE.ShaderMaterial({
       c *= mix(vec3(1.), dk*wm, dusk); }   // sundown at the edge: what the low sun doesn't reach goes to a deep warm wash (figures read as shapes against the sky), what it does reach glows orange
     /* (12-18, Cam, of pale cream trunks standing in front of an orange and violet sky at 4:46 PM: 'the background geo objects needs to blend in better with the sky'. This sky-light grade came on only for the last of dusk (duskAir), a good while after the sky had turned.
        It now comes on with the low sun itself (lowSky: the low-sun grade todK, or dusk, whichever is more), so shaded sides take the sky's hue and drop in value as soon as the sky is colored; and looking toward the sun things are darker still (against), as they are against any bright sky. */
-    float lowSky = max(duskAir, min(1., todK*1.15)*mix(0.4, 1., smoothstep(4., 22., d0)));
+    float lowNear = smoothstep(5., 26., d0); float lowSky = max(duskAir*mix(0.5, 1., lowNear), min(1., todK*1.15)*mix(0.1, 1., lowNear));   /* (12-21, Cam, of a low-sun shot at Token's fire: 'everything looks very filled in. The background shows depth but the center area (most important) is hard to see, why is the ground brighter than the foreground characters?' This grade was mine (12-18, to seat the far trunks in the sky) and at 40% it still grayed him and the stones a few meters from the lens, while the warm ground is exempt from it and stayed bright. It is now a tenth within 5 m (a half at dusk) and full only by 26 m: the middle of the picture keeps its own light and contrast, the background still sits in the sky.) */
     lowSky *= 1. - 0.85*smoothstep(0.03, 0.16, col.r - max(col.g*0.86, col.b));   /* what a fire or a lantern lights keeps its warmth and its brightness: the grade took firelit stone, skin and wood down into the same violet as everything else */   /* (near things keep most of their own light and their pencil: the grade is at 40% within 4 m and full by 22 m, since it is the background that has to sit in the sky) */
     if (lowSky > 0.001){ // dusk: the light left is the sky's, so surfaces take the horizon's hue in the direction they're seen (warm toward the sun, violet away), the shaded sides drop toward it and the lit ones keep their brightness; the pencil goes on after, so detail stays
       SKY_FLAT = 1.; vec3 hz2 = skyColor(normalize(vec3(dir.x, 0.35, dir.z))); SKY_FLAT = 0.;   /* shade is lit by the open sky above, which at dusk is the blue-violet part, not the peach band at the horizon */ float hm = max(hz2.r, max(hz2.g, hz2.b)); vec3 tint = hm > 1e-3 ? hz2/hm : vec3(1.);
@@ -2372,7 +2372,7 @@ function placeTokLanterns(){ const rc = new THREE.Raycaster(); rc.layers.set(0);
 const KICK = new THREE.PointLight(0xffb060, 0, 6.5, 1.5); scene.add(KICK); let KICK_AT = '';   /* one light, shared: the second-nearest lamp or fire to whoever is being watched, so there is a warm edge from another side as well as the key */
 function kickStep(c, sx, sz, nightK){ const key = c ? c.x.toFixed(2) + ',' + c.z.toFixed(2) : '';
   if (key !== KICK_AT){ KICK.intensity *= 0.8; if (KICK.intensity < 0.04){ KICK.intensity = 0; KICK_AT = key; if (c) KICK.position.set(c.x, c.y + 0.12, c.z); } return; }
-  if (!c){ KICK.intensity = 0; return; } const d = Math.hypot(c.x - sx, c.z - sz), want = nightK*c.k*1.7/(1 + 0.1*d*d); KICK.intensity += (want - KICK.intensity)*0.08; }
+  if (!c){ KICK.intensity = 0; return; } const d = Math.hypot(c.x - sx, c.z - sz), want = nightK*c.k*1.7/(1 + 0.1*d*d); KICK.intensity += (want - KICK.intensity)*(performance.now() < (window.__snapT || 0) ? 1 : 0.08); }
 const CARRY = {on:0, low:0, T:0, p:new THREE.Vector3(), light:new THREE.PointLight(0xffa64a, 0, 7.5, 1.3), glow:new THREE.MeshBasicMaterial({color:0xffd9a0})}, LAN_Q = new THREE.Quaternion(); scene.add(CARRY.light);   // the lantern he carries away from camp
 function placeLanterns(){
   for (const [i, L] of LANTERN_SPOTS.entries()){
@@ -2390,7 +2390,7 @@ const SLATE_GLOWS = [0, 1].map(() => { const L = new THREE.SpotLight(0x9fd8ff, 0
 function pinLight(L, host){ const lp = L.position.clone(), tp = L.target ? L.target.position.clone() : null; scene.add(L); if (tp) scene.add(L.target); PINS.push({L, host, lp, tp}); }
 function pinStep(){ for (const p of PINS){ let on = true; for (let o = p.host; o; o = o.parent){ if (!o.visible){ on = false; break; } if (o === scene) break; if (!o.parent) on = false; }
     if (!on){ p.L.intensity = 0; continue; } p.host.updateWorldMatrix(true, false); p.L.position.copy(p.lp).applyMatrix4(p.host.matrixWorld); if (p.tp) p.L.target.position.copy(p.tp).applyMatrix4(p.host.matrixWorld); } }
-const LAN_G = 0.5*0.67;   /* (12-09, later, Cam: "reduce the ground lanterns by 33%": the storm lanterns that stand on the ground, at Gage's camp and round Token's tree, give a third less again) */
+const LAN_G = 0.5*0.67*0.5;   /* (12-21, Cam: 'Gage's fire light source is too strong... Decrease the lantern lights by the same scale': the standing storm lanterns are halved with his fire. My first pass that evening halved only LAN_K, which drives nothing but Token's carried lamp.) */   /* (12-09, later, Cam: "reduce the ground lanterns by 33%": the storm lanterns that stand on the ground, at Gage's camp and round Token's tree, give a third less again) */
 const LAN_K = 0.25;   /* (12-21, Cam: 'Gage's fire light source is too strong, it's blowing out the dramatic effect of a night camp fire shot. Decrease the lantern lights by the same scale': his fire's light is halved again (see GFIRE.light) and so is every lantern's, 0.5 -> 0.25) */ /* (12-09, Cam: "reduce the light intensity of the lanterns by 50%": every lantern, standing, hung or carried, gives half the light it did, on screens and in the headset alike; fires, the desk lamp and the bedside lamp are as they were) */
 /* (12-18, Cam, of the lamp the picture-maker gave Token, a glowing woven ball in a rope net hung from a stick: 'love how token's lamp he's holding comes out in the image gens. can you have the real-time world mimic that asset pls.
    at night have it glow. he doesn't always need to be holding it. I'd assume it would usually be wherever he is when it starts getting dark and he parks it somewhere in his home during daylight'.)
@@ -2450,6 +2450,10 @@ function orbBuild(){ const g = new THREE.Group(), r = ORB.r, cv = document.creat
    - The lamp used to shrink away and grow back whenever its place changed by more than 2.5 m, which is every cut of a replay. It is now simply there, full size, and its glow is set at once too.
    - Where he sets it down is tested for clear ground (nothing standing on it: a log, a stone, the fire ring), trying both sides of him and behind before it gives up.
    - More glow: see ORB.mat (the paper's own light; the light it throws is unchanged).) */
+/* The lamp's shadows: a point light's shadow is six views of the forest round it, so it is kept small (512, 8 m) and drawn again only on every third frame, and only while the lamp is lit; never in the headset. */
+function orbShadow(k){ const L = ORB.light, want = !window.__inHeadset && !/[#&]noorbshadow\b/.test(location.hash);
+  if (L.castShadow !== want){ L.castShadow = want; if (want){ L.shadow.mapSize.set(512, 512); L.shadow.camera.near = 0.06; L.shadow.camera.far = 8; L.shadow.bias = -0.006; L.shadow.normalBias = 0.03; L.shadow.radius = 2; L.shadow.autoUpdate = false; } }
+  if (want){ ORB.sf = (ORB.sf || 0) + 1; L.shadow.needsUpdate = k > 0.03 && ORB.g.visible && ORB.sf % 3 === 0; } }
 function orbClear(x, z){ if (!ORB.rc){ ORB.rc = new THREE.Raycaster(); ORB.rc.layers.set(0); } const rc = ORB.rc; try { rc.set(new THREE.Vector3(x, G(x, z) + 1.1, z), new THREE.Vector3(0, -1, 0)); rc.far = 1.4; const own = o => { for (let q = o; q; q = q.parent) if (q === ORB.g) return true; return false; };
     const h = rc.intersectObjects(scene.children, true).find(q => q.object.isMesh && q.object.visible && q.object !== ORB.pool && !own(q.object)); return !h || Math.abs(h.point.y - G(x, z)) < 0.05; } catch (e) { return false; } }
 function orbFree(x, z){ const d = ORB.r; return !isInside(x, z) && [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].every(q => orbClear(x + q[0], z + q[1])); }
@@ -2470,8 +2474,8 @@ function orbStep(t, nightK){ const c = CH.token; if (!c || !c.group || !c.parts 
   if (far){ ORB.at.set(tx, ty, tz); ORB.mode = mode; ORB.sc = 1; ORB.k = null; }
   else { ORB.mode = mode; ORB.sc = 1; if (mode === 'hand') ORB.at.set(tx, ty, tz); else ORB.at.lerp(new THREE.Vector3(tx, ty, tz), 0.16); }
   const g = ORB.g; g.position.copy(ORB.at); g.rotation.y = ry; g.scale.setScalar(Math.max(0.001, ORB.sc)); g.visible = ORB.sc > 0.02;
-  const low = tk.pose === 'sleep' && !tk.walking ? 0.3 : 1, want = Math.min(1, nightK*1.25)*low; if (ORB.k == null || isNaN(ORB.k)) ORB.k = want; ORB.k += (want - ORB.k)*0.05; const k = ORB.k*(0.96 + 0.04*Math.sin(t*1.7)*Math.sin(t*0.9 + 1.1));
-  ORB.mat.emissiveIntensity = 2.7*k;   /* straw by day; at night a deep amber, kept under white so the weave still shows through the glow */ ORB.light.position.set(ORB.at.x, ORB.at.y + r*ORB.sc, ORB.at.z); ORB.light.intensity = LAN_K*4.2*k*ORB.sc;
+  const low = tk.pose === 'sleep' && !tk.walking ? 0.3 : 1, want = Math.min(1, nightK*1.25)*low; if (ORB.k == null || isNaN(ORB.k) || performance.now() < (window.__snapT || 0)) ORB.k = want; ORB.k += (want - ORB.k)*0.05; const k = ORB.k*(0.96 + 0.04*Math.sin(t*1.7)*Math.sin(t*0.9 + 1.1));
+  ORB.mat.emissiveIntensity = 1.35*k;   /* (12-21, Cam: 'Tokens lantern is way too bright, decrease intensity by 50%, it should also cast shadows': the paper's own light is halved here, the light it throws was halved the same evening with every lantern's (LAN_K), and it casts shadows now: see orbShadow) */   /* straw by day; at night a deep amber, kept under white so the weave still shows through the glow */ ORB.light.position.set(ORB.at.x, ORB.at.y + r*ORB.sc, ORB.at.z); ORB.light.intensity = LAN_K*4.2*k*ORB.sc; orbShadow(k);
   ORB.pool.position.set(ORB.at.x, G(ORB.at.x, ORB.at.z) + 0.02, ORB.at.z); ORB.pool.material.opacity = 0.5*k*ORB.sc*(1 - Math.min(1, Math.max(0, ORB.at.y - G(ORB.at.x, ORB.at.z))/0.8)); }
 function stageLights(t, nightK){
   pinStep(); try { orbStep(t, nightK); } catch (e) { if (!ORB.err){ ORB.err = 1; console.warn('orb', e); } }
@@ -2497,11 +2501,11 @@ function stageLights(t, nightK){
   { let sec = null, sd = 7; for (const c of cands){ if (c === best) continue; const d = Math.hypot(c.x - sx, c.z - sz) / c.k; if (d < sd && Math.hypot(c.x - best.x, c.z - best.z) > 0.8){ sd = d; sec = c; } } kickStep(best && bd <= 6 ? sec : null, sx, sz, nightK); }
   if (!best || bd > 6){ // no practical nearby: key from the moon side, cool and soft
     const mv = sunDir.clone(); KEY.position.set(sx + mv.x*4, sy + Math.max(1.6, mv.y*4), sz + mv.z*4); KEY.target.position.set(sx, sy, sz);
-    KEY.color.setRGB(0.55, 0.68, 1.0); const want = nightK*(9 + 9*post.uniforms.moonVis.value); KEY.intensity += (want - KEY.intensity)*0.08; return; }
+    KEY.color.setRGB(0.55, 0.68, 1.0); const want = nightK*(9 + 9*post.uniforms.moonVis.value); KEY.intensity += (want - KEY.intensity)*(performance.now() < (window.__snapT || 0) ? 1 : 0.08); return; }
   const dx = sx - best.x, dz = sz - best.z, L = Math.hypot(dx, dz) || 1;
   KEY.position.set(best.x - dx/L*0.4, Math.max(best.y, sy - 0.1) + 0.25, best.z - dz/L*0.4); KEY.target.position.set(sx, sy, sz);
   KEY.color.setHex(best.c); const want = Math.min(KEYMAX, nightK * best.k * KEYMAX / (1 + 0.25*L*L));   // the practical is the key: warm, from one side, the way a lamp reads on film
-  KEY.intensity += (want - KEY.intensity)*0.08;
+  KEY.intensity += (want - KEY.intensity)*(performance.now() < (window.__snapT || 0) ? 1 : 0.08);
 }
 /* ---- Token's desk: measured stool/table tops, and an oil lamp on the table (the key light for his reading scenes) ---- */
 const DESK = {top:null, stoolTop:null, lampObj:null, placed:false, on:0, shadow:false,
@@ -5927,8 +5931,9 @@ function cutGrab(){ // while a story is being told, keep a copy of the picture a
   try { const c = renderer.domElement, sc = Math.min(0.6, 960/Math.max(1, c.width, c.height)), w = Math.max(2, Math.round(c.width*sc)), hh = Math.max(2, Math.round(c.height*sc)); if (h.width !== w || h.height !== hh){ h.width = w; h.height = hh; }
     h.getContext('2d').drawImage(c, 0, 0, w, hh); ok = true; } catch (e) {}
   if (!ok){ P.fn(); cutSnap(3, 90); return; }
-  const tok = ++CUTS.hTok; CUTS.frozen = true; CUTS.fzAt = performance.now(); h.style.transition = 'none'; h.style.opacity = '1'; P.fn();
-  cutSnap(3, 140, () => { if (CUTS.hTok !== tok) return; h.style.transition = 'opacity .85s ease-in-out'; h.style.opacity = '0'; setTimeout(() => { if (CUTS.hTok === tok) CUTS.frozen = false; }, 900); }); }
+  const tok = ++CUTS.hTok, day0 = dayAmt, west0 = SUNW.x < 0; CUTS.frozen = true; CUTS.fzAt = performance.now(); h.style.transition = 'none'; h.style.opacity = '1'; P.fn();
+  cutSnap(3, 140, () => { if (CUTS.hTok !== tok) return; const hard = Math.abs(dayAmt - day0) > 0.08 || (dayAmt > 0.5 && (SUNW.x < 0) !== west0 && window.__todK && window.__todK.kLow > 0.4);   /* (12-21: when the hour's light differs across the cut, day to night or morning to evening, there is no dissolve: a cross-fade between the two is exactly the quick slide from light to dark that must not be seen) */
+    h.style.transition = hard ? 'none' : 'opacity .85s ease-in-out'; h.style.opacity = '0'; setTimeout(() => { if (CUTS.hTok === tok) CUTS.frozen = false; }, hard ? 30 : 900); }); }
 function cutTo(kind, fn){ const B = document.getElementById('cutBlack'), H = document.getElementById('cutHold'); CUTS.last = performance.now();
   if (CUTS.pend){ clearTimeout(CUTS.pend.to); CUTS.pend = null; }   // a newer change replaces one still waiting for its frame
   if (kind === 'dissolve' && !H) kind = 'cut';
@@ -7034,7 +7039,7 @@ post.uniforms.tStars.value = rtS.texture; window.__rtS = rtS; resize();
    A move that spans hours, or a line that names the hour ("at dusk"), used to slide or jump the sun in the middle of a shot. */
 function lightClock(){ const want = skyDate(); if (RP_T == null){ RP.lt = null; return want; }
   const key = window.__arDraw ? 'ar' + (window.__arCut || 0) : (DIR.on && DIR.shot) ? DIR.shot : RP.it;
-  if (RP.lt == null || RP.ltKey !== key || RP.ltSky !== window.__skyKey){ RP.lt = want; RP.ltKey = key; RP.ltSky = window.__skyKey; } return RP.lt; }   /* (12-12, Cam: 'When it says at sundown, the env should look like dusk not night'. The light's hour was fixed per shot, and a sentence in the same moment as the one before it does not always cut, so the narrator could say 'at sundown' over a night that stayed. The light now takes a spoken hour the moment it is spoken) */
+  if (RP.lt == null || RP.ltKey !== key){ RP.lt = want; RP.ltKey = key; RP.ltSky = window.__skyKey; } return RP.lt; }   /* (12-21, Cam: 'when it mentions the time of day changing, the visual sky and lighting quickly and unnaturally go from say, light to dark. This cannot happen. Don't worry about showing the transitions from day to night.' The light no longer changes on a shot that is on screen, for any reason: a spoken hour takes effect on the next angle (the director is already told to cut at once), and see cutGrab for the dissolves) */   /* (12-12, Cam: 'When it says at sundown, the env should look like dusk not night'. The light's hour was fixed per shot, and a sentence in the same moment as the one before it does not always cut, so the narrator could say 'at sundown' over a night that stayed. The light now takes a spoken hour the moment it is spoken) */
 window.__lightClock = () => [RP_T, RP.lt, DIR.shot && DIR.shot.kind, RP.on];
 function hourNow(){ if (RP_T != null){ const d = new Date(lightClock()); return d.getHours() + d.getMinutes()/60; } return window.__hour ?? (new Date().getHours() + new Date().getMinutes()/60); }
 function lightForHour(){
@@ -7421,7 +7426,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-21 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-21 b'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
