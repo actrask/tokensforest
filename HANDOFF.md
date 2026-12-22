@@ -283,3 +283,8 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
 - Narration light: lightClock changes the light only when the shot changes (a spoken hour waits for the cut); cutGrab makes a plain cut, not a dissolve, when dayAmt differs across it; KICK/KEY/ORB.k land at once inside __snapT.
 - Low-sun grade (lowSky) cut to 10% within 5 m. Did NOT fix Cam's "filled in / ground brighter than characters" low-sun shot: a daytime bounce light on the subject was tried and made almost no visible difference (removed). Open.
 - Test harness rebuilt after a workspace reset: /home/claude/harness.py (opens index.html#dev with forestWelcomed set), t_base.py, t_lamp.py. Not in the repo.
+
+## Dec 21, late: headset 7.4 (stutter while Gage answers)
+- Cam: screen stutters and shakes while Gage comes up with his answer. Unmeasured suspect: Kokoro on WebGPU sharing the chip with the picture (site has no COOP/COEP, so the wasm path is single-threaded).
+- ar.js 7.4: `voiceWatch` times frames while a reply is voiced vs at rest; `voiceDone` logs to `A.talk.jankLog` and localStorage `voiceJank`; if dev is webgpu and frames collapse (avg > 1.35x rest, or > 12% late) it sets localStorage `voiceDev = 'wasm'` and restarts the voice worker on the processor. `voiceDev = 'webgpu'` forces it back.
+- NOT verified on the headset. USB bridge: restarting it replays all of cmd.txt (its done-list is in memory), so empty cmd.txt before starting it (old list saved as cmd.old.txt). The bridge only talks to a tokensforest.com tab; `js/mon.js` reads frame timings and the jank log. OPEN did not create a tab with the headset off the head.
