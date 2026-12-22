@@ -42,6 +42,14 @@ function context(w, who) {
   if (who === 'token') { const tr = ((d['world/treasures'] || {}).items || []).slice(-6).map(p => `${p.name}: ${String(p.story || '').slice(0, 160)}`); if (tr.length) lines.push('Things you keep:\n- ' + tr.join('\n- ')); if (Array.isArray(s.hobbies) && s.hobbies.length) lines.push('Things you like doing: ' + s.hobbies.slice(0, 8).join(', ') + '.'); }
   else { const pr = ((d['gage/projects'] || {}).items || []).slice(0, 5).map(p => `${p.name} (${p.status}, ${p.progress}%): ${String(p.notes || '').slice(0, 200)}`);
   if (pr.length) lines.push('Your projects:\n- ' + pr.join('\n- ')); }
+  /* (12-21, Cam, in the headset: 'I just talked with gage in vr mode, he didn't know what i was talking about with the pin hole camera'. He was told what he is doing, his mood, his threads and his projects, but never what he owns or the pictures he has taken:
+     those live in the gifts list and the photo records. Both are given to him now, for either character.) */
+  { const mine = ((d['world/gifts'] || {}).items || []).filter(g => g && g.takenAt && (g.to || 'token') === who), seen = new Set(), own = [];
+    for (const g of mine.slice().reverse()){ const k = String(g.kind || ''); if (!k || seen.has(k) || /^(bundle|oilcan)$/.test(k)) continue; seen.add(k);
+      own.push(String(g.what || k).replace(/,? ?(left |laid |standing |leaning |lying )?(across the top of |against |beside |in |on |at )?the (basket at the )?visitor stump( top)?( beside the basket)?( with a spade laid beside it)?/gi, '').replace(/ (left )?(in|beside) the basket/gi, '').replace(/^(a |an )?(.*?) for (Token|Gage): /i, '$2: ').slice(0, 150)); if (own.length >= 22) break; }
+    if (own.length) lines.push('Things your maker has given you, which are yours and which you know well:\n- ' + own.reverse().join('\n- '));
+    const ph = ((d[who === 'token' ? 'world/photos' : 'gage/photos'] || {}).items || []).slice(-8).map(x => `${String(x.at || '').slice(0, 10)}: ${x.caption || 'no caption'}${x.blur ? ' (it came out smeared)' : ''}`);
+    if (seen.has('camera')) lines.push('Your pinhole camera is a small wooden box with a pin-sized hole and a sliding shutter; you set it on something still, open the shutter and count. ' + (ph.length ? 'Pictures you have taken with it:\n- ' + ph.join('\n- ') : 'You have not taken a picture with it yet.') + (s.sheets != null ? `\nSheets left in it: ${s.sheets}.` : '')); }
   return { text: lines.join('\n'), asleep };
 }
 async function hear(env, buf) {
