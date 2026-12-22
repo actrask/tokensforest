@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.3';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.4';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -811,15 +811,31 @@
   function talkInit(){
     if (A.talk || !adminKey()) return; var T = A.talk = {state:'idle', cap:'', capUntil:0, say:0, lvl:0};
     try { T.ctx = A.preCtx || new (window.AudioContext || window.webkitAudioContext)(); A.preCtx = null; T.ctx.resume(); } catch (e) { A.talk = null; return; }
-    var src = "import {KokoroTTS} from '" + KOKORO + "'; let tts = null, dev = 'wasm';" +
+    voiceStart(T); micStart(T);
+  }
+  /* (7.4, Cam: 'when I talk to Gage, the screen stutters and shakes as he's coming up with his answer'.) His voice is made on the headset. On the graphics chip (WebGPU) that work shares the chip
+     with the picture. voiceWatch times the frames while a reply is being voiced against the frames at rest; if they collapse, the voice moves to the processor (voiceDev = 'wasm', remembered) and stays there.
+     localStorage voiceDev = 'webgpu' forces it back; the last timings are kept in localStorage voiceJank. */
+  function voicePref(){ try { return localStorage.getItem('voiceDev') || ''; } catch (e) { return ''; } }
+  function voiceStart(T, pref){ pref = pref || voicePref(); try { if (T.w) T.w.terminate(); } catch (e) {} T.w = null; T.voiceReady = false; T.voiceDev = null;
+    var src = "import {KokoroTTS} from '" + KOKORO + "'; let tts = null, dev = 'wasm'; const PREF = '" + (pref === 'wasm' ? 'wasm' : '') + "';" +
       "const M = 'onnx-community/Kokoro-82M-v1.0-ONNX', warm = m => Promise.race([m.generate('Hm.', {voice:'am_fenrir'}), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 15000))]);" +
-      "const ready = (async () => { if (self.navigator && navigator.gpu){ try { const a = await navigator.gpu.requestAdapter(); if (a){ const m = await KokoroTTS.from_pretrained(M, {dtype:'fp32', device:'webgpu'}); const t0 = performance.now(); await warm(m); tts = m; dev = 'webgpu'; postMessage({ready:true, dev, warmMs:performance.now() - t0}); return; } } catch (e) {} }" +
+      "const ready = (async () => { if (PREF !== 'wasm' && self.navigator && navigator.gpu){ try { const a = await navigator.gpu.requestAdapter(); if (a){ const m = await KokoroTTS.from_pretrained(M, {dtype:'fp32', device:'webgpu'}); const t0 = performance.now(); await warm(m); tts = m; dev = 'webgpu'; postMessage({ready:true, dev, warmMs:performance.now() - t0}); return; } } catch (e) {} }" +
       " const m = await KokoroTTS.from_pretrained(M, {dtype:'q8', device:'wasm'}); const t0 = performance.now(); await m.generate('Hm.', {voice:'am_fenrir'}); tts = m; postMessage({ready:true, dev, warmMs:performance.now() - t0}); })().catch(e => postMessage({error:String((e && e.message) || e)}));" +
       "onmessage = async e => { const d = e.data; try { await ready; const t0 = performance.now(); const r = await tts.generate(d.text, {voice:d.voice, speed:d.speed || 1}); postMessage({id:d.id, part:d.part, last:d.last, audio:r.audio, rate:r.sampling_rate, ms:performance.now() - t0, dev}, [r.audio.buffer]); } catch (err) { postMessage({id:d.id, part:d.part, last:d.last, error:String((err && err.message) || err)}); } };";
     try { T.w = new Worker(URL.createObjectURL(new Blob([src], {type:'text/javascript'})), {type:'module'});
       T.w.onmessage = function(e){ var d = e.data; if (d.ready){ T.voiceReady = true; T.voiceDev = d.dev; T.warmMs = d.warmMs; return; } if (d.error && !d.id){ T.voiceErr = d.error; return; }
-        if (d.id !== T.say) return; if (d.error){ if (d.last){ T.state = T.src ? T.state : 'idle'; } if (!d.part) caption('(no voice: ' + d.error.slice(0, 60) + ') ' + T.reply, 9000); return; } T.voiceMs = d.ms; speak(d); }; }
+        if (d.id !== T.say) return; if (d.error){ if (d.last){ T.state = T.src ? T.state : 'idle'; } if (d.last) voiceDone(T); if (!d.part) caption('(no voice: ' + d.error.slice(0, 60) + ') ' + T.reply, 9000); return; } T.voiceMs = d.ms; if (d.last) voiceDone(T); speak(d); }; }
     catch (e) { T.voiceErr = String(e); }
+  }
+  function voiceWatch(dt){ var T = A.talk; if (!T || !(dt > 0) || dt > 1000) return; var J = T.jk || (T.jk = {bn:0, bs:0, base:14, sn:0, ss:0, so:0, sm:0});
+    if (T.synth){ J.sn++; J.ss += dt; if (dt > J.sm) J.sm = dt; if (dt > J.base*1.8 + 2) J.so++; }
+    else if (T.state === 'idle'){ J.bn++; J.bs += dt; if (J.bn > 240){ J.bn *= 0.5; J.bs *= 0.5; } if (J.bn > 30) J.base = J.bs/J.bn; } }
+  function voiceDone(T){ if (!T.synth) return; T.synth = false; var J = T.jk; if (!J || J.sn < 20){ if (J){ J.sn = 0; J.ss = 0; J.so = 0; J.sm = 0; } return; }
+    var r = {dev:T.voiceDev, base:+J.base.toFixed(1), avg:+(J.ss/J.sn).toFixed(1), max:Math.round(J.sm), late:+(J.so/J.sn).toFixed(2), n:J.sn, ms:Math.round(T.voiceMs || 0), at:Date.now()}; J.sn = 0; J.ss = 0; J.so = 0; J.sm = 0;
+    T.jank = r; (T.jankLog = T.jankLog || []).push(r); if (T.jankLog.length > 12) T.jankLog.shift(); try { localStorage.setItem('voiceJank', JSON.stringify(T.jankLog)); } catch (e) {}
+    if (r.dev === 'webgpu' && voicePref() !== 'webgpu' && (r.avg > r.base*1.35 || r.late > 0.12)){ try { localStorage.setItem('voiceDev', 'wasm'); } catch (e) {} T.moved = r; voiceStart(T, 'wasm'); } }
+  function micStart(T){
     if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}}).then(function(st){
       if (A.talk !== T){ st.getTracks().forEach(function(t){ t.stop(); }); return; }
       T.mic = st; var s2 = T.ctx.createMediaStreamSource(st), pr = T.ctx.createScriptProcessor(4096, 1, 1), mute = T.ctx.createGain(); mute.gain.value = 0;
@@ -830,7 +846,7 @@
   function talkDown(){ var T = A.talk; if (!T){ if (!adminKey()){ A.pairNote = performance.now(); A.cardOn = true; } return; }   /* (5.21: an unpaired headset says why it cannot talk) */
     T.who = talkWho();
     if (!T.mic){ caption(T.micErr ? 'Gage cannot hear you: ' + T.micErr.slice(0, 50) : 'Gage cannot hear you yet: on the front screen, tap "Let Gage hear you".', 6000); return; }
-    (T.srcs || []).forEach(function(x){ try { x.stop(); } catch (e) {} }); T.srcs = []; T.src = null; T.say++; T.ctx.resume(); T.bufs = []; T.bufN = 0; T.state = 'listening'; caption('…', 60000); }
+    (T.srcs || []).forEach(function(x){ try { x.stop(); } catch (e) {} }); T.srcs = []; T.src = null; T.say++; T.synth = false; T.ctx.resume(); T.bufs = []; T.bufN = 0; T.state = 'listening'; caption('…', 60000); }
   function wav16(bufs, rate){ var n = 0; bufs.forEach(function(b){ n += b.length; }); var all = new Float32Array(n), o = 0; bufs.forEach(function(b){ all.set(b, o); o += b.length; });
     var r = rate/16000, m = Math.floor(n/r), dv = new DataView(new ArrayBuffer(44 + m*2)), ws = function(p, s){ for (var i = 0; i < s.length; i++) dv.setUint8(p + i, s.charCodeAt(i)); };
     ws(0, 'RIFF'); dv.setUint32(4, 36 + m*2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, m*2, true);
@@ -847,7 +863,7 @@
         if (!j.reply){ T.state = 'idle'; caption(j.heard ? '(he did not catch that. It sounded like: ' + String(j.heard).slice(0, 70) + ')' : '(he did not catch that)', j.heard ? 8000 : 4000); return; }
         try { setCmd(T.who, j.do); } catch (e) {}
         T.reply = j.reply; T.asleep = !!j.asleep; caption(T.w && j.heard ? 'You: ' + String(j.heard).slice(0, 120) : j.reply, 30000);   /* (6.8, Cam: 'Why is he being so combative?' He answers what the headset heard, which was never shown. It shows on his card now until he starts to speak) */
-        if (T.w){ var parts = j.reply.match(/[^.!?]+[.!?]*/g) || [j.reply]; parts = parts.map(function(x){ return x.trim(); }).filter(Boolean); T.queueEnd = 0; T.parts = parts.length;
+        if (T.w){ var parts = j.reply.match(/[^.!?]+[.!?]*/g) || [j.reply]; parts = parts.map(function(x){ return x.trim(); }).filter(Boolean); T.queueEnd = 0; T.parts = parts.length; T.synth = true;
           parts.forEach(function(tx, k){ T.w.postMessage({id:id, part:k, last:k === parts.length - 1, text:tx, voice:T.who === 'token' ? tokenVoice() : gageVoice(), speed:(T.who === 'token' ? tokenSpeed() : gageSpeed())*(j.asleep ? 0.9 : 1)}); }); } else { T.state = 'idle'; caption(j.reply, 9000); } }
   /* (6.9, Cam: 'allow him to initiate contact and walk up to my forest spirit location and acknowledge me ... Have him tell me what's on his mind'.) Each frame the page is told where you are (window.__come; spiritCome in index.html walks him over, once a visit, 2.5 s after you arrive, never from his sleep or in a told story).
      He stays while you are within 6 m (8 s of grace) or the two of you are talking, up to 4 minutes after the last words. When he has reached you (ph 'with') he speaks first: /api/talk {greet:true} (owner devices; others get the walk and the lifted hand). */
@@ -896,6 +912,7 @@
     else if ((!A.bake || A.rebake) && !A.grab && now - A.snapAt > 500 && now - A.lastBake > 4000){ if (A.rebake && A.bake){ unbake(); snapshot(); A.rebake = true; A.lastBake = now - 3000; } else { try { bake(); } catch (e) { console.error('[ar] bake', e); A.bake = {meshes:[], hidden:new Map(), mats:new Map(), n:0, tris:0, skipped:0, ms:0}; A.rebake = false; } } }
     else if (A.bake && now - A.lastCheck > 2500){ A.lastCheck = now; drift(); if (!A.grab && cropCheck()){ A.rebake = true; } if (A.rebake){ A.lastBake = Math.min(A.lastBake, now - 1000); } }
     // frame rate, and stepping the detail down if the headset cannot keep up
+    voiceWatch(A.lastNow ? now - A.lastNow : 0);
     A.fpsN++; A.fpsT += A.lastNow ? (now - A.lastNow)/1000 : 0; A.lastNow = now;
     if (A.fpsT > 2){ A.fps = A.fpsN/A.fpsT; A.fpsN = 0; A.fpsT = 0;
       if (A.bake && !A.rebake && !A.grab && now - A.lastBake > 5000){ if (A.fps < 30) A.slow++; else A.slow = 0; if (A.slow >= 2 && A.tier < 2 && !FIX && !A.natOn){ A.tier++; A.slow = 0; A.snap = null; A.rebake = true; } } }
