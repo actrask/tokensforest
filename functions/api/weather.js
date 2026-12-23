@@ -48,7 +48,8 @@ export function build(stations, alerts, model, now) {
   if (tempF == null && typeof cur.temperature_2m === 'number') tempF = cur.temperature_2m; if (windMph == null && typeof cur.wind_speed_10m === 'number') windMph = cur.wind_speed_10m; if (windFromDeg == null && typeof cur.wind_direction_10m === 'number') windFromDeg = cur.wind_direction_10m;
   const mCloud = typeof cur.cloud_cover === 'number' ? cur.cloud_cover / 100 : null; cloud = cloud == null ? (mCloud == null ? 0.3 : mCloud) : Math.max(cloud, (mCloud || 0) * 0.6);
   const mmh = typeof cur.precipitation === 'number' ? cur.precipitation * 4 : 0, cold = tempF != null && tempF <= 33;
-  let rain = Math.max(near.reduce((m, s) => Math.max(m, s.rain), 0), cold ? 0 : c01(mmh / 8) * 0.9), snow = Math.max(near.reduce((m, s) => Math.max(m, s.snow), 0), cold ? c01(mmh / 4) : 0), fog = near.reduce((m, s) => Math.max(m, s.fog), 0);
+  const close = S.filter(s => s.km < 9), mx = (L, k) => L.reduce((m, s) => Math.max(m, s[k]), 0);   // what falls HERE: the closest fields say; the model's rain counts only when none of them reported (a storm 12 km off is pouring on Love Field, not on Kessler)
+  let rain = close.length ? mx(close, 'rain') : (cold ? 0 : c01(mmh / 8) * 0.9), snow = close.length ? mx(close, 'snow') : (cold ? c01(mmh / 4) : 0), fog = mx(close.length ? close : near, 'fog');
   // every sign of a storm, as a place: the nearest one is "the storm"
   const C = [];
   for (const s of S) { if (s.ts) C.push({ km: s.km, bearing: s.bearing, why: s.id + ' thunderstorm' }); else if (s.vcts) C.push({ km: s.km + 6, bearing: s.bearing, why: s.id + ' thunderstorm in the vicinity' });
@@ -85,7 +86,7 @@ export async function liveWeather() {
   return build(stations, alerts, model, now);
 }
 export async function onRequestGet({ request, waitUntil }) {
-  const key = new Request(new URL('/api/weather?v=1', request.url).toString()), cache = caches.default;
+  const key = new Request(new URL('/api/weather?v=2', request.url).toString()), cache = caches.default;
   let hit = await cache.match(key); if (hit) return hit;
   const w = await liveWeather(); if (!w) return json({ error: 'No weather just now.' }, 503);
   const res = new Response(JSON.stringify(w), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60', 'Access-Control-Allow-Origin': '*' } });

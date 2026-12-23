@@ -120,7 +120,7 @@ export async function onRequestPost({ request, env }) {
 
   const raw = env.PHOTO_KV ? await env.PHOTO_KV.get('world:snapshot') : null, w = raw ? JSON.parse(raw) : null;
   try { /* what it is like outside this minute, if the page has asked lately (/api/weather keeps its last answer for a minute): he can speak of the storm on the horizon */
-    const hit = await caches.default.match(new Request(new URL('/api/weather?v=1', request.url).toString())), lw = hit ? await hit.json() : null;
+    const hit = await caches.default.match(new Request(new URL('/api/weather?v=2', request.url).toString())), lw = hit ? await hit.json() : null;
     if (lw && lw.summary && w && w.docs){ const d = w.docs['world/weather'] || (w.docs['world/weather'] = { log: [] }); d.log = (d.log || []).concat([lw]); } } catch (e) {}
   const ctx = context(w, who);
   const order = greet ? null : await command(env, heard); if (order && ctx.asleep) ctx.asleep = false;   // an order wakes him
