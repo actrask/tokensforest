@@ -118,7 +118,11 @@ export async function onRequestPost({ request, env }) {
      Whisper turns quiet or noisy sound into one word or phrase said over and over. Such a hearing is not passed to him or kept: the headset says he did not catch it, and shows what was heard) */
   if (garbled(heard)) return json({ heard: heard.slice(0, 120), reply: '', asleep: false, note: 'garbled' });
 
-  const raw = env.PHOTO_KV ? await env.PHOTO_KV.get('world:snapshot') : null, w = raw ? JSON.parse(raw) : null, ctx = context(w, who);
+  const raw = env.PHOTO_KV ? await env.PHOTO_KV.get('world:snapshot') : null, w = raw ? JSON.parse(raw) : null;
+  try { /* what it is like outside this minute, if the page has asked lately (/api/weather keeps its last answer for a minute): he can speak of the storm on the horizon */
+    const hit = await caches.default.match(new Request(new URL('/api/weather?v=1', request.url).toString())), lw = hit ? await hit.json() : null;
+    if (lw && lw.summary && w && w.docs){ const d = w.docs['world/weather'] || (w.docs['world/weather'] = { log: [] }); d.log = (d.log || []).concat([lw]); } } catch (e) {}
+  const ctx = context(w, who);
   const order = greet ? null : await command(env, heard); if (order && ctx.asleep) ctx.asleep = false;   // an order wakes him
   const key = 'talk:' + visit, log = (env.PHOTO_KV && (await env.PHOTO_KV.get(key, { type: 'json' }))) || { visit, lines: [] };
   const msgs = [{ role: 'system', content: (who === 'token' ? SHEET_TOKEN : SHEET) + '\n\nNOW:\n' + ctx.text + (ctx.asleep ? '\n\nYOU ARE ASLEEP ' + (who === 'token' ? 'in your bed in your tree' : 'under your tarp') + '. The spirit\'s words reach you in your sleep: you stir and mumble a few drowsy, half-sensible words (at most 12), not a real answer, and drift off again.' : '') }];

@@ -530,6 +530,15 @@ const post = new THREE.ShaderMaterial({
   float snowF(vec2 p, float sc, float spd){ vec2 q = p/sc; q.y += time*spd*3.; q.x += sin(q.y*0.35 + time*0.8)*0.4 + time*wxWind*spd*1.5; vec2 i = floor(q), f = fract(q);
     vec2 cc = vec2(hash(i + 3.1), hash(i + 7.7))*0.6 + 0.2; return step(hash(i), 0.45)*(1. - smoothstep(0.09, 0.15, length(f - cc))); }
   float SKY_FLAT = 0.;   /* 1 while the sky's tone is being read for the distance fade: the drifting cloud pattern is left out there, so wisps of cloud live only in the real sky, behind every tree, and never slide across far trunks */
+  uniform vec3 wxStorm, wxStormF;   // an approaching storm: xz = the compass way it stands (world), z = how near (0 far off .. 1 on top of us); its lightning: xz = where in the bank, z = how bright this instant
+  /* (12-22, Cam, watching a thunderstorm come in from the north out of his own window: 'show cloudy thunder and lightning storms as they approach in realtime'.) The storm as a bank standing on its own horizon:
+     a dark base, a paler ragged top that climbs the sky as it nears and spreads to the sides, x = how much of the sky it covers here, y = how far up the bank this point is */
+  vec2 stormBank(vec3 d){ if (wxStorm.z < 0.01) return vec2(0.);
+    vec2 h2 = normalize(d.xz + vec2(1e-5)); float az = dot(h2, wxStorm.xy), side = smoothstep(-0.25 - 0.5*wxStorm.z, 0.75, az);
+    float ang = atan(h2.y, h2.x), rag = noise(vec2(ang*6., 2.7))*0.6 + noise(vec2(ang*17., 9.1) + time*0.004)*0.4;
+    float top = (0.06 + 0.85*wxStorm.z*wxStorm.z + 0.16*wxStorm.z)*(0.7 + 0.5*rag)*side;
+    float cov = 1. - smoothstep(top*0.72 - 0.02, top, d.y + 0.035*noise(d.xz*11. + d.y*7.));
+    return vec2(cov*smoothstep(0., 0.04, top), clamp(d.y/max(top, 0.02), 0., 1.)); }
   vec3 skyColor(vec3 d){
     float sE = sunW.y;
     float dayK = smoothstep(-0.12, 0.22, sE);
@@ -575,6 +584,17 @@ const post = new THREE.ShaderMaterial({
       ovC += vec3(1.,0.9,0.7)*pow(mu, 8.)*0.25*dayK*(1. - wxCloud);
       c = mix(c, ovC, clamp(cov, 0., 1.)) + vec3(0.8,0.85,1.)*wxFlash*0.6;
     }
+    if (wxStorm.z > 0.01){ vec2 sb = stormBank(d);
+      vec3 bDay = mix(vec3(0.23,0.26,0.32), vec3(0.55,0.57,0.61), smoothstep(0.35, 1.0, sb.y)*(0.6 + 0.4*noise(d.xz*9. + 4.)));   // slate underneath, the lit anvil above
+      bDay *= 0.75 + 0.25*smoothstep(0., 0.3, d.y);
+      vec3 bNight = vec3(0.010,0.012,0.020) + vec3(0.035,0.04,0.06)*moonVis*smoothstep(0.5, 1., sb.y);
+      vec3 bc = mix(bNight, bDay, dayK); bc = mix(bc, twiC*mix(0.35, 0.9, smoothstep(0.5, 1., sb.y)), twi*0.55);
+      vec2 h2 = normalize(d.xz + vec2(1e-5)); float inF = smoothstep(0.80, 0.995, dot(h2, wxStormF.xy));   // the stroke lights the cloud from inside, around where it fell
+      float cell = 0.45 + 0.55*noise(d.xz*7. + d.y*5. + 13.);
+      float fk = wxStormF.z*(1. - 0.65*dayK);   // by day a stroke only brightens the cloud a little
+      bc += vec3(0.72,0.78,1.0)*fk*(inF*cell*(1.6 - 0.9*sb.y) + 0.10);
+      c = mix(c, bc, sb.x);
+      c += vec3(0.55,0.6,0.85)*fk*inF*0.10*(1. - sb.x)*smoothstep(0.5, 0., d.y); }
     { // weather out over the water: a bank of cloud standing on the western horizon and a few high streaks above it, lit by the sun (white by day, fire at sundown, slate by night)
       float west = smoothstep(0.2, -0.3, d.x), el = d.y;
       if (west > 0.01 && el > -0.01 && el < 0.85 && SKY_FLAT < 0.5){
@@ -737,7 +757,7 @@ const post = new THREE.ShaderMaterial({
         seaC = mix(seaC, hor*0.97, smoothstep(80., 650., dist)*0.94);   // the air between here and the horizon
         seaC *= 0.95 + 0.05*noise(px*0.8/k);
         c = mix(c, seaC, seaK); } }
-    vec3 skyPx = skyC * (0.95 + 0.05*noise(px*0.9/k)) + texture2D(tStars, vUv).rgb*(1. - 0.97*wxCloud);
+    vec3 skyPx = skyC * (0.95 + 0.05*noise(px*0.9/k)) + texture2D(tStars, vUv).rgb*(1. - 0.97*wxCloud)*(1. - stormBank(dir).x);
     c = mix(c, skyPx, isSky);
     c = mix(c, graphite*0.85, smoothstep(0.045,0.015,lum)*(1.-fogf));
     vec4 pt = texture2D(tPart, vUv);
@@ -771,7 +791,7 @@ const post = new THREE.ShaderMaterial({
 const rtB = new THREE.WebGLRenderTarget(1, 1);
 const rtP = new THREE.WebGLRenderTarget(1, 1);
 post.uniforms.tBloom.value = rtB.texture; post.uniforms.tPart.value = rtP.texture;
-Object.assign(post.uniforms, {wxCloud:{value:0}, wxRain:{value:0}, wxSnow:{value:0}, wxFlash:{value:0}, wxWet:{value:0}, wxFrost:{value:0}, wxCover:{value:0}, wxWind:{value:0}});
+Object.assign(post.uniforms, {wxCloud:{value:0}, wxRain:{value:0}, wxSnow:{value:0}, wxFlash:{value:0}, wxWet:{value:0}, wxFrost:{value:0}, wxCover:{value:0}, wxWind:{value:0}, wxStorm:{value:new THREE.Vector3()}, wxStormF:{value:new THREE.Vector3()}});
 const fx = new THREE.ShaderMaterial({
   uniforms:{tColor:{value:rtC.texture}, tDepth:{value:rtC.depthTexture}, res:{value:new THREE.Vector2()}, sunUV:{value:new THREE.Vector2(0.5,1.2)}, rayAmt:{value:0}, sunCol:{value:new THREE.Color(1,0.85,0.6)}, bloomAmt:{value:0.32}, aspect:{value:1}, lp:{value:[]}, lc:{value:[]}, lr:{value:[]}, projK:{value:1}, nearF:{value:0.2}, farF:{value:140}, haloAmt:{value:1}},
   vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
@@ -5112,7 +5132,14 @@ function fireAll0(T){ const w = WHO; use('token'); let r = fireAt(T); use(w); if
    The forest keeps Dallas, Texas weather for the real date and hour. The hourly world task writes what it is actually like outside to
    world/weather (a short log), and the page shows that; when there is no fresh report it falls back to a seasonal model built on Dallas
    climate normals, deterministic so every viewer sees the same sky. Replays show the weather as it was at that hour. */
-let WX_DOC = null;
+let WX_DOC = null, WX_LIVE = null;
+/* (12-22, Cam: 'My address is ... make that the official weather and show cloudy thunder and lightning storms as they approach in realtime'.) On tokensforest.com the page asks /api/weather every 75 seconds:
+   what the airfields around his neighborhood report and what storms the Weather Service is tracking, as one entry shaped like the brain's. It carries `storm` (which way, how far, moving where) while one is near but not yet here.
+   Claude pages cannot reach other sites: there the same entries arrive in world/weather, written by a scheduled task, marked live. A live entry wins over the brain's hourly note for 40 minutes. */
+const WX_C8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+function wxLivePoll(){ if (!/(^|\.)tokensforest\.(com|pages\.dev)$/.test(location.hostname)) return;
+  const go = () => fetch('/api/weather').then(r => r.ok ? r.json() : null).then(j => { if (j && j.live && j.at){ WX_LIVE = j; WXS.at = 0; } }).catch(() => {});
+  go(); setInterval(() => { if (!document.hidden) go(); }, 75000); }
 const WX_NORM = [[57,37,7],[61,41,7],[69,49,8],[77,56,8],[84,65,9],[92,73,7],[96,77,5],[96,77,5],[89,69,6],[79,58,7],[67,47,7],[58,39,7]];   // Dallas monthly normal high, low (F), wet days
 const WX_THUNDER = [0.15,0.2,0.4,0.5,0.55,0.35,0.25,0.25,0.3,0.35,0.25,0.15];
 const WX_FMT = new Intl.DateTimeFormat('en-US', {timeZone:'America/Chicago', month:'numeric', day:'numeric', hour:'numeric', minute:'numeric', hour12:false});
@@ -5142,12 +5169,16 @@ function wxSeason(T){
 }
 function wxAt(T){
   if (window.__wxForce) return {...wxSeason(T), ...window.__wxForce};
-  const L = WX_DOC?.log; let best = null;
-  if (Array.isArray(L)) for (const e of L){ const a = Date.parse(e?.at); if (!(a <= T)) continue; if (!best || a > best.a) best = {a, e}; }
-  const base = wxSeason(T); if (!best || T - best.a > 3*3600e3) return base;
-  const e = best.e, num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d;
+  const nowT = Date.now(); let e = null;
+  if (WX_LIVE && Math.abs(T - nowT) < 15*60000 && nowT - Date.parse(WX_LIVE.at) < 20*60000) e = WX_LIVE;
+  const base = wxSeason(T);
+  if (!e){ const L = WX_DOC?.log; let best = null, live = null;
+    if (Array.isArray(L)) for (const x of L){ const a = Date.parse(x?.at); if (!(a <= T)) continue; if (!best || a > best.a) best = {a, e:x}; if (x.live && (!live || a > live.a)) live = {a, e:x}; }
+    if (live && T - live.a < 40*60000) best = live;
+    if (!best || T - best.a > 3*3600e3) return base; e = best.e; }
+  const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d, st = e.storm && typeof e.storm.km === 'number' && typeof e.storm.bearing === 'number' ? e.storm : null;
   const W = {cloud:wx01(num(e.cloud, base.cloud)), rain:wx01(num(e.rain, 0)), snow:wx01(num(e.snow, 0)), fog:wx01(num(e.fog, 0)), wind:Math.max(0, num(e.windMph, base.wind)),
-    fromDeg:num(e.windFromDeg, base.fromDeg), tempF:num(e.tempF, base.tempF), thunder:!!e.thunder, frost:wx01(num(e.frost, base.frost))};
+    fromDeg:num(e.windFromDeg, base.fromDeg), tempF:num(e.tempF, base.tempF), thunder:!!e.thunder, frost:wx01(num(e.frost, base.frost)), storm:st, live:!!e.live};
   return W;
 }
 function wxLabel(W, day){
@@ -5156,14 +5187,16 @@ function wxLabel(W, day){
   else if (W.rain > 0.05) s = W.thunder ? 'thunderstorm' : W.rain > 0.6 ? 'heavy rain' : W.rain > 0.25 ? 'rain' : 'drizzle';
   else if (W.fog > 0.35) s = 'fog';
   else if (W.frost > 0.3) s = 'frost';
+  else if (W.thunder) s = 'thunder overhead';
   else s = W.cloud > 0.8 ? 'overcast' : W.cloud > 0.45 ? 'mostly cloudy' : W.cloud > 0.2 ? 'partly cloudy' : (day ? 'sunny' : 'clear');
+  if (W.storm && !W.thunder && W.storm.km < 90) s += ', ' + (W.storm.severe ? 'severe ' : '') + 'storm ' + Math.max(1, Math.round(W.storm.km*0.621)) + ' mi ' + WX_C8[Math.round(W.storm.bearing/45) % 8];
   return (W.wind > 18 ? 'windy, ' : '') + s;
 }
 function wxGround(T){ let wet = 0, cover = 0;
   for (let h=0; h<=12; h++){ const W = wxAt(T - h*3600e3); if (W.rain > 0.05) wet = Math.max(wet, 1 - h/(W.tempF < 50 ? 12 : 7)); if (W.snow > 0.05) cover = Math.max(cover, Math.min(1, W.snow*1.4)*(1 - h/24)); }
   if (cover > 0 && wxAt(T).tempF > 38) cover *= 0.4; return {wet:wx01(wet), cover:wx01(cover)}; }
-const WXS = {cloud:0.2, rain:0, snow:0, fog:0, frost:0, wind:6, windDir:0, tempF:60, wet:0, cover:0, flash:0, thunder:false, label:'', T:-1e15, at:0, nf:0, fs:-99, tgt:null, gnd:{wet:0, cover:0}};
-window.__wx = WXS;
+const WXS = {cloud:0.2, rain:0, snow:0, fog:0, frost:0, wind:6, windDir:0, tempF:60, wet:0, cover:0, flash:0, storm:0, sflash:0, sfs:-99, snf:0, sfb:0, stormB:0, stormKm:0, thunder:false, label:'', T:-1e15, at:0, nf:0, fs:-99, tgt:null, gnd:{wet:0, cover:0}};
+window.__wx = WXS; wxLivePoll();
 function wxStep(T, dt, t){
   const now = Date.now();
   if (!WXS.tgt || Math.abs(T - WXS.T) > 60000 || now - WXS.at > 2000){ const jump = !WXS.tgt || Math.abs(T - WXS.T) > 30*60000;
@@ -5175,8 +5208,15 @@ function wxStep(T, dt, t){
   WXS.wet += (WXS.gnd.wet - WXS.wet)*Math.min(1, dt*0.1); WXS.cover += (WXS.gnd.cover - WXS.cover)*Math.min(1, dt*0.05);
   const toward = (W.fromDeg + 180)*Math.PI/180; WXS.windDir = Math.atan2(Math.cos(toward), Math.sin(toward)); WXS.tempF = W.tempF; WXS.thunder = W.thunder;
   WXS.label = wxLabel(W, dayAmt > 0.5);
-  if (W.thunder && WXS.rain > 0.4 && t > WXS.nf){ WXS.fs = t; WXS.nf = t + 6 + Math.random()*20; (window.__thunderQ ||= []).push(now + 1200 + Math.random()*3500); }
+  if (W.thunder && (WXS.rain > 0.4 || W.live) && t > WXS.nf){ WXS.fs = t; WXS.nf = t + 6 + Math.random()*20; (window.__thunderQ ||= []).push(now + 1200 + Math.random()*3500); }
   const ft = t - WXS.fs; WXS.flash = ft >= 0 && ft < 1.2 ? Math.exp(-ft*9) + (ft > 0.18 ? 0.6*Math.exp(-(ft - 0.18)*10) : 0) : 0;
+  { /* the storm that is coming but not here: its bank on its horizon, strokes inside it every few seconds (more often as it nears), each one's thunder arriving as late and as faint as that far away really is (3 seconds a kilometer; past about 25 km nothing is heard) */
+    const S0 = W.storm && !W.thunder ? W.storm : null, amt = S0 ? wx01(1 - (S0.km - 4)/95) : 0; WXS.storm += (amt - WXS.storm)*Math.min(1, dt*0.25);
+    if (S0){ WXS.stormB = S0.bearing*Math.PI/180; WXS.stormKm = S0.km;
+      if (t > WXS.snf && WXS.storm > 0.03){ WXS.sfs = t; WXS.sfb = WXS.stormB + (Math.random()*2 - 1)*0.5; WXS.sfk = 0.45 + 0.55*Math.random(); WXS.snf = t + 2 + Math.random()*(4 + 26*(1 - amt)*(S0.severe ? 0.6 : 1));
+        if (S0.km < 26){ const q = (window.__thunderQ ||= []); q.push({at:now + (S0.km + Math.random()*3)/0.343*1000, vol:Math.pow(1 - S0.km/26, 1.4)*0.55*WXS.sfk}); q.sort((a, b) => (a.at || a) - (b.at || b)); } } }
+    const sf = t - WXS.sfs; WXS.sflash = sf >= 0 && sf < 1.1 ? (Math.exp(-sf*8) + (sf > 0.14 ? 0.7*Math.exp(-(sf - 0.14)*9) : 0) + (sf > 0.42 ? 0.45*Math.exp(-(sf - 0.42)*12) : 0))*WXS.sfk*Math.min(1, WXS.storm*6) : 0;
+    const out = 1 - roomAmt; post.uniforms.wxStorm.value.set(Math.sin(WXS.stormB), -Math.cos(WXS.stormB), WXS.storm*out); post.uniforms.wxStormF.value.set(Math.sin(WXS.sfb), -Math.cos(WXS.sfb), Math.min(1.2, WXS.sflash)*out); }
   const u = post.uniforms; u.wxCloud.value = WXS.cloud; u.wxRain.value = WXS.rain; u.wxSnow.value = WXS.snow; u.wxFlash.value = Math.min(1, WXS.flash)*(1 - 0.85*roomAmt);
   u.wxWet.value = WXS.wet*(1 - roomAmt); u.wxFrost.value = WXS.frost*(1 - roomAmt); u.wxCover.value = WXS.cover*(1 - roomAmt); u.wxWind.value = Math.min(2, WXS.wind/15);
   if (roomAmt > 0.5){ u.wxRain.value *= 0; u.wxSnow.value *= 0; }
@@ -6356,9 +6396,9 @@ const Sound = (() => {
     (t,p)=>{ tone(B.birds, t, 0.55, 520, 470, 0.05, 'sine', p); tone(B.birds, t+0.7, 0.45, 470, 430, 0.04, 'sine', p); tone(B.birds, t+1.25, 0.45, 470, 430, 0.04, 'sine', p); }, // dove
   ];
   function owl(t, p){ [[0,0.42],[0.62,0.16],[0.84,0.2],[1.55,0.45],[2.25,0.48]].forEach(([o,d]) => tone(B.owl, t+o, d, 310, 285, 0.12, 'sine', p)); }
-  function rumble(t){ const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const a = ctx.createGain(), d = 2.5 + Math.random()*2.5;
-    a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.9, t + 0.08 + Math.random()*0.3); a.gain.exponentialRampToValueAtTime(0.25, t + d*0.4); a.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    s.connect(filt('lowpass', 140 + Math.random()*80, 0.7)).connect(a).connect(pan((Math.random() - 0.5)*0.6)).connect(B.thunder); s.start(t); s.stop(t + d + 0.1); }
+  function rumble(t, vol){ const far = vol != null, v = far ? Math.max(0.02, Math.min(1, vol)) : 1; const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const a = ctx.createGain(), d = (2.5 + Math.random()*2.5)*(far ? 1.6 : 1);   // (far thunder: quieter, duller and longer, with no crack at the front)
+    a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.9*v, t + (far ? 0.6 : 0.08) + Math.random()*0.3); a.gain.exponentialRampToValueAtTime(0.25*v, t + d*0.4); a.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(filt('lowpass', far ? 70 + 60*v : 140 + Math.random()*80, 0.7)).connect(a).connect(pan((Math.random() - 0.5)*0.6)).connect(B.thunder); s.start(t); s.stop(t + d + 0.1); }
   function woodpecker(t, p){ const n = 10+Math.floor(Math.random()*8); for (let i=0;i<n;i++) burst(B.wood, t+i*0.052, 0.025, 1600, 4, 0.5, p); }
   const crickets = [{f:4300,p:-0.7,n:0},{f:4650,p:0.55,n:0},{f:3950,p:0.1,n:0},{f:4500,p:-0.2,n:0}];
   let nBird=0, nOwl=0, nWood=0, nCrack=0, nGust=0, nCreek=0;
@@ -6376,7 +6416,7 @@ const Sound = (() => {
     if (P.night > 0.5 && t > nOwl){ if (nOwl) owl(t+0.1, (Math.random()*2-1)*0.8); nOwl = t + 22 + Math.random()*45; }
     if (P.day > 0.5 && t > nWood){ if (nWood) woodpecker(t+0.1, (Math.random()*2-1)*0.7); nWood = t + 35 + Math.random()*70; }
     if (st.fire > 0.03 && t > nCrack){ burst(B.crackle, t+0.03, 0.015+Math.random()*0.04, 1400+Math.random()*3000, 1.2, 0.2+Math.random()*0.5, (Math.random()-.5)*0.4); nCrack = t + 0.04 + Math.random()*0.35; }
-    if (window.__thunderQ && window.__thunderQ.length && Date.now() >= window.__thunderQ[0]){ window.__thunderQ.shift(); rumble(t + 0.02); }
+    if (window.__thunderQ && window.__thunderQ.length && Date.now() >= (window.__thunderQ[0].at || window.__thunderQ[0])){ const e = window.__thunderQ.shift(); rumble(t + 0.02, e.at ? e.vol : undefined); }
     if (t > nGust){ windG.gain.setTargetAtTime(0.35+Math.random()*0.8, t, 1.5); leavesG.gain.setTargetAtTime(0.08+Math.random()*0.3, t, 1.2); nGust = t + 2 + Math.random()*4; }
     if (window.__surfG && t > (window.__nSurf||0)){ window.__surfG.gain.setTargetAtTime(0.25 + 0.75*Math.pow(Math.random(), 0.5), t, 2.2); window.__nSurf = t + 5 + Math.random()*4; }
     if (t > nCreek){ for (const g of creekMods) g.gain.setTargetAtTime(0.12+Math.random()*0.4, t, 0.05); nCreek = t + 0.06 + Math.random()*0.12; }
@@ -7270,7 +7310,7 @@ function frame(){
       const mk = RIMW.mk; if (mk > 0.01){ RIMW.rimDir.value.lerp(RIMW.mv, 0.85*mk).normalize(); rimCol.lerp(new THREE.Color(1.0, 0.68, 0.36), 0.8*mk); RIMW.rimColor.value.copy(rimCol); TOKEN_MUL.value *= 1 + 0.15*mk; } }
     if ((window.__envT = (window.__envT||0) + dt) > 2){ window.__envT = 0; const mv = post.uniforms.moonVis.value*nightK, ek = Math.round(dayAmt*50) + '|' + Math.round(mv*25);   /* the reflection pictures are repainted (and re-filtered, which is costly) only when the light has actually changed: doing it every two seconds regardless made a regular hitch */
       if (ek !== window.__envKey && !arLean){ window.__envKey = ek; paintGlassEnv(dayAmt, mv); if (window.paintCorneaEnv) window.paintCorneaEnv(dayAmt, mv); } }
-    if (window.__hemiBase != null){ hemi.intensity = window.__hemiBase*(1 - 0.45*cineAmt) + 2.5*WXS.flash; sun.intensity = window.__sunBase*(1 - 0.25*cineAmt); }
+    if (window.__hemiBase != null){ hemi.intensity = window.__hemiBase*(1 - 0.45*cineAmt) + 2.5*WXS.flash + 0.5*WXS.sflash*WXS.storm; sun.intensity = window.__sunBase*(1 - 0.25*cineAmt); }
   }
   if (arMk) arMk('haze, light and sky settings');
   // ---- room mode: camera goes inside the burrow when Token is in there (or when peeking)
@@ -7447,7 +7487,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-22 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-22 b'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
