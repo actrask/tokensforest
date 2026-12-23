@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.4';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.5';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -68,8 +68,8 @@
   }
 
   /* ------------------------------------------------------------------ the button */
-  var btn = null, btnW = null, bar = null, fsb = null;
-  function labelButtons(){ if (btn) btn.innerHTML = 'Tabletop<small>the forest on your table \u00b7 build ' + VER + '</small>'; if (btnW) btnW.innerHTML = 'Into the Forest<small>Gage\u2019s camp in your room, walk around it \u00b7 build ' + VER + '</small>'; }
+  var btn = null, btnW = null, btnM = null, bar = null, fsb = null;
+  function labelButtons(){ if (btn) btn.innerHTML = 'Tabletop<small>the forest on your table \u00b7 build ' + VER + '</small>'; if (btnW) btnW.innerHTML = 'Into the Forest<small>Gage\u2019s camp in your room, walk around it \u00b7 build ' + VER + '</small>'; if (btnM) btnM.innerHTML = 'MAX<small>the full desktop picture in VR, a stress test \u00b7 build ' + VER + '</small>'; }
   function showButton(xr){
     if (bar) return;
     var css = document.createElement('style');
@@ -87,7 +87,8 @@
       btnW.addEventListener('click', function(e){ e.stopPropagation(); start('walk'); });
       btnS = document.createElement('button'); btnS.id = 'arStory'; btnS.type = 'button'; btnS.innerHTML = 'Gage\u2019s day<small>told aloud, you go where he goes \u00b7 build ' + VER + '</small>';
       btnS.addEventListener('click', function(e){ e.stopPropagation(); storyStart(); });
-      labelButtons(); bar.appendChild(btn); bar.appendChild(btnW); bar.appendChild(btnS); }
+      btnM = document.createElement('button'); btnM.id = 'arMax'; btnM.type = 'button'; btnM.addEventListener('click', function(e){ e.stopPropagation(); maxStart(); });
+      labelButtons(); bar.appendChild(btn); bar.appendChild(btnW); bar.appendChild(btnS); bar.appendChild(btnM); }
     document.body.appendChild(bar);
   }
   function say(t){ var b = walk() ? btnW : btn; if (b){ b.innerHTML = t; } }
@@ -965,6 +966,102 @@
     A.info = {calls:r.info.render.calls, tris:r.info.render.triangles};
     return true;
   }
+  /* ------------------------------------------------------------------ MAX (7.5, Cam 12-22: 'I need to feel the ceiling of what this headset can do ... Create a vr headset version selectable from the main page called MAX.
+     First let's stress test it and send the exact copy of the desktop version to work on the quest 3.')
+     A full VR session (no passthrough). Nothing is fused, cut or simplified: the page draws its own whole picture (sun shadows, color, pencil lines, particles, stars, rays, finishing, edge smoothing) once for each eye,
+     see MX in frame() in index.html. You stand at life size where the forest is; the sticks walk and turn.
+       left stick   walk          right stick   left-right turns, up-down raises or lowers you
+       A or X       next level (what is drawn; the card names it)        B or Y   the card on / off
+       stick click  sharpness (the eye pictures at 100 / 85 / 70 / 55 % of the headset's own)        trigger   the other camp
+     Every level's measured frame rate is kept in localStorage maxStats (read over USB). #maxlevel=N #maxres=0.7 start elsewhere. */
+  var M = {on:false, session:null, level:0, res:1, hud:true, yaw:0, lift:0, pos:{x:0, z:0}, btn:{}, stats:{}};
+  var MAXLV = [
+    {n:'Desktop, exact', off:{}},
+    {n:'Tuned: water mirrors once a frame', off:{}, refl1:true},
+    {n:'Tuned + no mirror passes', off:{refl:1}, refl1:true},
+    {n:'Tuned + no pencil lines', off:{normals:1}, refl1:true},
+    {n:'Tuned + no particles, stars, rays', off:{extras:1}, refl1:true},
+    {n:'Tuned + sun shadows held', off:{shadows:1}, refl1:true},
+    {n:'Tuned + no edge smoothing', off:{}, refl1:true, noAA:true},
+    {n:'Color pass only (no finishing)', off:{post:1, normals:1, extras:1}, refl1:true}];
+  var MAXRES = [1, 0.85, 0.7, 0.55];
+  function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
+  function maxNote(){ var k = M.level + '@' + M.res; if (!M.fps) return; M.stats[k] = {level:MAXLV[M.level].n, res:M.res, eye:M.eyeW + 'x' + M.eyeH, fps:+M.fps.toFixed(1), cpu:+(M.cpu || 0).toFixed(1), gpu:A.gpuMs ? +A.gpuMs.toFixed(1) : null, calls:M.calls, tris:M.tris, secs:M.secShow, at:Date.now(), ver:VER};
+    try { localStorage.setItem('maxStats', JSON.stringify(M.stats)); } catch (e) {} }
+  function maxHud(){ var K = M.K, T = K.THREE; if (!M.card){ var c = document.createElement('canvas'); c.width = 640; c.height = 300; var tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
+      var m = new T.Mesh(new T.PlaneGeometry(1, 300/640), new T.MeshBasicMaterial({map:tex, transparent:true, depthTest:false, depthWrite:false, fog:false, toneMapped:false})); m.renderOrder = 999; m.frustumCulled = false; m.userData.arOwn = true; m.name = 'MaxCard'; M.card = {c:c, tex:tex, mesh:m, at:0}; K.scene.add(m); }
+    var g = M.card.c.getContext('2d'), L = MAXLV[M.level]; g.clearRect(0, 0, 640, 300); g.fillStyle = 'rgba(24,20,17,0.82)'; g.fillRect(0, 0, 640, 300); g.fillStyle = '#efe6d6'; g.textBaseline = 'top';
+    g.font = '700 30px system-ui, sans-serif'; g.fillText('MAX  ' + (M.fps ? M.fps.toFixed(0) + ' frames a second' : 'measuring'), 18, 14);
+    g.font = '500 21px system-ui, sans-serif'; g.fillText('Level ' + M.level + ': ' + L.n, 18, 58);
+    g.fillText('each eye ' + M.eyeW + ' x ' + M.eyeH + ' (' + Math.round(M.res*100) + '%)  \u00b7  ' + (M.calls || 0) + ' draws, ' + Math.round((M.tris || 0)/1000) + 'k triangles', 18, 88);
+    g.fillText('processor ' + (M.cpu ? M.cpu.toFixed(1) : '?') + ' ms' + (A.gpuMs ? '  \u00b7  graphics chip ' + A.gpuMs.toFixed(1) + ' ms' : '') + (M.secShow ? '  \u00b7  ' + M.secShow : ''), 18, 118);
+    g.fillStyle = '#c9bda8'; g.font = '500 18px system-ui, sans-serif';
+    g.fillText('A / X  next level      B / Y  hide this card      stick click  sharpness', 18, 166); g.fillText('left stick  walk      right stick  turn, up / down      trigger  other camp', 18, 192);
+    g.fillText('build ' + VER + (M.err ? '  \u00b7  error: ' + M.err.slice(0, 48) : ''), 18, 232); M.card.tex.needsUpdate = true; }
+  function maxInput(dt, head){ var S = M.S, src = M.session.inputSources, hy = M.yaw + head.yaw;
+    for (var i = 0; i < src.length; i++){ var s = src[i], gp = s.gamepad; if (!gp) continue; var ax = gp.axes, x = ax[2] || 0, y = ax[3] || 0, h = s.handedness, bt = gp.buttons, dn = function(k){ return !!(bt[k] && bt[k].pressed); }, edge = function(k){ var id = h + k, p = dn(k), was = M.btn[id]; M.btn[id] = p; return p && !was; };
+      if (Math.abs(x) < 0.15) x = 0; if (Math.abs(y) < 0.15) y = 0;
+      if (h === 'left'){ var sp = 2.2*S*dt, fx = -Math.sin(hy), fz = -Math.cos(hy), rx = Math.cos(hy), rz = -Math.sin(hy); M.pos.x += (fx*-y + rx*x)*sp; M.pos.z += (fz*-y + rz*x)*sp; }
+      else { if (Math.abs(x) > 0.6){ if (!M.flick){ M.flick = true; var d = (x > 0 ? -1 : 1)*Math.PI/6, c0 = Math.cos(M.yaw), s0 = Math.sin(M.yaw), hx = (c0*head.x + s0*head.z)*S, hz = (-s0*head.x + c0*head.z)*S; M.yaw += d; var c1 = Math.cos(M.yaw), s1 = Math.sin(M.yaw); M.pos.x += hx - (c1*head.x + s1*head.z)*S; M.pos.z += hz - (-s1*head.x + c1*head.z)*S; } } else if (Math.abs(x) < 0.3) M.flick = false;
+        M.lift = Math.max(-1, Math.min(40, M.lift - y*2.5*S*dt)); }
+      if (edge(4)){ maxNote(); maxLevel((M.level + 1) % MAXLV.length); }
+      if (edge(5)) M.hud = !M.hud;
+      if (edge(3)){ maxNote(); M.res = MAXRES[(MAXRES.indexOf(M.res) + 1) % MAXRES.length]; M.fN = 0; M.fT = 0; M.since = performance.now(); }
+      if (edge(0)){ var tk = {x:2.2, z:-1.2}, far = Math.hypot(M.pos.x - tk.x, M.pos.z - tk.z) > Math.hypot(M.pos.x - WALK0.x, M.pos.z - WALK0.z) ? tk : WALK0; M.pos.x = far.x + 2.2; M.pos.z = far.z + 2.2; M.yaw = Math.PI/4; M.lift = 0; } } }
+  function maxTick(time, f){
+    if (!M.on || !f) return; var K = M.K, T = K.THREE, r = K.renderer, rt = r.getRenderTarget(), cs = r.xr.getCamera().cameras; if (!rt || !cs || !cs.length) return;
+    var now = performance.now(), dt = M.last ? Math.min(0.1, (now - M.last)/1000) : 0; M.last = now;
+    if (!M.v){ M.v = new T.Vector3(); M.q = new T.Quaternion(); M.qy = new T.Quaternion(); M.Y = new T.Vector3(0, 1, 0); M.e = new T.Euler(0, 0, 0, 'YXZ'); M.hp = new T.Vector3(); M.hq = new T.Quaternion(); }
+    var c0 = cs[0], c1 = cs[cs.length - 1], head = {x:(c0.position.x + c1.position.x)/2, y:(c0.position.y + c1.position.y)/2, z:(c0.position.z + c1.position.z)/2, yaw:M.e.setFromQuaternion(c0.quaternion).y};
+    try { maxInput(dt, head); } catch (e) {}
+    var S = M.S, oy = K.G(M.pos.x, M.pos.z) + M.lift; M.qy.setFromAxisAngle(M.Y, M.yaw);
+    var place = function(p, out){ return out.set(p.x, p.y, p.z).applyQuaternion(M.qy).multiplyScalar(S).add(M.v.set(M.pos.x, oy, M.pos.z)); };
+    var list = []; for (var i = 0; i < cs.length; i++){ (function(c){ var vp = c.viewport, P = c.projectionMatrix.clone(); P.elements[14] *= S; var PI = P.clone().invert(), pos = place(c.position, new T.Vector3()), q = M.qy.clone().multiply(c.quaternion);
+        list.push({x:vp.x, y:vp.y, ow:vp.z, oh:vp.w, w:Math.max(8, Math.round(vp.z*M.res)), h:Math.max(8, Math.round(vp.w*M.res)), p5:P.elements[5], rt:rt,
+          set:function(cam){ cam.position.copy(pos); cam.quaternion.copy(q); cam.scale.set(1, 1, 1); cam.projectionMatrix.copy(P); cam.projectionMatrixInverse.copy(PI); cam.updateMatrixWorld(true); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); }}); })(cs[i]); }
+    var L = MAXLV[M.level]; list.reflOnce = !!L.refl1; list.noAA = !!L.noAA; M.eyeW = list[0].w; M.eyeH = list[0].h;
+    place(head, M.hp); M.hq.copy(M.qy).multiply(c0.quaternion);
+    M.marks = M.marks || {}; var mt = 0, gl = r.getContext(); list.mark = function(label){ var n = performance.now(); if (mt && label.indexOf('eye') !== 0) M.marks[label] = (M.marks[label] || 0) + n - mt; mt = n; };
+    list.end = function(cam){ cam.position.copy(M.hp); cam.quaternion.copy(M.hq); cam.updateMatrixWorld(true); rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height); r.setRenderTarget(rt); };
+    K.camera.position.copy(M.hp); K.camera.quaternion.copy(M.hq); K.camera.updateMatrixWorld(true);   // the page's own logic sees where your head is
+    K.FREE.on = true; K.DIR.on = false;
+    if (M.card){ var m = M.card.mesh; m.visible = M.hud; if (M.hud){ M.v.set(0, -0.32, -1.25).applyQuaternion(M.e.set(0, M.yaw + head.yaw, 0) && M.q.setFromEuler(M.e)).multiplyScalar(S); m.position.copy(M.hp).add(M.v); m.quaternion.copy(M.q); m.scale.setScalar(0.62*S); } }
+    M.list = list; r.info.autoReset = false; r.info.reset(); var t0 = performance.now(), gq = gpuBegin(r);
+    try { K.frame(); } catch (e) { if (!M.err){ M.err = String((e && e.message) || e); console.error('[max] frame', e); window.__ev && window.__ev('max', 'frame error: ' + M.err); } }
+    gpuEnd(r, gq); r.info.autoReset = true; var all = performance.now() - t0; M.cpu = (M.cpu || all)*0.9 + all*0.1; M.calls = r.info.render.calls; M.tris = r.info.render.triangles;
+    M.fN++; M.fT += dt; if (M.fT > 1){ M.fps = M.fN/M.fT; var ks = Object.keys(M.marks).map(function(k){ return [k, M.marks[k]/M.fN]; }).sort(function(a, b){ return b[1] - a[1]; }); M.secShow = ks.slice(0, 3).map(function(k){ return k[0] + ' ' + k[1].toFixed(1); }).join(', '); M.marks = {}; M.fN = 0; M.fT = 0; try { maxHud(); } catch (e) {} if (now - M.since > 4000) maxNote(); }
+  }
+  function maxStart(){
+    var K = window.__arKit; if (!K || A.on || A.session || M.on || M.session) return; if (btnM) btnM.disabled = true; clearTimeout(idle.timer);
+    navigator.xr.requestSession('immersive-vr', {optionalFeatures:['local-floor']}).then(function(session){
+      M.session = session; M.K = K; A.K = K; var r = K.renderer, hs = location.hash || '', num = function(re, d){ var m = re.exec(hs); return m ? +m[1] : d; };
+      var ef = session.enabledFeatures, floorOK = ef ? Array.prototype.indexOf.call(ef, 'local-floor') >= 0 : true;
+      M.S = upm(); M.res = Math.max(0.3, Math.min(1.5, num(/[#&]maxres=([0-9.]+)/, 1))); M.pos = {x:WALK0.x + 2.2, z:WALK0.z + 2.2}; M.yaw = Math.PI/4; M.lift = floorOK ? 0 : -1.6*M.S; M.btn = {}; M.last = 0; M.err = null; M.fps = 0;
+      M.save = {free:K.FREE.on, dir:K.DIR.on, peek:K.PEEK.on, auto:r.xr.cameraAutoUpdate, draw:window.__arDraw, off:K.BENCH ? JSON.parse(JSON.stringify(K.BENCH.off)) : null, near:K.camera.near};
+      r.xr.setReferenceSpaceType(floorOK ? 'local-floor' : 'local'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(Math.max(0.5, Math.min(1.5, num(/[#&]maxfb=([0-9.]+)/, 1)))); } catch (e) {} (window.__glAttrs || []).forEach(function(a){ a.antialias = false; });   // (each eye arrives finished and already smoothed: the headset's own surface needs no multisampling)
+      try { r.xr.setFoveation(0); } catch (e) {}
+      session.addEventListener('end', maxStop);
+      return r.xr.setSession(session).then(function(){
+        try { session.updateRenderState({depthNear:K.camera.near/M.S, depthFar:K.camera.far/M.S}); } catch (e) {}   // the page's own near and far (its haze and lines read depth with them)
+        K.FREE.on = true; K.DIR.on = false; K.PEEK.on = false; window.__arDraw = null; window.__maxOn = true; window.__maxEyes = function(){ return M.on ? M.list : null; };
+        try { M.stats = JSON.parse(localStorage.getItem('maxStats') || '{}') || {}; } catch (e) { M.stats = {}; }
+        M.on = true; maxLevel(Math.max(0, Math.min(MAXLV.length - 1, num(/[#&]maxlevel=([0-9]+)/, 0) | 0))); try { maxHud(); } catch (e) {}
+        window.__ev && window.__ev('max', 'started, scale ' + M.S.toFixed(3) + ', floor ' + floorOK);
+        r.setAnimationLoop(maxTick);
+      });
+    }).catch(function(e){ console.warn('[max] could not start', e); var em = String(e && (e.name ? e.name + ': ' : '') + (e && e.message || e)).slice(0, 120); if (M.session){ try { M.session.end(); } catch (x) {} } M.session = null; M.on = false; if (btnM){ btnM.disabled = false; btnM.innerHTML = 'MAX could not open<small>' + em + '</small>'; } window.__ev && window.__ev('max', 'could not start: ' + em); });
+  }
+  function maxStop(){
+    var K = M.K; if (!K) return; var r = K.renderer, s = M.save; maxNote(); M.on = false; window.__maxOn = false; window.__maxEyes = null; window.__maxP5 = 0;
+    try { r.setAnimationLoop(null); } catch (e) {}
+    if (M.card){ K.scene.remove(M.card.mesh); M.card.tex.dispose(); M.card.mesh.geometry.dispose(); M.card.mesh.material.dispose(); M.card = null; }
+    if (s){ K.FREE.on = s.free; K.DIR.on = s.dir; K.PEEK.on = s.peek; r.xr.cameraAutoUpdate = s.auto; if (K.BENCH && s.off){ Object.keys(K.BENCH.off).forEach(function(k){ K.BENCH.off[k] = false; }); Object.keys(s.off).forEach(function(k){ K.BENCH.off[k] = s.off[k]; }); } }
+    r.xr.enabled = false; K.camera.position.set(2.5, 1.9, -0.6); K.camera.quaternion.identity(); K.camera.scale.set(1, 1, 1); K.controls.target.set(0.15, 0.6, -5.2);
+    try { r.setRenderTarget(null); r.setScissorTest(false); K.resize(); } catch (e) {}
+    M.session = null; M.save = null; M.list = null; if (btnM){ btnM.disabled = false; labelButtons(); }
+    if (idle.on){ window.__arDraw = idleDraw; } requestAnimationFrame(K.frame);
+  }
+  M.start = maxStart; M.stop = maxStop; M.levels = MAXLV; A.max = M;
   A.toggleTops = toggleTops; A.peekSet = peekSet; A.peekOff = peekOff; A.setTest = function(n){ A.test = n; };
   A.idle = idle; A.idleOn = idleOn; A.idleOff = idleOff;
   window.__ar = A;   // (for looking at it from the console)

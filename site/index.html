@@ -244,7 +244,7 @@ window.__ldMark = function(n){ (window.__ldm = window.__ldm || []).push([n, perf
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=89"></script>
+<script src="world-loader.js?v=90"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -7166,7 +7166,21 @@ function standOff(){ let o = null; for (const id in CH) if (id !== ACTIVE && CH[
   const dx = tok.x - o.x, dz = tok.z - o.z, d = Math.hypot(dx, dz); if (d >= 1.5 || TOGETHER.test((tok.doingTxt || '') + ' ' + (o.doingTxt || ''))) return;
   const ux = d > 0.05 ? dx/d : Math.sin(o.yaw || 0), uz = d > 0.05 ? dz/d : Math.cos(o.yaw || 0); tok.x = o.x + ux*2.2; tok.z = o.z + uz*2.2; tok.yaw = Math.atan2(-ux, -uz); }
 /* one loop only, however it is restarted: each request for the next frame outdates any request still waiting, so a restart by the watch (which on a slow machine can mistake slow for stopped) can never leave two loops running side by side */
-let FRAME_GEN = 0; function frameArm(){ const g = ++FRAME_GEN; requestAnimationFrame(() => { if (g === FRAME_GEN) frame(); }); }
+let FRAME_GEN = 0; function frameArm(){ if (window.__maxOn) return; const g = ++FRAME_GEN; requestAnimationFrame(() => { if (g === FRAME_GEN) frame(); }); }
+/* MAX: the picture's working surfaces set to one eye's size (the window's own size is put back by resize() when the headset is left), and the finished eye put in its place */
+function maxRes(pw, ph, p5){ if (rtC.width === pw && rtC.height === ph && window.__maxP5 === p5) return; window.__maxP5 = p5;
+  rtC.setSize(pw, ph); rtN.setSize(pw, ph); rtAA.setSize(pw, ph); aaMat.uniforms.px.value.set(1/pw, 1/ph); if (window.__rtS) window.__rtS.setSize(pw, ph); rtP.setSize(pw, ph);
+  if (window.__pMat) window.__pMat.uniforms.res.value.set(pw, ph), window.__pMat.uniforms.scale.value = ph * 0.9 / 1000 * p5; rtB.setSize(Math.max(1,pw>>2), Math.max(1,ph>>2));
+  fx.uniforms.res.value.set(pw>>2, ph>>2); fx.uniforms.aspect.value = pw/ph; post.uniforms.res.value.set(pw, ph); post.uniforms.k.value = Math.max(1, ph / 1000); }
+function maxOut(E){ if (!E){ renderer.setRenderTarget(null); return; }
+  if (E.rt){ E.rt.viewport.set(E.x, E.y, E.ow, E.oh); E.rt.scissor.set(E.x, E.y, E.ow, E.oh); E.rt.scissorTest = true; renderer.setRenderTarget(E.rt); }
+  else { const pr = renderer.getPixelRatio(); renderer.setRenderTarget(null); renderer.setViewport(E.x/pr, E.y/pr, E.ow/pr, E.oh/pr); renderer.setScissor(E.x/pr, E.y/pr, E.ow/pr, E.oh/pr); renderer.setScissorTest(true); } }
+/* #maxfake (any device): the two-eye path drawn side by side in the window, to test MAX without a headset */
+if (/[#&]maxfake\b/.test(location.hash)){ const sv = {p:new THREE.Vector3(), q:new THREE.Quaternion(), m:new THREE.Matrix4()}, R = new THREE.Vector3();
+  window.__maxEyes = function(){ const cw = renderer.domElement.width, ch = renderer.domElement.height, hw = cw >> 1; sv.p.copy(camera.position); sv.q.copy(camera.quaternion); sv.m.copy(camera.projectionMatrix); R.set(1, 0, 0).applyQuaternion(sv.q);
+    const P = new THREE.PerspectiveCamera(camera.fov, hw/ch, camera.near, camera.far); P.updateProjectionMatrix();
+    const L = [0, 1].map(i => ({w:hw, h:ch, ow:hw, oh:ch, x:i*hw, y:0, p5:P.projectionMatrix.elements[5], rt:null, set(c){ c.position.copy(sv.p).addScaledVector(R, (i - 0.5)*0.064); c.quaternion.copy(sv.q); c.projectionMatrix.copy(P.projectionMatrix); c.projectionMatrixInverse.copy(P.projectionMatrixInverse); c.updateMatrixWorld(true); }}));
+    L.reflOnce = /[#&]maxrefl1\b/.test(location.hash); L.end = c => { c.position.copy(sv.p); c.quaternion.copy(sv.q); c.projectionMatrix.copy(sv.m); c.projectionMatrixInverse.copy(sv.m).invert(); c.updateMatrixWorld(true); renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); window.__maxP5 = 0; }; return L; }; }
 function frame(){
   if (pauseEdge()){ frameArm(); return; }
   statFrame();
@@ -7356,20 +7370,24 @@ function frame(){
     clockEl.textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) + ' in the forest' + (WXS.label ? ' · ' + Math.round(WXS.tempF) + '°F, ' + WXS.label : '');
   }
   if (arMk) arMk('the page panels and sound');
-  if (!window.__arKit) window.__arKit = {ORB, OBST, PBRTEX, TRI_SCALE, THREE, renderer, scene, camera, controls, frame, post, sun, sunDir, hemi, FREE, DIR, RP, PEEK, G, fence, CH, OCC, CAVE, patchRim, WORLD_MUL, resize, WX_LEAVES};   // the AR table view (ar.js, public site only) works through this
+  if (!window.__arKit) window.__arKit = {ORB, OBST, PBRTEX, TRI_SCALE, THREE, renderer, scene, camera, controls, frame, post, sun, sunDir, hemi, FREE, DIR, RP, PEEK, G, fence, CH, OCC, CAVE, patchRim, WORLD_MUL, resize, WX_LEAVES, BENCH};   // the AR table view (ar.js, public site only) works through this
   if (window.__arDraw && !window.__btVR && BT.list.length) btAll(false);   // (a headset fuses the forest its own way: the page's merged batches are taken apart first)
   if (window.__arDraw && window.__btVR) batchTick();
   if (window.__arDraw && window.__arDraw(dt, t, dayAmt)) return;   // while a headset is showing the forest, ar.js draws the frame itself and calls for the next one
+  /* (12-22, Cam: 'Create a vr headset version ... called MAX ... send the exact copy of the desktop version to work on the quest 3'. MAX (ar.js) hands the page one camera for each eye: everything from here down, the page's
+     whole picture, is drawn once for each and put in that eye's half of the headset's picture. What moves the world (water, fish, wet, ripples) and the shadow maps still happen once a frame.) */
+  const MX = window.__maxEyes ? window.__maxEyes() : null, nE = MX ? MX.length : 1;
   batchTick(); if ((window.__gsT = (window.__gsT || 0) + 1) % 30 === 1) grassShadowTick();
   // pass 1 color+depth, pass 2 normals, pass 3 pencil
   if ((window.__folT = (window.__folT || 0) + 1) % 120 === 1) scene.traverse(o => { if (o.isMesh && o.layers.mask !== BT_HIDE && (o.material === mats.bush || o.material === mats.cap || o.material === mats.capB || o.material === mats.stem)) o.layers.set(1); });
-  setFoliageClip(DIR.on && !FREE.on ? post.uniforms.focusD.value - 1.0 : Math.max(0.5, camera.position.distanceTo(controls.target) - 1.0));
-  const fliesOn = FLIES.visible; FLIES.visible = false;   // (drawn below, in the particle layer)
+  setFoliageClip(MX ? 0.3 : DIR.on && !FREE.on ? post.uniforms.focusD.value - 1.0 : Math.max(0.5, camera.position.distanceTo(controls.target) - 1.0));
   window.__fpsE = (window.__fpsE || 60)*0.92 + 0.08*Math.min(120, 1/Math.max(dt, 1e-3)); window.__shN = (window.__shN || 0) + 1;
-  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = !BENCH.off.shadows && (window.__fpsE >= 40 || window.__shN % 2 === 0);   /* below 40 a second the sun's shadow map (two thirds of the picture's triangles) is redrawn every other frame: the sun does not move in a frame, and Gage and Token only a couple of centimeters, so nothing jumps; a slow device gets the time back */   /* the shadow maps are drawn once a frame, for the color pass. Left to itself the renderer drew every one of them again for each pass that shows the scene (the pencil-line normals, the hair, the flame mask), where nothing reads them: about 1,200 wasted draw calls a frame */
-  const reflB = REFL_BUSY; if (BENCH.off.refl) REFL_BUSY = true;
+  for (let ei = 0; ei < nE; ei++){ const EYE = MX ? MX[ei] : null; if (EYE){ EYE.set(camera); maxRes(EYE.w, EYE.h, EYE.p5); if (MX.mark) MX.mark('eye' + ei); }
+  const fliesOn = FLIES.visible; FLIES.visible = false;   // (drawn below, in the particle layer)
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = !ei && !BENCH.off.shadows && (window.__fpsE >= 40 || window.__shN % 2 === 0);   /* below 40 a second the sun's shadow map (two thirds of the picture's triangles) is redrawn every other frame: the sun does not move in a frame, and Gage and Token only a couple of centimeters, so nothing jumps; a slow device gets the time back */   /* the shadow maps are drawn once a frame, for the color pass. Left to itself the renderer drew every one of them again for each pass that shows the scene (the pencil-line normals, the hair, the flame mask), where nothing reads them: about 1,200 wasted draw calls a frame */
+  const reflB = REFL_BUSY; if (BENCH.off.refl || (ei && MX.reflOnce)) REFL_BUSY = true;
   renderer.setRenderTarget(rtC); renderer.render(scene, camera);
-  if (BENCH.off.refl) REFL_BUSY = reflB;
+  if (BENCH.off.refl || (ei && MX.reflOnce)) REFL_BUSY = reflB; if (EYE && MX.mark) MX.mark('color');
   if (pool) pool.visible = false; if (window.CREEK_WATER) CREEK_WATER.visible = false; FISH.mesh.visible = false;
   scene.overrideMaterial = normalMat; const bg = scene.background; scene.background = new THREE.Color(0x8080ff);
   if (!BENCH.off.normals) { const lm = camera.layers.mask; camera.layers.set(0); renderer.setRenderTarget(rtN); renderer.render(scene, camera);
@@ -7377,9 +7395,9 @@ function frame(){
     for (const h of HAIR_OCC){ if (!h.o.parent) continue; camera.layers.set(4); scene.overrideMaterial = HAIR_N; HAIR_N.uniforms.center.value.copy(h.o.localToWorld(h.C.clone())); renderer.render(scene, camera); }
     camera.layers.set(5); scene.overrideMaterial = FLAME_MASK; renderer.render(scene, camera);   // flames mark where no line may be drawn
     renderer.autoClear = ac; scene.background = bk; scene.overrideMaterial = normalMat; camera.layers.mask = lm; }
-  scene.overrideMaterial = null; scene.background = bg; if (window.CREEK_WATER) CREEK_WATER.visible = true; if (pool){ pool.visible = true; pool.material.uniforms.time.value = t; } updateCreekWater(t); emitRipples(t); wetStep(dt); FISH.mesh.visible = true; fishStep(t, dt);
+  scene.overrideMaterial = null; scene.background = bg; if (window.CREEK_WATER) CREEK_WATER.visible = true; if (pool){ pool.visible = true; pool.material.uniforms.time.value = t; } updateCreekWater(t); if (!ei){ emitRipples(t); wetStep(dt); } FISH.mesh.visible = true; if (!ei) fishStep(t, dt); if (EYE && MX.mark) MX.mark('lines');
   post.uniforms.invProj.value.copy(camera.projectionMatrixInverse); post.uniforms.camWorld.value.copy(camera.matrixWorld); post.uniforms.viewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); post.uniforms.time.value = t;
-  { const K = new Set([...(CH.token.STATE?.known || []), ...(CH.gage.STATE?.known || [])]), v = post.uniforms.veil.value;
+  if (!ei){ const K = new Set([...(CH.token.STATE?.known || []), ...(CH.gage.STATE?.known || [])]), v = post.uniforms.veil.value;
     v.x += ((K.has('cliff') ? 0 : 1) - v.x) * Math.min(1, dt*0.5); v.y += ((K.has('cave') ? 0 : 1) - v.y) * Math.min(1, dt*0.5);
     if (window.__caveFx){ const fx = window.__caveFx; fx.visible = K.has('cave') || /[#&]cave\b/.test(location.hash); if (fx.visible) fx.userData.tick(performance.now()/1000); } }
   pMat.uniforms.tDepth.value = rtC.depthTexture;
@@ -7391,7 +7409,10 @@ function frame(){
   if (starMat.uniforms.vis.value > 0.005 && !BENCH.off.extras){ starMat.uniforms.time.value = t; starMat.uniforms.scale.value = DPR; renderer.render(starScene, camera); }
   renderer.setClearColor(0xffffff, 1);
   sunToScreen(); if (!BENCH.off.extras){ renderer.setRenderTarget(rtB); renderer.render(fxScene, postCam); }
-  if (BENCH.off.post || !AA_ON){ renderer.setRenderTarget(null); renderer.render(BENCH.off.post ? benchCopy() : postScene, postCam); } else { renderer.setRenderTarget(rtAA); renderer.render(postScene, postCam); renderer.setRenderTarget(null); renderer.render(aaScene, postCam); } renderer.shadowMap.autoUpdate = true; if (window.__grabNow){ const g = window.__grabNow; window.__grabNow = null; g(renderer.domElement); } cutGrab(); photoTick();
+  if (EYE && MX.mark) MX.mark('extras');
+  if (BENCH.off.post || !AA_ON || (MX && MX.noAA)){ maxOut(EYE); renderer.render(BENCH.off.post ? benchCopy() : postScene, postCam); } else { renderer.setRenderTarget(rtAA); renderer.render(postScene, postCam); maxOut(EYE); renderer.render(aaScene, postCam); }
+  if (EYE && MX.mark) MX.mark('finish'); }
+  renderer.shadowMap.autoUpdate = true; if (MX) MX.end(camera); else { if (window.__grabNow){ const g = window.__grabNow; window.__grabNow = null; g(renderer.domElement); } cutGrab(); photoTick(); }
   if (!window.__bootN && window.__ldMark) window.__ldMark('first picture drawn (shaders compiled)');
   if ((window.__bootN || 0) < 4 && (window.__bootN = (window.__bootN || 0) + 1) === 4){ window.__loadedAt = performance.now(); const b = document.getElementById('boot'); if (b){ b.classList.add('gone'); setTimeout(() => b.remove(), 900); } }   // the forest is drawn: lift the loading screen
   window.__frameT = performance.now(); frameArm();
@@ -7426,7 +7447,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-21 b'; window.__BUILD = BUILD;
+const BUILD = '2026-12-22 a'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
