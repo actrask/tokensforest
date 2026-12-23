@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.5';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.5a';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -977,7 +977,7 @@
   var M = {on:false, session:null, level:0, res:1, hud:true, yaw:0, lift:0, pos:{x:0, z:0}, btn:{}, stats:{}};
   var MAXLV = [
     {n:'Desktop, exact', off:{}},
-    {n:'Tuned: water mirrors once a frame', off:{}, refl1:true},
+    {n:'Tuned: mirrors once a frame, cloth solvers rest', off:{}, refl1:true},
     {n:'Tuned + no mirror passes', off:{refl:1}, refl1:true},
     {n:'Tuned + no pencil lines', off:{normals:1}, refl1:true},
     {n:'Tuned + no particles, stars, rays', off:{extras:1}, refl1:true},
@@ -985,7 +985,7 @@
     {n:'Tuned + no edge smoothing', off:{}, refl1:true, noAA:true},
     {n:'Color pass only (no finishing)', off:{post:1, normals:1, extras:1}, refl1:true}];
   var MAXRES = [1, 0.85, 0.7, 0.55];
-  function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
+  function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } window.__maxLean = !!L.refl1; M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
   function maxNote(){ var k = M.level + '@' + M.res; if (!M.fps) return; M.stats[k] = {level:MAXLV[M.level].n, res:M.res, eye:M.eyeW + 'x' + M.eyeH, fps:+M.fps.toFixed(1), cpu:+(M.cpu || 0).toFixed(1), gpu:A.gpuMs ? +A.gpuMs.toFixed(1) : null, calls:M.calls, tris:M.tris, secs:M.secShow, at:Date.now(), ver:VER};
     try { localStorage.setItem('maxStats', JSON.stringify(M.stats)); } catch (e) {} }
   function maxHud(){ var K = M.K, T = K.THREE; if (!M.card){ var c = document.createElement('canvas'); c.width = 640; c.height = 300; var tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
@@ -1052,7 +1052,7 @@
     }).catch(function(e){ console.warn('[max] could not start', e); var em = String(e && (e.name ? e.name + ': ' : '') + (e && e.message || e)).slice(0, 120); if (M.session){ try { M.session.end(); } catch (x) {} } M.session = null; M.on = false; if (btnM){ btnM.disabled = false; btnM.innerHTML = 'MAX could not open<small>' + em + '</small>'; } window.__ev && window.__ev('max', 'could not start: ' + em); });
   }
   function maxStop(){
-    var K = M.K; if (!K) return; var r = K.renderer, s = M.save; maxNote(); M.on = false; window.__maxOn = false; window.__maxEyes = null; window.__maxP5 = 0;
+    var K = M.K; if (!K) return; var r = K.renderer, s = M.save; maxNote(); M.on = false; window.__maxOn = false; window.__maxLean = false; window.__maxEyes = null; window.__maxP5 = 0;
     try { r.setAnimationLoop(null); } catch (e) {}
     if (M.card){ K.scene.remove(M.card.mesh); M.card.tex.dispose(); M.card.mesh.geometry.dispose(); M.card.mesh.material.dispose(); M.card = null; }
     if (s){ K.FREE.on = s.free; K.DIR.on = s.dir; K.PEEK.on = s.peek; r.xr.cameraAutoUpdate = s.auto; if (K.BENCH && s.off){ Object.keys(K.BENCH.off).forEach(function(k){ K.BENCH.off[k] = false; }); Object.keys(s.off).forEach(function(k){ K.BENCH.off[k] = s.off[k]; }); } }
