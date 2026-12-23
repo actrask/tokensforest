@@ -244,7 +244,7 @@ window.__ldMark = function(n){ (window.__ldm = window.__ldm || []).push([n, perf
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=94"></script>
+<script src="world-loader.js?v=95"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -7496,7 +7496,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-22 e'; window.__BUILD = BUILD;
+const BUILD = '2026-12-23 a'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
@@ -7597,7 +7597,10 @@ function btFoldMat(m){ const c = m.clone(); c.userData = m.userData; c.color.set
 function btMake(objs, fold){ const mats = objs.map(o => o.material), b = {objs, mats, fold:!!fold, cols:fold ? mats.map(m => m.color.getHex()) : null, el:objs.map(o => Float64Array.from(o.matrixWorld.elements)), mesh:btMerge(objs, fold ? btFoldMat(mats[0]) : mats[0], fold)};
   scene.add(b.mesh); for (const o of objs){ o.userData.btMask = o.layers.mask; o.layers.mask = BT_HIDE; } BT.list.push(b); return b; }
 function btBreak(b, bad){ window.__ev && window.__ev('batch', 'taken apart: ' + (bad && (bad.name || bad.parent && bad.parent.name) || '?')); scene.remove(b.mesh); b.mesh.geometry.dispose(); if (b.fold) b.mesh.material.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; BT.list.splice(BT.list.indexOf(b), 1);
-  const keep = []; b.objs.forEach((o, i) => { if (o === bad || !btShown(o) || o.material !== b.mats[i] || !btSame(b.el[i], o.matrixWorld.elements)) BT.no.add(o); else keep.push(o); });
+  /* (12-23, read off Cam's headset: 300 objects stood 'parted' for good because their textures arrived after they were joined. A new material is not movement: such an object is only left out of this batch, and joins again at the next pass, which now comes in a few seconds) */
+  const keep = []; let again = false; b.objs.forEach((o, i) => { const moved = !btShown(o) || !btSame(b.el[i], o.matrixWorld.elements), swapped = o.material !== b.mats[i] || !!(b.cols && o.material.color && o.material.color.getHex() !== b.cols[i]);
+    if (moved || (o === bad && !swapped)) BT.no.add(o); else if (swapped) again = true; else keep.push(o); });
+  if (again) BT.passT = Math.min(BT.passT, performance.now() - 26000);
   if (keep.length > 1) btMake(keep, b.fold); }
 function btPass(snap){ const t0 = performance.now(), skip = btSkip(), sigs = new Map(), groups = new Map(), sph = new THREE.Sphere(), fold = !!((window.__arDraw || window.__maxOn) && window.__btVR), cell = fold ? 64 : 16;
   scene.traverse(o => { if (!btOk(o, skip)) return; const was = snap.get(o); if (!was || !btSame(was, o.matrixWorld.elements)) return;
@@ -7611,6 +7614,7 @@ function btAll(off){ for (const b of BT.list.slice()){ scene.remove(b.mesh); b.m
 window.__btAll = btAll;
 function batchTick(){ const vr = !!((window.__arDraw || window.__maxOn) && window.__btVR);   // (the Quest 3 look draws the page's own objects, so they are joined there too: measured over USB, half of each frame was the processor sending objects one at a time)
   if (window.__arDraw && !vr){ if (BT.list.length) btAll(false); return; } if (!(BT.on || vr) || !PROPS_READY || (!window.__pbrDone && !vr)) return;
+  if (window.__maxOn && !window.__pbrDone && performance.now() - (window.__maxT || 0) < 60000) return;   // (MAX keeps the page's own materials: joining waits for their textures, up to a minute)
   const now = performance.now();
   if (!BT.snap){ if (now - BT.passT > (BT.list.length ? 30000 : 3000)){ BT.snap = btSnap(); BT.snapT = now; } }   // what stands still for four seconds is merged; looked at again every half minute for things that loaded late
   else if (now - BT.snapT > 4000){ btPass(BT.snap); BT.snap = null; BT.passT = now; }

@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.7';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.8';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -985,15 +985,17 @@
     {n:'Tuned + no edge smoothing', off:{}, refl1:true, noAA:true},
     {n:'Color pass only (no finishing)', off:{post:1, normals:1, extras:1}, refl1:true}];
   var MAXRES = [1, 0.85, 0.7, 0.55];
-  function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } M.probeAt = performance.now() + 14000; M.probeN = 0; window.__maxLean = !!L.refl1; var jv = !!L.refl1; if (window.__btVR !== jv){ window.__btVR = jv; try { window.__btAll(false); } catch (e) {} }   /* (7.6: the report from Cam's headset: 5,029 draws a frame, 134 ms of processor, 10 frames a second. The tuned levels join what stands still, as Into the Forest does) */ M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
-  function maxNote(){ var k = M.level + '@' + M.res; if (!M.fps) return; M.stats[k] = {level:MAXLV[M.level].n, res:M.res, eye:M.eyeW + 'x' + M.eyeH, fps:+M.fps.toFixed(1), cpu:+(M.cpu || 0).toFixed(1), gpu:A.gpuMs ? +A.gpuMs.toFixed(1) : null, calls:M.calls, tris:M.tris, secs:M.secShow, at:Date.now(), ver:VER};
+  function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } M.fd = []; M.probeAt = performance.now() + 14000; M.probeN = 0; window.__maxLean = !!L.refl1; var jv = !!L.refl1; if (window.__btVR !== jv){ window.__btVR = jv; try { window.__btAll(false); } catch (e) {} }   /* (7.6: the report from Cam's headset: 5,029 draws a frame, 134 ms of processor, 10 frames a second. The tuned levels join what stands still, as Into the Forest does) */ M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
+  function maxMed(){ var a = (M.fd || []).slice().sort(function(x, y){ return x - y; }); if (a.length < 5) return null; return {med:+a[a.length >> 1].toFixed(1), p90:+a[Math.floor(a.length*0.9)].toFixed(1), worst:Math.round(a[a.length - 1]), n:a.length}; }
+  function maxNote(){ var k = M.level + '@' + M.res; if (!M.fps) return; M.stats[k] = {frame:maxMed(), level:MAXLV[M.level].n, res:M.res, eye:M.eyeW + 'x' + M.eyeH, fps:+M.fps.toFixed(1), cpu:+(M.cpu || 0).toFixed(1), gpu:A.gpuMs ? +A.gpuMs.toFixed(1) : null, calls:M.calls, tris:M.tris, secs:M.secShow, at:Date.now(), ver:VER};
     try { localStorage.setItem('maxStats', JSON.stringify(M.stats)); } catch (e) {} }
   var MAXSW = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1], [0, 0.7], [1, 0.7], [3, 0.7], [7, 0.7], [1, 0.55], [7, 0.55]];
-  function maxReport(why){ try { maxNote(); var rep = {probes:M.probes || null, build:'max ' + VER, where:'max', deviceShort:(navigator.userAgent.match(/Quest[^;)]*|OculusBrowser\/[0-9.]+/g) || ['?']).join(' '), why:why, scale:M.S, stats:M.stats, err:M.err || null, errs:((window.__LOG && window.__LOG.err) || []).slice(-6).map(function(e){ return String(e.msg || e).slice(0, 240); })};
+  var MAXDIAG = [[1, 1], [1, 0.55], [7, 1], [7, 0.55], [5, 1], [3, 1], [6, 1], [4, 1]];   /* (7.8) the short measurement MAX takes by itself the first time each build is entered: full and half-area pictures tell pixels from geometry; then one thing off at a time */
+  function maxReport(why){ try { maxNote(); var rep = {spikes:M.spikes || null, probes:M.probes || null, build:'max ' + VER, where:'max', deviceShort:(navigator.userAgent.match(/Quest[^;)]*|OculusBrowser\/[0-9.]+/g) || ['?']).join(' '), why:why, scale:M.S, stats:M.stats, err:M.err || null, errs:((window.__LOG && window.__LOG.err) || []).slice(-6).map(function(e){ return String(e.msg || e).slice(0, 240); })};
       fetch('/api/report', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({report:rep})}).then(function(r){ return r.json(); }).then(function(j){ M.code = j && j.code; try { maxHud(); } catch (e) {} }).catch(function(){}); } catch (e) {} }
-  function maxSweep(now){ var W = M.sw; if (!W) return; if (now - W.t < 7000) return; if (W.i >= 0) maxNote(); W.i++; W.t = now;
-    if (W.i >= MAXSW.length){ M.sw = null; M.res = 1; maxLevel(0); maxReport('sweep'); return; } M.res = MAXSW[W.i][1]; maxLevel(MAXSW[W.i][0]); }
-  M.setLevel = function(n){ maxNote(); maxLevel(n); }; M.setRes = function(x){ maxNote(); M.res = x; M.fN = 0; M.fT = 0; M.since = performance.now(); }; M.sweep = function(){ M.stats = {}; M.sw = {i:-1, t:-1e9}; }; M.report = maxReport;
+  function maxSweep(now){ var W = M.sw; if (!W) return; var L = W.list || MAXSW; if (now - W.t < (W.step || 7000)) return; if (W.i >= 0) maxNote(); W.i++; W.t = now;
+    if (W.i >= L.length){ var auto = W.auto; M.sw = null; M.res = 1; maxLevel(auto ? 1 : 0); M.autoRes = true; M.probeAt = 0; if (auto){ try { localStorage.setItem('maxDiag', VER); } catch (e) {} } maxReport(auto ? 'diag' : 'sweep'); return; } M.res = L[W.i][1]; maxLevel(L[W.i][0]); }
+  M.setLevel = function(n){ maxNote(); maxLevel(n); }; M.setRes = function(x){ maxNote(); M.fd = []; M.res = x; M.fN = 0; M.fT = 0; M.since = performance.now(); }; M.sweep = function(){ M.stats = {}; M.sw = {i:-1, t:-1e9}; }; M.diag = function(){ M.sw = {i:-1, t:-1e9, list:MAXDIAG, step:5000, auto:true}; }; M.report = maxReport;
   /* (7.7) what the headset is really being asked to draw: one frame taken apart by pass and by kind of object, sent with the report. Cam's 7.6 run: 4,893 draws and 180 ms of processor a frame with the joiner on; the test rig shows 900 */
   function maxProbe(){ var K = M.K, r = K.renderer, T = K.THREE, R = r.render, log = [], out = {};
     try { r.render = function(sc, cam){ var c0 = r.info.render.calls, t0 = r.info.render.triangles, p0 = performance.now(); R.call(r, sc, cam); var rt = r.getRenderTarget(); if (log.length < 60) log.push([rt ? rt.width + 'x' + rt.height : 'screen', sc === K.scene ? (sc.overrideMaterial ? 'lines' : 'scene') : 'quad', r.info.render.calls - c0, r.info.render.triangles - t0, +(performance.now() - p0).toFixed(1)]); };
@@ -1021,7 +1023,7 @@
     g.fillText('processor ' + (M.cpu ? M.cpu.toFixed(1) : '?') + ' ms' + (A.gpuMs ? '  \u00b7  graphics chip ' + A.gpuMs.toFixed(1) + ' ms' : '') + (M.secShow ? '  \u00b7  ' + M.secShow : ''), 18, 118);
     g.fillStyle = '#c9bda8'; g.font = '500 18px system-ui, sans-serif';
     g.fillText('A / X  next level      B / Y  hide this card      stick click  sharpness', 18, 166); g.fillText('left stick  walk      right stick  turn, up / down      trigger  other camp', 18, 192);
-    g.fillText('both grips  measure every level (about 100 seconds)' + (M.sw ? '   RUNNING ' + (M.sw.i + 1) + ' / ' + MAXSW.length : ''), 18, 218); g.fillText('build ' + VER + (M.code ? '  \u00b7  results sent, code ' + M.code : '') + (M.err ? '  \u00b7  error: ' + M.err.slice(0, 48) : ''), 18, 252); M.card.tex.needsUpdate = true; }
+    g.fillText('both grips  measure every level (about 100 seconds)' + (M.sw ? '   RUNNING ' + (M.sw.i + 1) + ' / ' + (M.sw.list || MAXSW).length : M.diagAt ? '   (measuring by itself in ' + Math.max(0, Math.round((M.diagAt - performance.now())/1000)) + ' s: stay a minute)' : ''), 18, 218); g.fillText('build ' + VER + (M.code ? '  \u00b7  results sent, code ' + M.code : '') + (M.err ? '  \u00b7  error: ' + M.err.slice(0, 48) : ''), 18, 252); M.card.tex.needsUpdate = true; }
   function maxInput(dt, head){ var S = M.S, src = M.session.inputSources, hy = M.yaw + head.yaw;
     var grips = 0; for (var gi = 0; gi < src.length; gi++){ var gg = src[gi].gamepad; if (gg && gg.buttons[1] && gg.buttons[1].pressed) grips++; } if (grips >= 2 && !M.sw && !M.gripWas) M.sweep(); M.gripWas = grips >= 2;
     for (var i = 0; i < src.length; i++){ var s = src[i], gp = s.gamepad; if (!gp) continue; var ax = gp.axes, x = ax[2] || 0, y = ax[3] || 0, h = s.handedness, bt = gp.buttons, dn = function(k){ return !!(bt[k] && bt[k].pressed); }, edge = function(k){ var id = h + k, p = dn(k), was = M.btn[id]; M.btn[id] = p; return p && !was; };
@@ -1031,7 +1033,7 @@
         M.lift = Math.max(-1, Math.min(40, M.lift - y*2.5*S*dt)); }
       if (edge(4)){ maxNote(); maxLevel((M.level + 1) % MAXLV.length); }
       if (edge(5)) M.hud = !M.hud;
-      if (edge(3)){ maxNote(); M.res = MAXRES[(MAXRES.indexOf(M.res) + 1) % MAXRES.length]; M.fN = 0; M.fT = 0; M.since = performance.now(); }
+      if (edge(3)){ maxNote(); M.fd = []; M.autoRes = false; M.res = MAXRES[(MAXRES.indexOf(M.res) + 1) % MAXRES.length]; M.fN = 0; M.fT = 0; M.since = performance.now(); }
       if (edge(0)){ var tk = {x:2.2, z:-1.2}, far = Math.hypot(M.pos.x - tk.x, M.pos.z - tk.z) > Math.hypot(M.pos.x - WALK0.x, M.pos.z - WALK0.z) ? tk : WALK0; M.pos.x = far.x + 2.2; M.pos.z = far.z + 2.2; M.yaw = Math.PI/4; M.lift = 0; } } }
   function maxTick(time, f){
     if (!M.on || !f) return; var K = M.K, T = K.THREE, r = K.renderer, rt = r.getRenderTarget(), cs = r.xr.getCamera().cameras; if (!rt || !cs || !cs.length) return;
@@ -1046,16 +1048,21 @@
           set:function(cam){ cam.position.copy(pos); cam.quaternion.copy(q); cam.scale.set(1, 1, 1); cam.projectionMatrix.copy(P); cam.projectionMatrixInverse.copy(PI); cam.updateMatrixWorld(true); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); }}); })(cs[i]); }
     var L = MAXLV[M.level]; M.fr = (M.fr | 0) + 1; list.reflOnce = !!L.refl1; list.reflSkip = !!L.refl1 && M.fr % 3 !== 0; list.noAA = !!L.noAA; M.eyeW = list[0].w; M.eyeH = list[0].h;
     place(head, M.hp); M.hq.copy(M.qy).multiply(c0.quaternion);
-    M.marks = M.marks || {}; var mt = 0, gl = r.getContext(); list.mark = function(label){ var n = performance.now(); if (mt && label.indexOf('eye') !== 0) M.marks[label] = (M.marks[label] || 0) + n - mt; mt = n; };
+    M.marks = M.marks || {}; var mt = 0, fm = {}, ei = 0; list.mark = function(label){ var n = performance.now(); if (label.indexOf('eye') === 0){ ei = +label.slice(3); if (!ei) fm.logic = n - t0; } else if (mt){ M.marks[label] = (M.marks[label] || 0) + n - mt; fm[label + ei] = Math.round(n - mt); } mt = n; };
     list.end = function(cam){ cam.position.copy(M.hp); cam.quaternion.copy(M.hq); cam.updateMatrixWorld(true); rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height); r.setRenderTarget(rt); };
     K.camera.position.copy(M.hp); K.camera.quaternion.copy(M.hq); K.camera.updateMatrixWorld(true);   // the page's own logic sees where your head is
     K.FREE.on = true; K.DIR.on = false;
     if (M.card){ var m = M.card.mesh; m.visible = M.hud; if (M.hud){ M.v.set(0, -0.32, -1.25).applyQuaternion(M.e.set(0, M.yaw + head.yaw, 0) && M.q.setFromEuler(M.e)).multiplyScalar(S); m.position.copy(M.hp).add(M.v); m.quaternion.copy(M.q); m.scale.setScalar(0.62*S); } }
     var pd = null; if (!M.sw && M.probeAt && now > M.probeAt){ M.probeAt = M.probeN < 1 ? now + 30000 : 0; M.probeN++; try { pd = maxProbe(); } catch (e) {} }
-    M.list = list; r.info.autoReset = false; r.info.reset(); var t0 = performance.now(), gq = gpuBegin(r);
+    var t0 = performance.now(), mem0 = [r.info.programs ? r.info.programs.length : 0, r.info.memory.textures, r.info.memory.geometries];
+    M.list = list; r.info.autoReset = false; r.info.reset(); var gq = gpuBegin(r);
     try { K.frame(); } catch (e) { if (!M.err){ M.err = String((e && e.message) || e); console.error('[max] frame', e); window.__ev && window.__ev('max', 'frame error: ' + M.err); } }
     if (pd){ try { pd(); } catch (e) { M.err = M.err || ('probe: ' + e); } if (!M.probeAt) maxReport('probe'); }
-    gpuEnd(r, gq); r.info.autoReset = true; var all = performance.now() - t0; M.cpu = (M.cpu || all)*0.9 + all*0.1; M.calls = r.info.render.calls; M.tris = r.info.render.triangles;
+    gpuEnd(r, gq); r.info.autoReset = true; var all = performance.now() - t0;
+    if (rdt > 0) (M.fd = M.fd || []).push(rdt*1000), M.fd.length > 500 && M.fd.shift(); if (fm.logic != null) M.marks.logic = (M.marks.logic || 0) + fm.logic;
+    if (all > 350 || rdt > 0.5){ fm.logic = Math.round(fm.logic || 0); (M.spikes = M.spikes || []).push({at:Math.round((now - M.t0)/1000), ms:Math.round(all), gap:Math.round(rdt*1000), parts:fm, programs:(r.info.programs ? r.info.programs.length : 0) - mem0[0], textures:r.info.memory.textures - mem0[1], geometries:r.info.memory.geometries - mem0[2], batches:K.BT ? K.BT.list.length : null, pbr:!!window.__pbrDone, level:M.level, res:M.res}); if (M.spikes.length > 40) M.spikes.shift(); }
+    if (M.diagAt && now > M.diagAt && !M.sw){ M.diagAt = 0; M.diag(); }
+    if (M.autoRes && !M.sw && now - (M.resT || 0) > 4000){ M.resT = now; var md = maxMed(); if (md && md.n > 12 && md.med > 36 && M.res > 0.55){ maxNote(); M.res = MAXRES[Math.min(MAXRES.length - 1, MAXRES.indexOf(M.res) + 1)] || 0.55; M.fd = []; } }   // (once measured, the eye pictures step down in sharpness until the middle frame takes under 36 ms; the stick click takes it back into your hands) M.cpu = (M.cpu || all)*0.9 + all*0.1; M.calls = r.info.render.calls; M.tris = r.info.render.triangles;
     M.fN++; M.fT += rdt; if (M.fT > 1){ M.fps = M.fN/M.fT; var ks = Object.keys(M.marks).map(function(k){ return [k, M.marks[k]/M.fN]; }).sort(function(a, b){ return b[1] - a[1]; }); M.secShow = ks.slice(0, 3).map(function(k){ return k[0] + ' ' + k[1].toFixed(1); }).join(', '); M.marks = {}; M.fN = 0; M.fT = 0; try { maxHud(); } catch (e) {} if (now - M.since > 4000) maxNote(); }
   }
   function maxStart(){
@@ -1063,7 +1070,7 @@
     navigator.xr.requestSession('immersive-vr', {optionalFeatures:['local-floor']}).then(function(session){
       M.session = session; M.K = K; A.K = K; var r = K.renderer, hs = location.hash || '', num = function(re, d){ var m = re.exec(hs); return m ? +m[1] : d; };
       var ef = session.enabledFeatures, floorOK = ef ? Array.prototype.indexOf.call(ef, 'local-floor') >= 0 : true;
-      M.S = upm(); M.res = Math.max(0.3, Math.min(1.5, num(/[#&]maxres=([0-9.]+)/, 1))); M.pos = {x:WALK0.x + 2.2, z:WALK0.z + 2.2}; M.yaw = Math.PI/4; M.lift = floorOK ? 0 : -1.6*M.S; M.btn = {}; M.last = 0; M.err = null; M.fps = 0;
+      M.S = upm(); M.res = Math.max(0.3, Math.min(1.5, num(/[#&]maxres=([0-9.]+)/, 1))); M.pos = {x:WALK0.x + 2.2, z:WALK0.z + 2.2}; M.yaw = Math.PI/4; M.lift = floorOK ? 0 : -1.6*M.S; M.btn = {}; M.last = 0; M.err = null; M.fps = 0; M.t0 = performance.now(); window.__maxT = M.t0; M.spikes = []; M.probes = []; M.autoRes = false; var dg = null; try { dg = localStorage.getItem('maxDiag'); } catch (e) {} M.diagAt = dg === VER ? 0 : M.t0 + 30000; if (dg === VER) M.autoRes = true;
       M.save = {free:K.FREE.on, dir:K.DIR.on, peek:K.PEEK.on, auto:r.xr.cameraAutoUpdate, draw:window.__arDraw, off:K.BENCH ? JSON.parse(JSON.stringify(K.BENCH.off)) : null, near:K.camera.near};
       r.xr.setReferenceSpaceType(floorOK ? 'local-floor' : 'local'); r.xr.cameraAutoUpdate = false; try { r.xr.setFramebufferScaleFactor(Math.max(0.5, Math.min(1.5, num(/[#&]maxfb=([0-9.]+)/, 1)))); } catch (e) {} (window.__glAttrs || []).forEach(function(a){ a.antialias = false; });   // (each eye arrives finished and already smoothed: the headset's own surface needs no multisampling)
       try { r.xr.setFoveation(0); } catch (e) {}
