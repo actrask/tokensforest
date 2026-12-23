@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.5a';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.5b';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -988,6 +988,12 @@
   function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } window.__maxLean = !!L.refl1; M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
   function maxNote(){ var k = M.level + '@' + M.res; if (!M.fps) return; M.stats[k] = {level:MAXLV[M.level].n, res:M.res, eye:M.eyeW + 'x' + M.eyeH, fps:+M.fps.toFixed(1), cpu:+(M.cpu || 0).toFixed(1), gpu:A.gpuMs ? +A.gpuMs.toFixed(1) : null, calls:M.calls, tris:M.tris, secs:M.secShow, at:Date.now(), ver:VER};
     try { localStorage.setItem('maxStats', JSON.stringify(M.stats)); } catch (e) {} }
+  var MAXSW = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1], [0, 0.7], [1, 0.7], [3, 0.7], [7, 0.7], [1, 0.55], [7, 0.55]];
+  function maxReport(why){ try { maxNote(); var rep = {build:'max ' + VER, where:'max', deviceShort:(navigator.userAgent.match(/Quest[^;)]*|OculusBrowser\/[0-9.]+/g) || ['?']).join(' '), why:why, scale:M.S, stats:M.stats, err:M.err || null, errs:((window.__LOG && window.__LOG.err) || []).slice(-6).map(function(e){ return String(e.msg || e).slice(0, 240); })};
+      fetch('/api/report', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({report:rep})}).then(function(r){ return r.json(); }).then(function(j){ M.code = j && j.code; try { maxHud(); } catch (e) {} }).catch(function(){}); } catch (e) {} }
+  function maxSweep(now){ var W = M.sw; if (!W) return; if (now - W.t < 7000) return; if (W.i >= 0) maxNote(); W.i++; W.t = now;
+    if (W.i >= MAXSW.length){ M.sw = null; M.res = 1; maxLevel(0); maxReport('sweep'); return; } M.res = MAXSW[W.i][1]; maxLevel(MAXSW[W.i][0]); }
+  M.setLevel = function(n){ maxNote(); maxLevel(n); }; M.setRes = function(x){ maxNote(); M.res = x; M.fN = 0; M.fT = 0; M.since = performance.now(); }; M.sweep = function(){ M.stats = {}; M.sw = {i:-1, t:-1e9}; }; M.report = maxReport;
   function maxHud(){ var K = M.K, T = K.THREE; if (!M.card){ var c = document.createElement('canvas'); c.width = 640; c.height = 300; var tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
       var m = new T.Mesh(new T.PlaneGeometry(1, 300/640), new T.MeshBasicMaterial({map:tex, transparent:true, depthTest:false, depthWrite:false, fog:false, toneMapped:false})); m.renderOrder = 999; m.frustumCulled = false; m.userData.arOwn = true; m.name = 'MaxCard'; M.card = {c:c, tex:tex, mesh:m, at:0}; K.scene.add(m); }
     var g = M.card.c.getContext('2d'), L = MAXLV[M.level]; g.clearRect(0, 0, 640, 300); g.fillStyle = 'rgba(24,20,17,0.82)'; g.fillRect(0, 0, 640, 300); g.fillStyle = '#efe6d6'; g.textBaseline = 'top';
@@ -997,8 +1003,9 @@
     g.fillText('processor ' + (M.cpu ? M.cpu.toFixed(1) : '?') + ' ms' + (A.gpuMs ? '  \u00b7  graphics chip ' + A.gpuMs.toFixed(1) + ' ms' : '') + (M.secShow ? '  \u00b7  ' + M.secShow : ''), 18, 118);
     g.fillStyle = '#c9bda8'; g.font = '500 18px system-ui, sans-serif';
     g.fillText('A / X  next level      B / Y  hide this card      stick click  sharpness', 18, 166); g.fillText('left stick  walk      right stick  turn, up / down      trigger  other camp', 18, 192);
-    g.fillText('build ' + VER + (M.err ? '  \u00b7  error: ' + M.err.slice(0, 48) : ''), 18, 232); M.card.tex.needsUpdate = true; }
+    g.fillText('both grips  measure every level (about 100 seconds)' + (M.sw ? '   RUNNING ' + (M.sw.i + 1) + ' / ' + MAXSW.length : ''), 18, 218); g.fillText('build ' + VER + (M.code ? '  \u00b7  results sent, code ' + M.code : '') + (M.err ? '  \u00b7  error: ' + M.err.slice(0, 48) : ''), 18, 252); M.card.tex.needsUpdate = true; }
   function maxInput(dt, head){ var S = M.S, src = M.session.inputSources, hy = M.yaw + head.yaw;
+    var grips = 0; for (var gi = 0; gi < src.length; gi++){ var gg = src[gi].gamepad; if (gg && gg.buttons[1] && gg.buttons[1].pressed) grips++; } if (grips >= 2 && !M.sw && !M.gripWas) M.sweep(); M.gripWas = grips >= 2;
     for (var i = 0; i < src.length; i++){ var s = src[i], gp = s.gamepad; if (!gp) continue; var ax = gp.axes, x = ax[2] || 0, y = ax[3] || 0, h = s.handedness, bt = gp.buttons, dn = function(k){ return !!(bt[k] && bt[k].pressed); }, edge = function(k){ var id = h + k, p = dn(k), was = M.btn[id]; M.btn[id] = p; return p && !was; };
       if (Math.abs(x) < 0.15) x = 0; if (Math.abs(y) < 0.15) y = 0;
       if (h === 'left'){ var sp = 2.2*S*dt, fx = -Math.sin(hy), fz = -Math.cos(hy), rx = Math.cos(hy), rz = -Math.sin(hy); M.pos.x += (fx*-y + rx*x)*sp; M.pos.z += (fz*-y + rz*x)*sp; }
@@ -1013,7 +1020,7 @@
     var now = performance.now(), dt = M.last ? Math.min(0.1, (now - M.last)/1000) : 0; M.last = now;
     if (!M.v){ M.v = new T.Vector3(); M.q = new T.Quaternion(); M.qy = new T.Quaternion(); M.Y = new T.Vector3(0, 1, 0); M.e = new T.Euler(0, 0, 0, 'YXZ'); M.hp = new T.Vector3(); M.hq = new T.Quaternion(); }
     var c0 = cs[0], c1 = cs[cs.length - 1], head = {x:(c0.position.x + c1.position.x)/2, y:(c0.position.y + c1.position.y)/2, z:(c0.position.z + c1.position.z)/2, yaw:M.e.setFromQuaternion(c0.quaternion).y};
-    try { maxInput(dt, head); } catch (e) {}
+    try { maxInput(dt, head); } catch (e) {} maxSweep(now);
     var S = M.S, oy = K.G(M.pos.x, M.pos.z) + M.lift; M.qy.setFromAxisAngle(M.Y, M.yaw);
     var place = function(p, out){ return out.set(p.x, p.y, p.z).applyQuaternion(M.qy).multiplyScalar(S).add(M.v.set(M.pos.x, oy, M.pos.z)); };
     var list = []; for (var i = 0; i < cs.length; i++){ (function(c){ var vp = c.viewport, P = c.projectionMatrix.clone(); P.elements[14] *= S; var PI = P.clone().invert(), pos = place(c.position, new T.Vector3()), q = M.qy.clone().multiply(c.quaternion);
@@ -1052,7 +1059,7 @@
     }).catch(function(e){ console.warn('[max] could not start', e); var em = String(e && (e.name ? e.name + ': ' : '') + (e && e.message || e)).slice(0, 120); if (M.session){ try { M.session.end(); } catch (x) {} } M.session = null; M.on = false; if (btnM){ btnM.disabled = false; btnM.innerHTML = 'MAX could not open<small>' + em + '</small>'; } window.__ev && window.__ev('max', 'could not start: ' + em); });
   }
   function maxStop(){
-    var K = M.K; if (!K) return; var r = K.renderer, s = M.save; maxNote(); M.on = false; window.__maxOn = false; window.__maxLean = false; window.__maxEyes = null; window.__maxP5 = 0;
+    var K = M.K; if (!K) return; var r = K.renderer, s = M.save; if (M.on) maxReport('left'); M.sw = null; M.on = false; window.__maxOn = false; window.__maxLean = false; window.__maxEyes = null; window.__maxP5 = 0;
     try { r.setAnimationLoop(null); } catch (e) {}
     if (M.card){ K.scene.remove(M.card.mesh); M.card.tex.dispose(); M.card.mesh.geometry.dispose(); M.card.mesh.material.dispose(); M.card = null; }
     if (s){ K.FREE.on = s.free; K.DIR.on = s.dir; K.PEEK.on = s.peek; r.xr.cameraAutoUpdate = s.auto; if (K.BENCH && s.off){ Object.keys(K.BENCH.off).forEach(function(k){ K.BENCH.off[k] = false; }); Object.keys(s.off).forEach(function(k){ K.BENCH.off[k] = s.off[k]; }); } }
