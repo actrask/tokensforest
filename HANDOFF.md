@@ -311,3 +311,9 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
 ## Dec 22, 11:30 PM: stale pages, and "everything goes everywhere"
 - Cam's second MAX run was still build 7.5b level 0 (report U25QPM): the headset tab was never reloaded. Fix: deploy.yml stamps `__FOREST_COMMIT__` in site/index.html and writes site/build.txt; the page (`FOREST_COMMIT`, `window.__fresh`) reloads itself when /build.txt differs (5 s after load, on tab return, every 5 min; never during a headset session, story or replay). The artifact keeps the literal placeholder, so the check is off there.
 - STANDING RULE from Cam (12-22): "Automatically make artifact updates push to all the sites". Every page change goes to BOTH tokensforest.com and the Claude artifact in the same piece of work, without being asked ("pla" is now the default). Last mirrored commit: 580fceb (artifact BUILD 2026-12-22 d). Mirror with `python3 /home/claude/mirror2.py <last mirrored commit> /home/claude/art/index.html`.
+
+## Dec 22, midnight: MAX 7.7 (probe)
+- Report MB22EZ (7.6, level 1): 4,893 draws, processor 180 ms a frame, color 140 ms, lines 32 ms. The frame counter was clamped at 10 (dt capped at 0.1 s): real rate about 5.5. Fixed in 7.7 (`rdt`).
+- For scale: Into the Forest on Dec 9 ran 74 to 84 fps with 106 to 404 draws and 7 to 8 ms of processor on its cropped patch. The harness shows only about 900 draws at Gage's camp joined (2,372 meshes in the scene, textures never finish there), so it cannot stand in for the headset.
+- 7.7: `maxProbe()` takes one frame apart 14 s and 44 s after entering MAX or changing level (draws, triangles and ms per render pass; objects by kind; why loose objects did not join; joiner state) and sends it with the report (`probes`). `BT` is in `__arKit`.
+- Next: read the probe, then cut what it names (likely far-off loose objects and whatever stops joining once textures are in).

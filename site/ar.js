@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.6';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.7';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -985,15 +985,33 @@
     {n:'Tuned + no edge smoothing', off:{}, refl1:true, noAA:true},
     {n:'Color pass only (no finishing)', off:{post:1, normals:1, extras:1}, refl1:true}];
   var MAXRES = [1, 0.85, 0.7, 0.55];
-  function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } window.__maxLean = !!L.refl1; var jv = !!L.refl1; if (window.__btVR !== jv){ window.__btVR = jv; try { window.__btAll(false); } catch (e) {} }   /* (7.6: the report from Cam's headset: 5,029 draws a frame, 134 ms of processor, 10 frames a second. The tuned levels join what stands still, as Into the Forest does) */ M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
+  function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } M.probeAt = performance.now() + 14000; M.probeN = 0; window.__maxLean = !!L.refl1; var jv = !!L.refl1; if (window.__btVR !== jv){ window.__btVR = jv; try { window.__btAll(false); } catch (e) {} }   /* (7.6: the report from Cam's headset: 5,029 draws a frame, 134 ms of processor, 10 frames a second. The tuned levels join what stands still, as Into the Forest does) */ M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
   function maxNote(){ var k = M.level + '@' + M.res; if (!M.fps) return; M.stats[k] = {level:MAXLV[M.level].n, res:M.res, eye:M.eyeW + 'x' + M.eyeH, fps:+M.fps.toFixed(1), cpu:+(M.cpu || 0).toFixed(1), gpu:A.gpuMs ? +A.gpuMs.toFixed(1) : null, calls:M.calls, tris:M.tris, secs:M.secShow, at:Date.now(), ver:VER};
     try { localStorage.setItem('maxStats', JSON.stringify(M.stats)); } catch (e) {} }
   var MAXSW = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1], [0, 0.7], [1, 0.7], [3, 0.7], [7, 0.7], [1, 0.55], [7, 0.55]];
-  function maxReport(why){ try { maxNote(); var rep = {build:'max ' + VER, where:'max', deviceShort:(navigator.userAgent.match(/Quest[^;)]*|OculusBrowser\/[0-9.]+/g) || ['?']).join(' '), why:why, scale:M.S, stats:M.stats, err:M.err || null, errs:((window.__LOG && window.__LOG.err) || []).slice(-6).map(function(e){ return String(e.msg || e).slice(0, 240); })};
+  function maxReport(why){ try { maxNote(); var rep = {probes:M.probes || null, build:'max ' + VER, where:'max', deviceShort:(navigator.userAgent.match(/Quest[^;)]*|OculusBrowser\/[0-9.]+/g) || ['?']).join(' '), why:why, scale:M.S, stats:M.stats, err:M.err || null, errs:((window.__LOG && window.__LOG.err) || []).slice(-6).map(function(e){ return String(e.msg || e).slice(0, 240); })};
       fetch('/api/report', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({report:rep})}).then(function(r){ return r.json(); }).then(function(j){ M.code = j && j.code; try { maxHud(); } catch (e) {} }).catch(function(){}); } catch (e) {} }
   function maxSweep(now){ var W = M.sw; if (!W) return; if (now - W.t < 7000) return; if (W.i >= 0) maxNote(); W.i++; W.t = now;
     if (W.i >= MAXSW.length){ M.sw = null; M.res = 1; maxLevel(0); maxReport('sweep'); return; } M.res = MAXSW[W.i][1]; maxLevel(MAXSW[W.i][0]); }
   M.setLevel = function(n){ maxNote(); maxLevel(n); }; M.setRes = function(x){ maxNote(); M.res = x; M.fN = 0; M.fT = 0; M.since = performance.now(); }; M.sweep = function(){ M.stats = {}; M.sw = {i:-1, t:-1e9}; }; M.report = maxReport;
+  /* (7.7) what the headset is really being asked to draw: one frame taken apart by pass and by kind of object, sent with the report. Cam's 7.6 run: 4,893 draws and 180 ms of processor a frame with the joiner on; the test rig shows 900 */
+  function maxProbe(){ var K = M.K, r = K.renderer, T = K.THREE, R = r.render, log = [], out = {};
+    try { r.render = function(sc, cam){ var c0 = r.info.render.calls, t0 = r.info.render.triangles, p0 = performance.now(); R.call(r, sc, cam); var rt = r.getRenderTarget(); if (log.length < 60) log.push([rt ? rt.width + 'x' + rt.height : 'screen', sc === K.scene ? (sc.overrideMaterial ? 'lines' : 'scene') : 'quad', r.info.render.calls - c0, r.info.render.triangles - t0, +(performance.now() - p0).toFixed(1)]); };
+      M.probeLog = log; M.probing = true; } catch (e) { out.err = String(e); }
+    return function(){ r.render = R; M.probing = false; var cat = {}, why = {}, names = {}, cam = K.camera, vis = function(o){ for (var p = o; p; p = p.parent) if (!p.visible) return false; return true; }, under = function(o, g){ for (var p = o; p; p = p.parent) if (p === g) return true; return false; };
+      var fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), sp = new T.Sphere();
+      K.scene.traverse(function(o){ if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !vis(o) || !(o.layers.mask & cam.layers.mask)) return; var g = o.geometry, m = o.material, k, tri = g ? ((g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0))/3)*(o.isInstancedMesh ? o.count : 1) : 0;
+        var seen = true; if (o.frustumCulled && g){ if (!g.boundingSphere) g.computeBoundingSphere(); sp.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); seen = fr.intersectsSphere(sp); }
+        if (o.userData.btBatch) k = 'joined'; else if (under(o, K.CH.token.group)) k = 'Token'; else if (under(o, K.CH.gage.group)) k = 'Gage'; else if (o.isInstancedMesh) k = 'instanced'; else if (o.isSkinnedMesh) k = 'skinned';
+        else { k = 'loose'; var y = Array.isArray(m) ? 'several materials' : m.isShaderMaterial ? 'shader material' : m.transparent ? 'transparent' : o.layers.mask !== 1 ? 'layer ' + o.layers.mask : o.onBeforeRender !== T.Object3D.prototype.onBeforeRender ? 'has a hook' : (o.customDepthMaterial || o.customDistanceMaterial) ? 'own depth material' : m.userData && m.userData.occ ? 'occluder' : !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial) ? 'other material kind' : (!g.attributes.normal || g.attributes.tangent) ? 'no normals or has tangents' : (K.BT && K.BT.no && K.BT.no.has(o)) ? 'was parted (moves)' : 'could join, did not';
+          var w = why[y] || (why[y] = [0, 0, 0]); w[0]++; if (seen) w[1]++; w[2] += tri;
+          if (y === 'could join, did not' || y === 'was parted (moves)'){ var p = o; while (p.parent && p.parent !== K.scene) p = p.parent; var nk = (p.name || p.type) + '/' + (o.name || (g && g.type) || '?') + '/' + (m.name || m.type) + (m.map ? '+map' : ''); names[nk] = (names[nk] || 0) + 1; } }
+        var c = cat[k] || (cat[k] = [0, 0, 0]); c[0]++; if (seen) c[1]++; c[2] += Math.round(tri); });
+      var mats = {}; K.scene.traverse(function(o){ if (o.isMesh && !o.userData.btBatch && o.material && !Array.isArray(o.material)) mats[o.material.uuid] = 1; });
+      out.passes = log; out.cat = cat; out.why = why; out.top = Object.keys(names).map(function(k){ return [names[k], k]; }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 30); out.materials = Object.keys(mats).length;
+      out.joiner = K.BT ? {batches:K.BT.list.length, made:K.BT.made, ms:Math.round(K.BT.ms || 0), on:K.BT.on, vr:!!window.__btVR, pbr:!!window.__pbrDone} : null; out.level = M.level; out.res = M.res; out.fps = M.fps; out.cpu = M.cpu; out.calls = M.calls; out.tris = M.tris;
+      out.events = ((window.__LOG && window.__LOG.ev) || []).filter(function(e){ return e.kind === 'batch' || e.kind === 'max'; }).slice(-12).map(function(e){ return String(e.msg).slice(0, 100); });
+      (M.probes = M.probes || []).push(out); if (M.probes.length > 4) M.probes.shift(); return out; }; }
   function maxHud(){ var K = M.K, T = K.THREE; if (!M.card){ var c = document.createElement('canvas'); c.width = 640; c.height = 300; var tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
       var m = new T.Mesh(new T.PlaneGeometry(1, 300/640), new T.MeshBasicMaterial({map:tex, transparent:true, depthTest:false, depthWrite:false, fog:false, toneMapped:false})); m.renderOrder = 999; m.frustumCulled = false; m.userData.arOwn = true; m.name = 'MaxCard'; M.card = {c:c, tex:tex, mesh:m, at:0}; K.scene.add(m); }
     var g = M.card.c.getContext('2d'), L = MAXLV[M.level]; g.clearRect(0, 0, 640, 300); g.fillStyle = 'rgba(24,20,17,0.82)'; g.fillRect(0, 0, 640, 300); g.fillStyle = '#efe6d6'; g.textBaseline = 'top';
@@ -1017,7 +1035,7 @@
       if (edge(0)){ var tk = {x:2.2, z:-1.2}, far = Math.hypot(M.pos.x - tk.x, M.pos.z - tk.z) > Math.hypot(M.pos.x - WALK0.x, M.pos.z - WALK0.z) ? tk : WALK0; M.pos.x = far.x + 2.2; M.pos.z = far.z + 2.2; M.yaw = Math.PI/4; M.lift = 0; } } }
   function maxTick(time, f){
     if (!M.on || !f) return; var K = M.K, T = K.THREE, r = K.renderer, rt = r.getRenderTarget(), cs = r.xr.getCamera().cameras; if (!rt || !cs || !cs.length) return;
-    var now = performance.now(), dt = M.last ? Math.min(0.1, (now - M.last)/1000) : 0; M.last = now;
+    var now = performance.now(), rdt = M.last ? (now - M.last)/1000 : 0, dt = Math.min(0.1, rdt); M.last = now;   // (dt moves you; rdt counts frames: 7.6 and before could not show less than 10 a second)
     if (!M.v){ M.v = new T.Vector3(); M.q = new T.Quaternion(); M.qy = new T.Quaternion(); M.Y = new T.Vector3(0, 1, 0); M.e = new T.Euler(0, 0, 0, 'YXZ'); M.hp = new T.Vector3(); M.hq = new T.Quaternion(); }
     var c0 = cs[0], c1 = cs[cs.length - 1], head = {x:(c0.position.x + c1.position.x)/2, y:(c0.position.y + c1.position.y)/2, z:(c0.position.z + c1.position.z)/2, yaw:M.e.setFromQuaternion(c0.quaternion).y};
     try { maxInput(dt, head); } catch (e) {} maxSweep(now);
@@ -1033,10 +1051,12 @@
     K.camera.position.copy(M.hp); K.camera.quaternion.copy(M.hq); K.camera.updateMatrixWorld(true);   // the page's own logic sees where your head is
     K.FREE.on = true; K.DIR.on = false;
     if (M.card){ var m = M.card.mesh; m.visible = M.hud; if (M.hud){ M.v.set(0, -0.32, -1.25).applyQuaternion(M.e.set(0, M.yaw + head.yaw, 0) && M.q.setFromEuler(M.e)).multiplyScalar(S); m.position.copy(M.hp).add(M.v); m.quaternion.copy(M.q); m.scale.setScalar(0.62*S); } }
+    var pd = null; if (!M.sw && M.probeAt && now > M.probeAt){ M.probeAt = M.probeN < 1 ? now + 30000 : 0; M.probeN++; try { pd = maxProbe(); } catch (e) {} }
     M.list = list; r.info.autoReset = false; r.info.reset(); var t0 = performance.now(), gq = gpuBegin(r);
     try { K.frame(); } catch (e) { if (!M.err){ M.err = String((e && e.message) || e); console.error('[max] frame', e); window.__ev && window.__ev('max', 'frame error: ' + M.err); } }
+    if (pd){ try { pd(); } catch (e) { M.err = M.err || ('probe: ' + e); } if (!M.probeAt) maxReport('probe'); }
     gpuEnd(r, gq); r.info.autoReset = true; var all = performance.now() - t0; M.cpu = (M.cpu || all)*0.9 + all*0.1; M.calls = r.info.render.calls; M.tris = r.info.render.triangles;
-    M.fN++; M.fT += dt; if (M.fT > 1){ M.fps = M.fN/M.fT; var ks = Object.keys(M.marks).map(function(k){ return [k, M.marks[k]/M.fN]; }).sort(function(a, b){ return b[1] - a[1]; }); M.secShow = ks.slice(0, 3).map(function(k){ return k[0] + ' ' + k[1].toFixed(1); }).join(', '); M.marks = {}; M.fN = 0; M.fT = 0; try { maxHud(); } catch (e) {} if (now - M.since > 4000) maxNote(); }
+    M.fN++; M.fT += rdt; if (M.fT > 1){ M.fps = M.fN/M.fT; var ks = Object.keys(M.marks).map(function(k){ return [k, M.marks[k]/M.fN]; }).sort(function(a, b){ return b[1] - a[1]; }); M.secShow = ks.slice(0, 3).map(function(k){ return k[0] + ' ' + k[1].toFixed(1); }).join(', '); M.marks = {}; M.fN = 0; M.fT = 0; try { maxHud(); } catch (e) {} if (now - M.since > 4000) maxNote(); }
   }
   function maxStart(){
     var K = window.__arKit; if (!K || A.on || A.session || M.on || M.session) return; if (btnM) btnM.disabled = true; clearTimeout(idle.timer);
