@@ -28,7 +28,7 @@
            place:null, placed:false, anchor:null, anchorWant:0, grab:null, card:null, cardOn:true,
            bake:null, snap:null, snapAt:0, bakedS:0, demoted:null, lastCheck:0, lastBake:0, tier:0,
            fpsN:0, fpsT:0, fps:0, slow:0, shadowT:-99, day:false, t0:0, btn:{}};
-  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.5b';
+  var KEY = 'forestAR', WKEY = 'forestARwalk', VER = '7.6';
   var GAGE_M = 1.6002*0.603, WALK = {x:24.6, z:4.75}, WALK0 = {x:24.6, z:4.75}, WALK_R0 = 7.62;   /* (5.22: 50 ft across, Cam 12-06) */   /* (5.19: the patch half again as wide, 2.5 -> 3.75 m, Cam 12-06) */   // Into the Forest: Gage's height sets the scale (5.14: shown at 60% of life size, so he stands about 3 ft 2 in); the patch is centered on his fire circle; 2.5 m from the center to each straight edge (5 m across) to start, the right stick makes it smaller or larger
   function walk(){ return A.mode === 'walk'; }
   function upm(){ var c = A.K.CH.gage, ik = c && c.ik; return (ik && ik.Hc > 0.3 ? ik.Hc : 0.958)/GAGE_M; }   // world units per real meter at life size
@@ -977,7 +977,7 @@
   var M = {on:false, session:null, level:0, res:1, hud:true, yaw:0, lift:0, pos:{x:0, z:0}, btn:{}, stats:{}};
   var MAXLV = [
     {n:'Desktop, exact', off:{}},
-    {n:'Tuned: mirrors once a frame, cloth solvers rest', off:{}, refl1:true},
+    {n:'Tuned: objects joined, mirrors every 3rd frame', off:{}, refl1:true},
     {n:'Tuned + no mirror passes', off:{refl:1}, refl1:true},
     {n:'Tuned + no pencil lines', off:{normals:1}, refl1:true},
     {n:'Tuned + no particles, stars, rays', off:{extras:1}, refl1:true},
@@ -985,7 +985,7 @@
     {n:'Tuned + no edge smoothing', off:{}, refl1:true, noAA:true},
     {n:'Color pass only (no finishing)', off:{post:1, normals:1, extras:1}, refl1:true}];
   var MAXRES = [1, 0.85, 0.7, 0.55];
-  function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } window.__maxLean = !!L.refl1; M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
+  function maxLevel(n){ var K = M.K, L = MAXLV[n]; M.level = n; var B = K.BENCH; if (B){ ['shadows', 'refl', 'normals', 'extras', 'post'].forEach(function(k){ B.off[k] = !!L.off[k]; }); } window.__maxLean = !!L.refl1; var jv = !!L.refl1; if (window.__btVR !== jv){ window.__btVR = jv; try { window.__btAll(false); } catch (e) {} }   /* (7.6: the report from Cam's headset: 5,029 draws a frame, 134 ms of processor, 10 frames a second. The tuned levels join what stands still, as Into the Forest does) */ M.fN = 0; M.fT = 0; M.cpu = 0; M.since = performance.now(); }
   function maxNote(){ var k = M.level + '@' + M.res; if (!M.fps) return; M.stats[k] = {level:MAXLV[M.level].n, res:M.res, eye:M.eyeW + 'x' + M.eyeH, fps:+M.fps.toFixed(1), cpu:+(M.cpu || 0).toFixed(1), gpu:A.gpuMs ? +A.gpuMs.toFixed(1) : null, calls:M.calls, tris:M.tris, secs:M.secShow, at:Date.now(), ver:VER};
     try { localStorage.setItem('maxStats', JSON.stringify(M.stats)); } catch (e) {} }
   var MAXSW = [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1], [0, 0.7], [1, 0.7], [3, 0.7], [7, 0.7], [1, 0.55], [7, 0.55]];
@@ -1026,7 +1026,7 @@
     var list = []; for (var i = 0; i < cs.length; i++){ (function(c){ var vp = c.viewport, P = c.projectionMatrix.clone(); P.elements[14] *= S; var PI = P.clone().invert(), pos = place(c.position, new T.Vector3()), q = M.qy.clone().multiply(c.quaternion);
         list.push({x:vp.x, y:vp.y, ow:vp.z, oh:vp.w, w:Math.max(8, Math.round(vp.z*M.res)), h:Math.max(8, Math.round(vp.w*M.res)), p5:P.elements[5], rt:rt,
           set:function(cam){ cam.position.copy(pos); cam.quaternion.copy(q); cam.scale.set(1, 1, 1); cam.projectionMatrix.copy(P); cam.projectionMatrixInverse.copy(PI); cam.updateMatrixWorld(true); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); }}); })(cs[i]); }
-    var L = MAXLV[M.level]; list.reflOnce = !!L.refl1; list.noAA = !!L.noAA; M.eyeW = list[0].w; M.eyeH = list[0].h;
+    var L = MAXLV[M.level]; M.fr = (M.fr | 0) + 1; list.reflOnce = !!L.refl1; list.reflSkip = !!L.refl1 && M.fr % 3 !== 0; list.noAA = !!L.noAA; M.eyeW = list[0].w; M.eyeH = list[0].h;
     place(head, M.hp); M.hq.copy(M.qy).multiply(c0.quaternion);
     M.marks = M.marks || {}; var mt = 0, gl = r.getContext(); list.mark = function(label){ var n = performance.now(); if (mt && label.indexOf('eye') !== 0) M.marks[label] = (M.marks[label] || 0) + n - mt; mt = n; };
     list.end = function(cam){ cam.position.copy(M.hp); cam.quaternion.copy(M.hq); cam.updateMatrixWorld(true); rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height); r.setRenderTarget(rt); };
@@ -1052,14 +1052,14 @@
         try { session.updateRenderState({depthNear:K.camera.near/M.S, depthFar:K.camera.far/M.S}); } catch (e) {}   // the page's own near and far (its haze and lines read depth with them)
         K.FREE.on = true; K.DIR.on = false; K.PEEK.on = false; window.__arDraw = null; window.__maxOn = true; window.__maxEyes = function(){ return M.on ? M.list : null; };
         try { M.stats = JSON.parse(localStorage.getItem('maxStats') || '{}') || {}; } catch (e) { M.stats = {}; }
-        M.on = true; maxLevel(Math.max(0, Math.min(MAXLV.length - 1, num(/[#&]maxlevel=([0-9]+)/, 0) | 0))); try { maxHud(); } catch (e) {}
+        M.on = true; maxLevel(Math.max(0, Math.min(MAXLV.length - 1, num(/[#&]maxlevel=([0-9]+)/, 1) | 0))); try { maxHud(); } catch (e) {}
         window.__ev && window.__ev('max', 'started, scale ' + M.S.toFixed(3) + ', floor ' + floorOK);
         r.setAnimationLoop(maxTick);
       });
     }).catch(function(e){ console.warn('[max] could not start', e); var em = String(e && (e.name ? e.name + ': ' : '') + (e && e.message || e)).slice(0, 120); if (M.session){ try { M.session.end(); } catch (x) {} } M.session = null; M.on = false; if (btnM){ btnM.disabled = false; btnM.innerHTML = 'MAX could not open<small>' + em + '</small>'; } window.__ev && window.__ev('max', 'could not start: ' + em); });
   }
   function maxStop(){
-    var K = M.K; if (!K) return; var r = K.renderer, s = M.save; if (M.on) maxReport('left'); M.sw = null; M.on = false; window.__maxOn = false; window.__maxLean = false; window.__maxEyes = null; window.__maxP5 = 0;
+    var K = M.K; if (!K) return; var r = K.renderer, s = M.save; if (M.on) maxReport('left'); M.sw = null; M.on = false; window.__maxOn = false; window.__maxLean = false; window.__btVR = false; try { window.__btAll(false); } catch (e) {} window.__maxEyes = null; window.__maxP5 = 0;
     try { r.setAnimationLoop(null); } catch (e) {}
     if (M.card){ K.scene.remove(M.card.mesh); M.card.tex.dispose(); M.card.mesh.geometry.dispose(); M.card.mesh.material.dispose(); M.card = null; }
     if (s){ K.FREE.on = s.free; K.DIR.on = s.dir; K.PEEK.on = s.peek; r.xr.cameraAutoUpdate = s.auto; if (K.BENCH && s.off){ Object.keys(K.BENCH.off).forEach(function(k){ K.BENCH.off[k] = false; }); Object.keys(s.off).forEach(function(k){ K.BENCH.off[k] = s.off[k]; }); } }

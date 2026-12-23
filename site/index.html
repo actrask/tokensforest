@@ -244,7 +244,7 @@ window.__ldMark = function(n){ (window.__ldm = window.__ldm || []).push([n, perf
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=92"></script>
+<script src="world-loader.js?v=93"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -7413,7 +7413,7 @@ function frame(){
   if (arMk) arMk('the page panels and sound');
   if (!window.__arKit) window.__arKit = {ORB, OBST, PBRTEX, TRI_SCALE, THREE, renderer, scene, camera, controls, frame, post, sun, sunDir, hemi, FREE, DIR, RP, PEEK, G, fence, CH, OCC, CAVE, patchRim, WORLD_MUL, resize, WX_LEAVES, BENCH};   // the AR table view (ar.js, public site only) works through this
   if (window.__arDraw && !window.__btVR && BT.list.length) btAll(false);   // (a headset fuses the forest its own way: the page's merged batches are taken apart first)
-  if (window.__arDraw && window.__btVR) batchTick();
+  if ((window.__arDraw || window.__maxOn) && window.__btVR) batchTick();
   if (window.__arDraw && window.__arDraw(dt, t, dayAmt)) return;   // while a headset is showing the forest, ar.js draws the frame itself and calls for the next one
   /* (12-22, Cam: 'Create a vr headset version ... called MAX ... send the exact copy of the desktop version to work on the quest 3'. MAX (ar.js) hands the page one camera for each eye: everything from here down, the page's
      whole picture, is drawn once for each and put in that eye's half of the headset's picture. What moves the world (water, fish, wet, ripples) and the shadow maps still happen once a frame.) */
@@ -7426,9 +7426,9 @@ function frame(){
   for (let ei = 0; ei < nE; ei++){ const EYE = MX ? MX[ei] : null; if (EYE){ EYE.set(camera); maxRes(EYE.w, EYE.h, EYE.p5); if (MX.mark) MX.mark('eye' + ei); }
   const fliesOn = FLIES.visible; FLIES.visible = false;   // (drawn below, in the particle layer)
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = !ei && !BENCH.off.shadows && (window.__fpsE >= 40 || window.__shN % 2 === 0);   /* below 40 a second the sun's shadow map (two thirds of the picture's triangles) is redrawn every other frame: the sun does not move in a frame, and Gage and Token only a couple of centimeters, so nothing jumps; a slow device gets the time back */   /* the shadow maps are drawn once a frame, for the color pass. Left to itself the renderer drew every one of them again for each pass that shows the scene (the pencil-line normals, the hair, the flame mask), where nothing reads them: about 1,200 wasted draw calls a frame */
-  const reflB = REFL_BUSY; if (BENCH.off.refl || (ei && MX.reflOnce)) REFL_BUSY = true;
+  const reflB = REFL_BUSY; if (BENCH.off.refl || (MX && (MX.reflSkip || (ei && MX.reflOnce)))) REFL_BUSY = true;
   renderer.setRenderTarget(rtC); renderer.render(scene, camera);
-  if (BENCH.off.refl || (ei && MX.reflOnce)) REFL_BUSY = reflB; if (EYE && MX.mark) MX.mark('color');
+  if (BENCH.off.refl || (MX && (MX.reflSkip || (ei && MX.reflOnce)))) REFL_BUSY = reflB; if (EYE && MX.mark) MX.mark('color');
   if (pool) pool.visible = false; if (window.CREEK_WATER) CREEK_WATER.visible = false; FISH.mesh.visible = false;
   scene.overrideMaterial = normalMat; const bg = scene.background; scene.background = new THREE.Color(0x8080ff);
   if (!BENCH.off.normals) { const lm = camera.layers.mask; camera.layers.set(0); renderer.setRenderTarget(rtN); renderer.render(scene, camera);
@@ -7488,7 +7488,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-22 b'; window.__BUILD = BUILD;
+const BUILD = '2026-12-22 c'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
@@ -7565,7 +7565,7 @@ function btOk(o, skip){ if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh ||
   const m = o.material, g = o.geometry; if (!m || Array.isArray(m) || m.isShaderMaterial || m.transparent || m.userData.occ || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial)) return false;
   if (!g || !g.attributes.position || !g.attributes.normal || g.attributes.tangent || (g.morphAttributes && Object.keys(g.morphAttributes).length)) return false;
   for (let p = o; p; p = p.parent){ if (!p.visible || skip.has(p)) return false; if (p === scene) return true; } return false; }
-function btSkip(){ const s = new Set(window.__arDraw && window.__btVR ? [] : [featGroup]);   // (in the Quest 3 look the camp's built things join too: 284 of them on the patch, counted on the headset. The watcher parts any that moves, hides or is taken away)
+function btSkip(){ const s = new Set((window.__arDraw || window.__maxOn) && window.__btVR ? [] : [featGroup]);   // (in the Quest 3 look the camp's built things join too: 284 of them on the patch, counted on the headset. The watcher parts any that moves, hides or is taken away)
   for (const id in CH){ if (CH[id].group) s.add(CH[id].group); } for (const m of GFIRE.parts || []) s.add(m); return s; }
 function btSnap(){ const skip = btSkip(), m = new Map(); scene.updateMatrixWorld(true); scene.traverse(o => { if (btOk(o, skip)) m.set(o, Float64Array.from(o.matrixWorld.elements)); }); return m; }
 function btSame(a, e){ for (let i = 0; i < 16; i++) if (Math.abs(a[i] - e[i]) > 1e-6) return false; return true; }
@@ -7591,7 +7591,7 @@ function btMake(objs, fold){ const mats = objs.map(o => o.material), b = {objs, 
 function btBreak(b, bad){ window.__ev && window.__ev('batch', 'taken apart: ' + (bad && (bad.name || bad.parent && bad.parent.name) || '?')); scene.remove(b.mesh); b.mesh.geometry.dispose(); if (b.fold) b.mesh.material.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; BT.list.splice(BT.list.indexOf(b), 1);
   const keep = []; b.objs.forEach((o, i) => { if (o === bad || !btShown(o) || o.material !== b.mats[i] || !btSame(b.el[i], o.matrixWorld.elements)) BT.no.add(o); else keep.push(o); });
   if (keep.length > 1) btMake(keep, b.fold); }
-function btPass(snap){ const t0 = performance.now(), skip = btSkip(), sigs = new Map(), groups = new Map(), sph = new THREE.Sphere(), fold = !!(window.__arDraw && window.__btVR), cell = fold ? 64 : 16;
+function btPass(snap){ const t0 = performance.now(), skip = btSkip(), sigs = new Map(), groups = new Map(), sph = new THREE.Sphere(), fold = !!((window.__arDraw || window.__maxOn) && window.__btVR), cell = fold ? 64 : 16;
   scene.traverse(o => { if (!btOk(o, skip)) return; const was = snap.get(o); if (!was || !btSame(was, o.matrixWorld.elements)) return;
     const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); sph.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (sph.radius > 10) return;
     if (fold && !o.material.color) return; let sg = sigs.get(o.material); if (sg == null) sigs.set(o.material, sg = btSig(o.material, fold));
@@ -7601,7 +7601,7 @@ function btPass(snap){ const t0 = performance.now(), skip = btSkip(), sigs = new
   BT.ms += performance.now() - t0; BT.made += n; }
 function btAll(off){ for (const b of BT.list.slice()){ scene.remove(b.mesh); b.mesh.geometry.dispose(); if (b.fold) b.mesh.material.dispose(); for (const o of b.objs) if (o.layers.mask === BT_HIDE) o.layers.mask = o.userData.btMask || 1; } BT.list.length = 0; if (off) BT.on = false; }
 window.__btAll = btAll;
-function batchTick(){ const vr = !!(window.__arDraw && window.__btVR);   // (the Quest 3 look draws the page's own objects, so they are joined there too: measured over USB, half of each frame was the processor sending objects one at a time)
+function batchTick(){ const vr = !!((window.__arDraw || window.__maxOn) && window.__btVR);   // (the Quest 3 look draws the page's own objects, so they are joined there too: measured over USB, half of each frame was the processor sending objects one at a time)
   if (window.__arDraw && !vr){ if (BT.list.length) btAll(false); return; } if (!(BT.on || vr) || !PROPS_READY || (!window.__pbrDone && !vr)) return;
   const now = performance.now();
   if (!BT.snap){ if (now - BT.passT > (BT.list.length ? 30000 : 3000)){ BT.snap = btSnap(); BT.snapT = now; } }   // what stands still for four seconds is merged; looked at again every half minute for things that loaded late

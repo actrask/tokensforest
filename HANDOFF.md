@@ -303,3 +303,7 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
 - Tested: endpoint against the real storm of Dec 22 (matched Cam's view); harness renders day and night (/home/claude/t_storm.py, `window.__wxForce = {storm:{bearing, km}}`). Not watched on a real device.
 - Artifact: page mirrored (version 1797997189-4a9d). The feeder task that would copy /api/weather into `world/weather.live` every 15 minutes was BLOCKED by auto mode (scheduled task write); needs Cam's approval. Until then the artifact shows the brain's hourly entry only.
 - mirror2.py now widens its anchor with unchanged lines until unique.
+
+## Dec 22, late: MAX 7.6 after Cam's first run
+- Report AD8456 (GET /api/report?code=): level 0 at full size = 10 fps, processor 134 ms a frame, 5,029 draws, 5.8M triangles; color pass 108 ms, lines 21 ms. Processor-bound on draw submission. `BT.on` is false on Quest, so nothing was joined.
+- 7.6: tuned levels set `window.__btVR` (the fold joiner now also runs under `window.__maxOn`), mirrors refresh every 3rd frame (`MX.reflSkip`), MAX starts on level 1. Harness (t_join.py, #maxfake + __maxOn driven by hand): draws 5,391 -> 1,733, picture unchanged. Not yet measured on the headset; no graphics-chip timing exists (no timer extension), so pixel cost is unknown.
