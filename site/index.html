@@ -5171,6 +5171,7 @@ function wxAt(T){
   if (window.__wxForce) return {...wxSeason(T), ...window.__wxForce};
   const nowT = Date.now(); let e = null;
   if (WX_LIVE && Math.abs(T - nowT) < 15*60000 && nowT - Date.parse(WX_LIVE.at) < 20*60000) e = WX_LIVE;
+  const dl = WX_DOC?.live; if (!e && dl && dl.at && Math.abs(T - nowT) < 15*60000 && nowT - Date.parse(dl.at) < 40*60000) e = dl;   // (the Claude version: the newest live report, kept beside the log by a scheduled task)
   const base = wxSeason(T);
   if (!e){ const L = WX_DOC?.log; let best = null, live = null;
     if (Array.isArray(L)) for (const x of L){ const a = Date.parse(x?.at); if (!(a <= T)) continue; if (!best || a > best.a) best = {a, e:x}; if (x.live && (!live || a > live.a)) live = {a, e:x}; }
