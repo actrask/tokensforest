@@ -7222,6 +7222,14 @@ if (/[#&]maxfake\b/.test(location.hash)){ const sv = {p:new THREE.Vector3(), q:n
     const P = new THREE.PerspectiveCamera(camera.fov, hw/ch, camera.near, camera.far); P.updateProjectionMatrix();
     const L = [0, 1].map(i => ({w:hw, h:ch, ow:hw, oh:ch, x:i*hw, y:0, p5:P.projectionMatrix.elements[5], rt:null, set(c){ c.position.copy(sv.p).addScaledVector(R, (i - 0.5)*0.064); c.quaternion.copy(sv.q); c.projectionMatrix.copy(P.projectionMatrix); c.projectionMatrixInverse.copy(P.projectionMatrixInverse); c.updateMatrixWorld(true); }}));
     L.reflOnce = /[#&]maxrefl1\b/.test(location.hash); L.end = c => { c.position.copy(sv.p); c.quaternion.copy(sv.q); c.projectionMatrix.copy(sv.m); c.projectionMatrixInverse.copy(sv.m).invert(); c.updateMatrixWorld(true); renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); window.__maxP5 = 0; }; return L; }; }
+/* (12-22, Cam ran MAX twice on a copy of the page his headset had kept from before the fix: 'it seems the same'.) The site stamps each deploy's commit into this page and into /build.txt. A page that finds a newer
+   stamp on the site (a few seconds after loading, when its tab comes back into view, and every five minutes) loads itself again, unless a headset session, a story or a replay is running. Not in the Claude version. */
+const FOREST_COMMIT = '__FOREST_COMMIT__';
+if (/^[0-9a-f]{8}$/.test(FOREST_COMMIT)){ const chk = async () => { try { if (window.__maxOn || renderer.xr.isPresenting || RP.on || document.body.classList.contains('playing') || document.body.classList.contains('cine')) return;
+      const r = await fetch('/build.txt?' + Date.now(), {cache:'no-store'}); if (!r.ok) return; const now = (await r.text()).trim(); if (!/^[0-9a-f]{8}$/.test(now) || now === FOREST_COMMIT) return;
+      let tried = null; try { tried = sessionStorage.getItem('freshTried'); } catch (e) {} if (tried === now) return; try { sessionStorage.setItem('freshTried', now); } catch (e) {}
+      window.__ev && window.__ev('fresh', 'a newer page is on the site (' + now + '): loading it'); location.reload(); } catch (e) {} };
+  window.__fresh = chk; setTimeout(chk, 5000); setInterval(chk, 300000); document.addEventListener('visibilitychange', () => { if (!document.hidden) chk(); }); }
 function frame(){
   if (pauseEdge()){ frameArm(); return; }
   statFrame();
@@ -7488,7 +7496,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-22 c'; window.__BUILD = BUILD;
+const BUILD = '2026-12-22 d'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

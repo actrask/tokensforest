@@ -23,6 +23,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp the build (the page reloads itself when the site has a newer one)
+        run: |
+          S="${GITHUB_SHA::8}"
+          sed -i "s/__FOREST_COMMIT__/$S/" site/index.html
+          echo "$S" > site/build.txt
       - name: Deploy
         uses: cloudflare/wrangler-action@v3
         with:
