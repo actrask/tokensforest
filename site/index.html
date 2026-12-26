@@ -1098,7 +1098,7 @@ function barkLog(r0, r1, len, color = 0x9a7b5e, seed = 7, peel = 0){ /* a real l
 const GROUND_U = {uLeaf:{value:0.5}, uClear:{value:Array.from({length:16}, () => new THREE.Vector3(0, 0, 0))}, uClearN:{value:0}};
 function seasonLeaves(ms){ const d = new Date(ms), y0 = Date.UTC(d.getUTCFullYear(), 0, 1), doy = (ms - y0)/86400000;
   // leaves start dropping in early October, the floor is carpeted by early December, and the carpet stays (matted) through winter
-  if (doy >= 274) return Math.min(1, (doy - 274)/62); if (doy < 80) return 1; if (doy < 120) return 1 - (doy - 80)/40; return 0; }
+  if (doy >= 288) return Math.min(1, (doy - 288)/66); if (doy < 80) return 1; if (doy < 120) return 1 - (doy - 80)/40; return 0; }   // (12-25: north Texas: the first leaves mid October, the floor covered by Christmas)
 function procGround(m, path){
   m.userData.proc = true;
   m.onBeforeCompile = sh => {
@@ -1147,10 +1147,12 @@ function procGround(m, path){
           float dens = clamp(uLeaf*drift*(1.0 - clear)*(1.0 - 0.6*uPath)*(1.0 - 0.9*wetG), 0.0, 0.97);
           float lh = 0.0; vec4 L1 = leafLayer(p*7.5, dens*0.9, 1.0, lh), L2 = leafLayer(p*5.9 + 3.7, dens*0.75, 2.0, lh);
           vec4 LL = L1.a >= L2.a ? L1 : L2; if (L1.a > 0.0 && L2.a > 0.0) LL.rgb *= 0.9;                 // overlapping leaves shade one another
+          { float late = smoothstep(0.5, 0.95, uLeaf); if (late > 0.0){ float lh3 = 0.0; vec4 L3 = leafLayer(p*9.7 + 8.3, dens*late*0.95, 3.0, lh3);   // (12-25, Cam: 'Should more leaves be seen on the ground?' By December they lie on one another)
+              if (L3.a > 0.0){ if (LL.a > 0.0) L3.rgb *= 1.06; LL = vec4(mix(LL.rgb, L3.rgb, L3.a), max(LL.a, L3.a)); lh = max(lh, lh3) + 0.15*lh3; } } }
           soil = mix(soil, LL.rgb, LL.a); gLeafM = LL.a; gHeight += lh;
           { // far away, where a leaf is smaller than a pixel, fade the detail into its average so the floor doesn't sparkle
             float fw = length(fwidth(p)), far = smoothstep(0.012, 0.05, fw);
-            vec3 avg = mix(vec3(0.92)*(0.9 + 0.16*(macro - 0.5)), vec3(0.78, 0.52, 0.3), clamp(dens*0.8, 0.0, 0.85));
+            vec3 avg = mix(vec3(0.92)*(0.9 + 0.16*(macro - 0.5)), vec3(0.78, 0.52, 0.3), clamp(dens*(0.8 + 0.25*smoothstep(0.5, 0.95, uLeaf)), 0.0, 0.92));
             soil = mix(soil, avg, far); gHeight *= 1.0 - far; gLeafM = mix(gLeafM, dens*0.7, far); gPeb *= 1.0 - far; }
           diffuseColor.rgb *= soil * 1.04; }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -1176,7 +1178,23 @@ const mats = {
   wood:M(0x9a7a55), water:M(0x8fb8cc), berry:M(0xb33a3a), bush:M(0x5d9149), fire:new THREE.MeshBasicMaterial({color:0xffd27a}), flameCore:new THREE.MeshBasicMaterial({color:0xfff6dc}),
   grass:M(0x8fb06a), cloth:M(0xbca783), sign:M(0xd8c8a6)
 };
-for (const k of ['grass', 'leaf', 'bush', 'cap', 'capB', 'stem']) patchOccFade(mats[k]);
+/* (12-25, Cam, looking out at Kessler Plaza: 'Why are tree leaves green? They are autumn colors around 75211 right now and the leaves are starting to fall off.') The leaves keep the calendar of north Texas:
+   green into late October, turning through November, full color from early December, coming down from December into late January, bare-season color until the new leaves of mid March. Four kinds of tree turn
+   to four colors at slightly different times (russet oak, gold elm, red oak, brown), so a crown is mixed while it turns. Bushes mostly keep their leaves and only dull; the grass goes to winter straw.
+   The same clock drives the leaves in the air (wxLeaves) and on the ground (seasonLeaves). Replays show the season of their own day. */
+mats.leaf2 = M(0x79a352); mats.leaf3 = M(0x65975a); mats.leaf4 = M(0x7a9a50);
+const LEAF_KINDS = [mats.leaf, mats.leaf2, mats.leaf3, mats.leaf4], leafM = i => LEAF_KINDS[((i % 4) + 4) % 4];
+const SEASON_C = [[mats.leaf.color, 0x6f9f58, 0xb5622c, 0.00], [mats.leaf2.color, 0x79a352, 0xd3a23a, 0.10], [mats.leaf3.color, 0x65975a, 0x9c4124, 0.04], [mats.leaf4.color, 0x7a9a50, 0x8c6a38, 0.16]].map(a => ({col:a[0], green:new THREE.Color(a[1]), fall:new THREE.Color(a[2]), late:a[3]}));
+const SEASON_BUSH = {col:mats.bush.color, green:new THREE.Color(0x5d9149), fall:new THREE.Color(0x868544)}, SEASON_GRASS = {col:mats.grass.color, green:new THREE.Color(0x8fb06a), fall:new THREE.Color(0xbcab6c)};
+function seasonFoliage(ms){ const d = new Date(ms), doy = (ms - Date.UTC(d.getUTCFullYear(), 0, 1))/86400000, ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a)/(b - a))); return t*t*(3 - 2*t); };
+  const dd = doy < 150 ? doy + 365 : doy;                       // the season runs across New Year
+  const bud = ss(432, 462, dd);                                 // mid March to mid April: new leaves
+  return {turn:ss(296, 338, dd)*(1 - bud), drop:ss(338, 392, dd)*(1 - bud), fresh:bud, grass:ss(318, 352, dd)*(1 - ss(425, 465, dd)), air:Math.max(0, 1 - Math.abs(dd - 347)/52)}; }
+let SEASON_Q = -1;
+function seasonTick(ms){ const S = seasonFoliage(ms), q = Math.round(S.turn*40) + 100*Math.round(S.grass*20) + 10000*Math.round(S.drop*20); window.__season = S; if (q === SEASON_Q) return; SEASON_Q = q;   // (colors move in small steps, a few times a day at most: joined objects carry their color and re-join when it changes)
+  for (const k of SEASON_C){ const t = Math.max(0, Math.min(1, S.turn*1.2 - k.late)); k.col.copy(k.green).lerp(k.fall, t); if (S.drop > 0) k.col.lerp(new THREE.Color(0x7d5a34), 0.35*S.drop); }   // (late in the fall what still hangs is browner)
+  SEASON_BUSH.col.copy(SEASON_BUSH.green).lerp(SEASON_BUSH.fall, 0.45*S.turn); SEASON_GRASS.col.copy(SEASON_GRASS.green).lerp(SEASON_GRASS.fall, 0.7*S.grass); }
+for (const k of ['grass', 'leaf', 'leaf2', 'leaf3', 'leaf4', 'bush', 'cap', 'capB', 'stem']) patchOccFade(mats[k]);
 mats.ground = groundSurface(0xe2d9bf, 'soil'); mats.path = groundSurface(0xe8dfc8, 'path');
 for (const [k, set] of [['bark','bark'],['barkDark','bark'],['rock','rock'],['wood','wood'],['cloth','cloth'],['moss','moss'],['sign','wood']]) mats[k].userData.triSet = set;
 const __noop = {
@@ -1466,7 +1484,7 @@ function bigTree(x, z, r, opt={}){
     m.lookAt(x+Math.cos(a)*(r+len), y-0.6, z+Math.sin(a)*(r+len)); m.rotateX(Math.PI/2);
   }
   // leafy crown blobs high up (mostly off camera, catch shadow)
-  for (let i=0;i<3;i++){ const k = rnd(); add(IcoG(r*(1.5+k*0.7),1), mats.leaf, x+(rnd()-.5)*r*3.5, y+33+rnd()*12, z+(rnd()-.5)*r*3.5, {cast:true}); }
+  for (let i=0;i<3;i++){ const k = rnd(); add(IcoG(r*(1.5+k*0.7),1), leafM(i + Math.floor(Math.abs(x*3.1 + z*1.7))), x+(rnd()-.5)*r*3.5, y+33+rnd()*12, z+(rnd()-.5)*r*3.5, {cast:true}); }
   // moss patches + bracket fungus
   for (let i=0;i<3;i++){ const a=rnd()*6.28, hh=0.8+rnd()*4;
     add(CylG(0.35, 0.35, 0.08, 10, 1, false, 0, Math.PI), mats.capB, x+Math.cos(a)*r*0.93, y+hh, z+Math.sin(a)*r*0.93, {ry:-a+Math.PI/2, s:[1+rnd(),1,1]}); }
@@ -2878,7 +2896,7 @@ function toPBR(m, rough){
 }
 const CHAR_ROOTS = () => Object.values(CH).map(c => c.group);
 function upgradeSurfaces(){
-  const roughOf = {leaf:0.68, grass:0.72, bush:0.7, water:0.15, rock:0.92, wood:0.84, cloth:0.95};
+  const roughOf = {leaf:0.68, leaf2:0.68, leaf3:0.68, leaf4:0.68, grass:0.72, bush:0.7, water:0.15, rock:0.92, wood:0.84, cloth:0.95};
   for (const k in mats) if (mats[k] && (mats[k].isMeshLambertMaterial)) mats[k] = toPBR(mats[k], roughOf[k] ?? 0.88);
   const chars = new Set(CHAR_ROOTS());
   scene.traverse(o => { if (!o.isMesh) return;
@@ -5222,7 +5240,7 @@ function wxStep(T, dt, t){
   u.wxWet.value = WXS.wet*(1 - roomAmt); u.wxFrost.value = WXS.frost*(1 - roomAmt); u.wxCover.value = WXS.cover*(1 - roomAmt); u.wxWind.value = Math.min(2, WXS.wind/15);
   if (roomAmt > 0.5){ u.wxRain.value *= 0; u.wxSnow.value *= 0; }
 }
-/* autumn leaves coming down around the camera: heaviest in early November, shaken loose by wind and rain, carried downwind */
+/* autumn leaves coming down around the camera: heaviest in mid December (north Texas; see seasonFoliage), shaken loose by wind and rain, carried downwind */
 const WX_LEAVES = (() => { const N = 160, g = new THREE.BufferGeometry(); { // a real leaf outline (pointed oval, creased along the midrib, a short stem), ~22 triangles: no texture or alpha needed
     const xs = [-0.030, -0.021, -0.009, 0.004, 0.016, 0.026, 0.034], ws = [0, 0.0125, 0.0185, 0.0175, 0.0125, 0.006, 0], P = [], I = [];
     for (let k=0;k<xs.length;k++){ const curl = 0.004*Math.sin(k*0.9); P.push(xs[k], 0, curl,  xs[k], ws[k], ws[k]*0.32 + curl,  xs[k], -ws[k], ws[k]*0.32 + curl); }
@@ -5234,7 +5252,7 @@ const WX_LEAVES = (() => { const N = 160, g = new THREE.BufferGeometry(); { // a
   for (let i=0;i<N;i++){ mesh.setColorAt(i, new THREE.Color(cols[i % cols.length])); mesh.setMatrixAt(i, z); S.push({x:0, y:0, z:0, live:false, ph:Math.random()*6.28, sp:0.25 + Math.random()*0.35, rx:Math.random()*6, ry:Math.random()*6, sc:0.85 + Math.random()*0.75}); }
   scene.add(mesh); return {mesh, S, N, z}; })();
 function wxLeaves(dt, T){
-  const L = WX_LEAVES, d = new Date(T), doy = (T - Date.UTC(d.getUTCFullYear(), 0, 1))/86400000, season = Math.max(0, 1 - Math.abs(doy - 312)/42);
+  const L = WX_LEAVES, d = new Date(T), doy = (T - Date.UTC(d.getUTCFullYear(), 0, 1))/86400000, season = seasonFoliage(T).air;
   const want = roomAmt > 0.5 ? 0 : Math.round(L.N*Math.min(1, season*(0.2 + WXS.wind/18 + 0.3*WXS.rain)));
   const cx = controls.target.x, cz = controls.target.z, R = 7, ws = WXS.wind*0.09, wx = Math.cos(WXS.windDir)*ws, wz = Math.sin(WXS.windDir)*ws, o = new THREE.Object3D();
   for (let i=0;i<L.N;i++){ const s = L.S[i];
@@ -5564,7 +5582,7 @@ function makeFeature(kind, f){
     case 'lid': return makeLid();
     case 'swept': return g;   // a swept patch has no object: the floor shader keeps it clear of leaves
     case 'oak': fp(wobble(CylG(0.28,0.42,5.2,9),0.06), mats.bark, 0,2.6,0);
-      for (const [x,y,z,s] of [[0,6.2,0,2.2],[1.3,5.4,0.5,1.5],[-1.2,5.6,-0.4,1.6],[0.2,5.3,-1.3,1.4],[-0.3,7.2,0.6,1.4]]) fp(wobble(IcoG(s,1),0.15), mats.leaf, x,y,z);
+      for (const [x,y,z,s] of [[0,6.2,0,2.2],[1.3,5.4,0.5,1.5],[-1.2,5.6,-0.4,1.6],[0.2,5.3,-1.3,1.4],[-0.3,7.2,0.6,1.4]]) fp(wobble(IcoG(s,1),0.15), leafM(Math.round(s*10 + x*3)), x,y,z);
       for (let i=0;i<3;i++) fp(CylG(0.06,0.1,1.6,5), mats.bark, Math.cos(i*2.1)*0.7, 3.6+i*0.4, Math.sin(i*2.1)*0.7, {rz:Math.cos(i*2.1)*0.9, rx:-Math.sin(i*2.1)*0.9});
       for (let i=0;i<26;i++){ const a = i*2.39, d = 0.6 + (i%7)*0.22; fp(SphG(0.012,10,8), M(0xa8743e), Math.cos(a)*d, 0.012, Math.sin(a)*d, {s:[1,1.25,1]}); }
       for (let i=0;i<14;i++) fp(new THREE.CircleGeometry(0.12,5), M(i%2?0xb07a3a:0xc89a4a), Math.cos(i*1.7)*(0.8+i%4*0.35), 0.02, Math.sin(i*1.7)*(0.8+i%4*0.35), {rx:-Math.PI/2, cast:false});
@@ -5609,7 +5627,7 @@ function makeFeature(kind, f){
     case 'boulder': fp(wobble(DodecaG(0.6,1),0.15), mats.rock, 0,0.35,0, {s:[1,0.7,1]}); break;
     case 'stump': fp(wobble(CylG(0.3,0.4,0.5,10),0.06), mats.bark, 0,0.25,0); break;
     case 'bush': fp(wobble(IcoG(0.5,1),0.2), mats.bush, 0,0.42,0); break;
-    case 'sapling': fp(CylG(0.03,0.05,1.6,5), mats.bark, 0,0.8,0); fp(wobble(IcoG(0.45,1),0.2), mats.leaf, 0,1.75,0); break;
+    case 'sapling': fp(CylG(0.03,0.05,1.6,5), mats.bark, 0,0.8,0); fp(wobble(IcoG(0.45,1),0.2), mats.leaf2, 0,1.75,0); break;
     case 'cairn': { CAIRN_GEO = CAIRN_GEO || wobble(DodecaG(1,1),0.13);   // each stone is laid on the one under it: its center goes up by the two half-thicknesses, less a little so the faces bed together
       const stone = (r, flat, x, y, z, ry, tilt) => fp(CAIRN_GEO, mats.rock, x, y, z, {s:[r, r*flat, r*0.86], ry, rz:tilt || 0}), SINK = 0.88;
       if (/\b(heap|pile)\b/i.test(((f && f.note) || '') + ' ' + ((f && f.id) || ''))){   // a heap: four flat stones on the ground, two laid across them, one on top
@@ -7261,7 +7279,7 @@ function frame(){
   spiritStep(T, dt);
   if (arMk) arMk('moving the one in view');
   gageFace(T, t); tokenFace(T, t); wxLeaves(dt, T);
-  placeContact(); idleLid(RP_T ?? now); fatLamps(); GROUND_U.uLeaf.value = seasonLeaves(RP_T ?? now); if ((window.__swT = (window.__swT || 0) + dt) > 1){ window.__swT = 0; syncSwept(RP_T ?? now); }
+  placeContact(); idleLid(RP_T ?? now); fatLamps(); GROUND_U.uLeaf.value = seasonLeaves(RP_T ?? now); seasonTick(window.__seasonForce ?? RP_T ?? now); if ((window.__swT = (window.__swT || 0) + dt) > 1){ window.__swT = 0; syncSwept(RP_T ?? now); }
   if (window.__fireLight) window.__fireLight.intensity = (fs.flame + 0.15*fs.embers) * (0.5 + 2.8*(1-dayAmt)) * (0.85 + 0.15*Math.sin(t*13) * Math.sin(t*7.7));
   if (window.__fireRing) window.__fireRing.shMat.opacity = Math.min(0.72, (fs.flame*0.78 + fs.embers*0.12)*(1 - 0.75*dayAmt))*(0.86 + 0.14*Math.sin(t*13)*Math.sin(t*7.7));   /* the campfire stones' shadows flicker with its light */
   if (window.__flames) for (const f of window.__flames){ const p=f.userData.ph; const A=Math.max(0.001, fs.flame); f.visible = fs.flame > 0.01; f.scale.set(A*(1+Math.sin(t*9+p)*0.12), A*(0.8+Math.abs(Math.sin(t*7.3+p*2))*0.45), A*(1+Math.cos(t*11+p)*0.12)); f.rotation.y=p; const b=f.userData.b; f.scale.x*=b[0]; f.scale.y*=b[1]; f.scale.z*=b[0]; }
@@ -7496,7 +7514,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-23 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-25 a'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
