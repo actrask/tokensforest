@@ -658,13 +658,19 @@ const post = new THREE.ShaderMaterial({
        the pixel itself shows far ground): about twice the old weight within arm's reach, the old weight at four or five strides, half of it and paler in the far trees. lineDepth 0 (#flatlines) is the old even line. */
     float d0=lin(texture2D(tDepth,vUv).r);
     vec2 t0 = vec2(2.6*k)/res; float dNear = min(d0, min(min(lin(texture2D(tDepth,vUv-vec2(t0.x,0)).r), lin(texture2D(tDepth,vUv+vec2(t0.x,0)).r)), min(lin(texture2D(tDepth,vUv-vec2(0,t0.y)).r), lin(texture2D(tDepth,vUv+vec2(0,t0.y)).r))));
-    float lineW = mix(1., mix(2.1, 0.5, smoothstep(0.0, 1.0, log2(1. + dNear)/5.2)), lineDepth), lineA = mix(1., mix(1.0, 0.55, smoothstep(9., 46., dNear)), lineDepth);
+    float lineW = mix(1., mix(1.785, 0.5, smoothstep(0.0, 1.0, log2(1. + dNear)/5.2)), lineDepth)   /* (12-27, Cam: 'decrease the thickness of the closest ink cell width by 15%': 2.1 -> 1.785) */, lineA = mix(1., mix(1.0, 0.55, smoothstep(9., 46., dNear)), lineDepth);
     vec2 t = vec2(1.15*k*lineW)/res;
     vec3 nL=texture2D(tNormal,vUv-vec2(t.x,0)).rgb, nR=texture2D(tNormal,vUv+vec2(t.x,0)).rgb;
     vec3 nU=texture2D(tNormal,vUv+vec2(0,t.y)).rgb, nD=texture2D(tNormal,vUv-vec2(0,t.y)).rgb;
     float dL=lin(texture2D(tDepth,vUv-vec2(t.x,0)).r), dR=lin(texture2D(tDepth,vUv+vec2(t.x,0)).r);
     float dU=lin(texture2D(tDepth,vUv+vec2(0,t.y)).r), dD=lin(texture2D(tDepth,vUv-vec2(0,t.y)).r);
     float ne = length(nL-nR)+length(nU-nD);
+    { /* (12-27, Cam, of heavy black lines running across the forest floor: 'This ground geo needs to be fixed'. The floor is made of large flat pieces, and where two meet the line pass drew the fold as if it were
+         the edge of an object. Where all four looks land on surfaces that face nearly straight up, it is one continuous floor (or a tabletop) and no fold line is drawn; a rise that hides ground behind it
+         still gets its line from the depth test below.) */
+      vec3 upV = vec3(camWorld[0].y, camWorld[1].y, camWorld[2].y);
+      float gUp = min(min(dot(nL*2. - 1., upV), dot(nR*2. - 1., upV)), min(dot(nU*2. - 1., upV), dot(nD*2. - 1., upV)));
+      ne *= 1. - smoothstep(0.6, 0.78, gUp); }
     float de = (abs(dL-dR)+abs(dU-dD))/max(d0,0.5)/lineW;   // (a longer reach must not turn a sloping near floor into an edge)
     float hidK = smoothstep(0.10 + 0.03*d0, 0.20 + 0.06*d0, lin(texture2D(tDepthN, vUv).r) - d0);   // 1 where the outline pass saw something well behind what the picture shows here (a cloth, or anything else, that is in the picture but not in the outline pass): the lines of what lies behind it are not drawn through it
     float edge = max(smoothstep(0.45,1.0,ne)*(1. - hidK), smoothstep(0.035,0.09,de))*lineA;
@@ -1236,8 +1242,16 @@ function wobble(geo, amt, f=1.3){
 
 /* ------------------------------------------------------------------ ground + paths */
 const GRID_N = 320, GRID_S = 160, GRID_H = new Float32Array((GRID_N + 1)*(GRID_N + 1));
+/* (12-27, Cam, of dark lines across the floor beside the creek: 'This ground geo needs to be fixed ... Looks like a gap in the geo to me while moving around'. It was one. The coarse floor is sunk under the creek's
+   finer ground so the two never fight, but a coarse square is half a meter wide: the sinking began up to that far OUTSIDE the fine strip, leaving a trough along both its edges with the strip's edge standing over it
+   as a lip. The fine ground now reaches SKIRT beyond the creek on both sides, and across that margin its height eases from the true ground to the coarse floor's own, so the two surfaces meet with no step. */
+const SKIRT = 0.85;
+function creekOut(x, z){ return z < CREEK.Z0 || z > CREEK.Z1 ? 1e9 : Math.max(CREEK.left(z) - x, x - CREEK.right(z)); }   // how far outside the creek's own ground (negative inside it)
 function Hm(x, z){ // the height of the ground mesh as drawn (its triangles), so feet and props sit exactly on it
-  if (CREEK.inStrip(x, z)) return H(x, z);   // the creek's banks are drawn finely: its own mesh follows H exactly
+  const out = creekOut(x, z); if (out <= 0) return H(x, z);   // the creek's banks are drawn finely: its own mesh follows H exactly
+  if (out < SKIRT){ const t = 1 - out/SKIRT, k = t*t*(3 - 2*t); return Hc(x, z)*(1 - k) + H(x, z)*k; }
+  return Hc(x, z); }
+function Hc(x, z){ // the coarse floor's own triangles
   const c = GRID_S/GRID_N, fx0 = (x + GRID_S/2)/c, fz0 = (z + GRID_S/2)/c, ix = Math.floor(fx0), iz = Math.floor(fz0);
   if (ix < 0 || iz < 0 || ix >= GRID_N || iz >= GRID_N) return H(x, z);
   const fx = fx0 - ix, fz = fz0 - iz, W = GRID_N + 1, h00 = GRID_H[iz*W + ix], h10 = GRID_H[iz*W + ix + 1], h01 = GRID_H[(iz + 1)*W + ix], h11 = GRID_H[(iz + 1)*W + ix + 1];
@@ -1258,16 +1272,16 @@ function Hm(x, z){ // the height of the ground mesh as drawn (its triangles), so
   const gm = groundSurface(0xe2d9bf, 'soil', true);
   const m = new THREE.Mesh(g, gm); m.receiveShadow = true; m.renderOrder = -20; scene.add(m);   /* (the ground is drawn first, so shadows painted onto it can follow straight after) */
   { // the creek's ground, drawn finely: the bed, the banks cut down to the water, the dark wet band at the waterline, the pool's scooped basin
-    const NZ = Math.round((CREEK.Z1 - CREEK.Z0)/0.18), NX = 44, pos = new Float32Array((NZ + 1)*(NX + 1)*3), cl = new Float32Array((NZ + 1)*(NX + 1)*3), idx = [];
+    const NZ = Math.round((CREEK.Z1 - CREEK.Z0)/0.18), NX = 44, SK_N = 5, NXT = NX + 2*SK_N, pos_ = null, pos = new Float32Array((NZ + 1)*(NXT + 1)*3), cl = new Float32Array((NZ + 1)*(NXT + 1)*3), idx = [];
     const dry = new THREE.Color(1, 1, 1), damp = new THREE.Color(0.58, 0.5, 0.42), mud = new THREE.Color(0.42, 0.36, 0.3), bed = new THREE.Color(0.62, 0.6, 0.55);
     for (let j=0;j<=NZ;j++){ const z = CREEK.Z0 + (CREEK.Z1 - CREEK.Z0)*j/NZ, a = CREEK.left(z), b = CREEK.right(z), c0 = CREEK.cx(z), L = CREEK.wl(z);
-      for (let i=0;i<=NX;i++){ const u = i/NX, uu = u < 0.5 ? 0.5*Math.pow(2*u, 1.25) : 1 - 0.5*Math.pow(2*(1 - u), 1.25);   // a little denser toward the middle
-        const x = a + (b - a)*uu, h = H(x, z), k = (j*(NX + 1) + i)*3; pos[k] = x; pos[k + 1] = h; pos[k + 2] = z;
+      for (let ii=0;ii<=NXT;ii++){ const i = ii - SK_N, u = Math.max(0, Math.min(1, i/NX)), uu = u < 0.5 ? 0.5*Math.pow(2*u, 1.25) : 1 - 0.5*Math.pow(2*(1 - u), 1.25);   // a little denser toward the middle
+        const x = i < 0 ? a + SKIRT*i/SK_N : i > NX ? b + SKIRT*(i - NX)/SK_N : a + (b - a)*uu, h = Hm(x, z), k = (j*(NXT + 1) + ii)*3; pos[k] = x; pos[k + 1] = h; pos[k + 2] = z;   // (five more columns each side: the skirt, easing onto the coarse floor)
         const wv = CREEK.water(x, z), lvl = wv == null ? L : wv, above = h - lvl, c = dry.clone();
         if (above < 0) c.copy(bed).lerp(mud, Math.min(1, -above/0.12)*0.4);                       // under water: silt and stones
         else c.copy(mud).lerp(damp, Math.min(1, above/0.05)).lerp(dry, Math.min(1, Math.max(0, (above - 0.05)/0.14)));   // wet at the waterline, damp just above, then the floor
         cl[k] = c.r; cl[k + 1] = c.g; cl[k + 2] = c.b; } }
-    for (let j=0;j<NZ;j++) for (let i=0;i<NX;i++){ const A = j*(NX + 1) + i, B = A + NX + 1; idx.push(A, B, A + 1, A + 1, B, B + 1); }
+    for (let j=0;j<NZ;j++) for (let i=0;i<NXT;i++){ const A = j*(NXT + 1) + i, B = A + NXT + 1; idx.push(A, B, A + 1, A + 1, B, B + 1); }
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); cg.setAttribute('color', new THREE.BufferAttribute(cl, 3)); cg.setIndex(idx); cg.computeVertexNormals();
     const cm = groundSurface(0xe2d9bf, 'soil', true); cm.polygonOffset = true; cm.polygonOffsetFactor = -1; cm.polygonOffsetUnits = -2;
     const cmesh = new THREE.Mesh(cg, cm); cmesh.receiveShadow = true; cmesh.name = 'CreekGround'; cmesh.renderOrder = -20; scene.add(cmesh); }
@@ -7538,7 +7552,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-27 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-27 c'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
