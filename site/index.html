@@ -5784,7 +5784,8 @@ function updateGifts(T){
   const key = JSON.stringify(GIFTS); if (key !== giftKey){ giftKey = key; while (giftGroup.children.length) giftGroup.remove(giftGroup.children[0]);
     let nBig = 0, nSmall = 0;
     const BIGK = /^(toolchest|nailkeg|axe|saw|rake|broom|plank|studs|paints|papers|canvases)$/, gT = (v, d) => { const t = Date.parse(v || ''); return isNaN(t) ? d : t; };
-    GIFTS.forEach((g, gi) => { const m = makeTreasure(g.kind, g.color), big = BIGK.test(g.kind), kk = GIFTS.filter((h, j) => j < gi && BIGK.test(h.kind) === big && gT(h.takenAt, Infinity) > gT(g.placedAt, 0)).length;
+    GIFTS.forEach((g, gi) => { { const w0 = String(g.what || '').slice(0, 70); if (!/^(rake|broom)$/.test(g.kind || '')){ if (/\brake\b/i.test(w0)) g = {...g, kind:'rake'}; else if (/\bbroom\b|\bbesom\b/i.test(w0)) g = {...g, kind:'broom'}; } }   /* (a rake or a broom given through a note may arrive under another kind's name: its own words say what it is) */
+      const m = makeTreasure(g.kind, g.color), big = BIGK.test(g.kind), kk = GIFTS.filter((h, j) => j < gi && BIGK.test(h.kind) === big && gT(h.takenAt, Infinity) > gT(g.placedAt, 0)).length;
       if (big){ // too big for a basket: it stands on the ground beside the stump, at its real size, each in a spot of its own
         const a = -0.25 + (kk % 4)*0.62, r = 1.12 + (kk > 3 ? 0.45 : 0), x = GIFT_SPOT.x + Math.cos(a)*r, z = GIFT_SPOT.z + Math.sin(a)*r;
         m.scale.setScalar(1.2); m.position.set(x, Hm(x, z) + 0.004, z); m.rotation.set(0, -a + Math.PI/2 + 0.2, 0); }
@@ -7531,7 +7532,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-26 b'; window.__BUILD = BUILD;
+const BUILD = '2026-12-26 c'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
