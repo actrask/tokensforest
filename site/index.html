@@ -244,7 +244,7 @@ window.__ldMark = function(n){ (window.__ldm = window.__ldm || []).push([n, perf
   <div id="pane"></div>
 </div>
 
-<script src="world-loader.js?v=95"></script>
+<script src="world-loader.js?v=96"></script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -530,6 +530,7 @@ const post = new THREE.ShaderMaterial({
   float snowF(vec2 p, float sc, float spd){ vec2 q = p/sc; q.y += time*spd*3.; q.x += sin(q.y*0.35 + time*0.8)*0.4 + time*wxWind*spd*1.5; vec2 i = floor(q), f = fract(q);
     vec2 cc = vec2(hash(i + 3.1), hash(i + 7.7))*0.6 + 0.2; return step(hash(i), 0.45)*(1. - smoothstep(0.09, 0.15, length(f - cc))); }
   float SKY_FLAT = 0.;   /* 1 while the sky's tone is being read for the distance fade: the drifting cloud pattern is left out there, so wisps of cloud live only in the real sky, behind every tree, and never slide across far trunks */
+  uniform float lineDepth;
   uniform vec3 wxStorm, wxStormF;   // an approaching storm: xz = the compass way it stands (world), z = how near (0 far off .. 1 on top of us); its lightning: xz = where in the bank, z = how bright this instant
   /* (12-22, Cam, watching a thunderstorm come in from the north out of his own window: 'show cloudy thunder and lightning storms as they approach in realtime'.) The storm as a bank standing on its own horizon:
      a dark base, a paler ragged top that climbs the sky as it nears and spreads to the sides, x = how much of the sky it covers here, y = how far up the bank this point is */
@@ -652,16 +653,21 @@ const post = new THREE.ShaderMaterial({
     // filmic response at night: highlights roll off, blacks sit just above the floor
     col = mix(col, aces(col*expo) + hazeCol*0.18, night);
     float lum = dot(col, vec3(0.299,0.587,0.114));
-    vec2 t = vec2(1.15*k)/res;
+    /* (12-27, Cam: 'For the cell shading ink outline effect, can you have that density based on the z-depth? So thicker lines close to the camera, thinner as they go back. I think this will help add depth to the shot'.)
+       The line's weight is how far apart the pass looks for an edge. That reach now follows the nearest thing within a few pixels (so the outline round a near figure is heavy on both sides of its edge, even where
+       the pixel itself shows far ground): about twice the old weight within arm's reach, the old weight at four or five strides, half of it and paler in the far trees. lineDepth 0 (#flatlines) is the old even line. */
+    float d0=lin(texture2D(tDepth,vUv).r);
+    vec2 t0 = vec2(2.6*k)/res; float dNear = min(d0, min(min(lin(texture2D(tDepth,vUv-vec2(t0.x,0)).r), lin(texture2D(tDepth,vUv+vec2(t0.x,0)).r)), min(lin(texture2D(tDepth,vUv-vec2(0,t0.y)).r), lin(texture2D(tDepth,vUv+vec2(0,t0.y)).r))));
+    float lineW = mix(1., mix(2.1, 0.5, smoothstep(0.0, 1.0, log2(1. + dNear)/5.2)), lineDepth), lineA = mix(1., mix(1.0, 0.55, smoothstep(9., 46., dNear)), lineDepth);
+    vec2 t = vec2(1.15*k*lineW)/res;
     vec3 nL=texture2D(tNormal,vUv-vec2(t.x,0)).rgb, nR=texture2D(tNormal,vUv+vec2(t.x,0)).rgb;
     vec3 nU=texture2D(tNormal,vUv+vec2(0,t.y)).rgb, nD=texture2D(tNormal,vUv-vec2(0,t.y)).rgb;
-    float d0=lin(texture2D(tDepth,vUv).r);
     float dL=lin(texture2D(tDepth,vUv-vec2(t.x,0)).r), dR=lin(texture2D(tDepth,vUv+vec2(t.x,0)).r);
     float dU=lin(texture2D(tDepth,vUv+vec2(0,t.y)).r), dD=lin(texture2D(tDepth,vUv-vec2(0,t.y)).r);
     float ne = length(nL-nR)+length(nU-nD);
-    float de = (abs(dL-dR)+abs(dU-dD))/max(d0,0.5);
+    float de = (abs(dL-dR)+abs(dU-dD))/max(d0,0.5)/lineW;   // (a longer reach must not turn a sloping near floor into an edge)
     float hidK = smoothstep(0.10 + 0.03*d0, 0.20 + 0.06*d0, lin(texture2D(tDepthN, vUv).r) - d0);   // 1 where the outline pass saw something well behind what the picture shows here (a cloth, or anything else, that is in the picture but not in the outline pass): the lines of what lies behind it are not drawn through it
-    float edge = max(smoothstep(0.45,1.0,ne)*(1. - hidK), smoothstep(0.035,0.09,de));
+    float edge = max(smoothstep(0.45,1.0,ne)*(1. - hidK), smoothstep(0.035,0.09,de))*lineA;
     float nA = texture2D(tNormal, vUv).a, flameK = nA > 0.4 ? clamp((1. - nA)*2., 0., 1.) : 0.;   /* (alpha 1: ordinary; 0.5..1: a flame is in front, by how dense; 0: see-through cloth) */
     { float thru = nA > 0.4 ? 0. : 1. - nA;   // under see-through cloth the lines of what it covers are not drawn crisp: they are spread into a soft glow that gives the cloth its shape
       if (thru > 0.01){ float acc = smoothstep(0.3, 1.0, ne);
@@ -796,7 +802,7 @@ const post = new THREE.ShaderMaterial({
 const rtB = new THREE.WebGLRenderTarget(1, 1);
 const rtP = new THREE.WebGLRenderTarget(1, 1);
 post.uniforms.tBloom.value = rtB.texture; post.uniforms.tPart.value = rtP.texture;
-Object.assign(post.uniforms, {wxCloud:{value:0}, wxRain:{value:0}, wxSnow:{value:0}, wxFlash:{value:0}, wxWet:{value:0}, wxFrost:{value:0}, wxCover:{value:0}, wxWind:{value:0}, wxStorm:{value:new THREE.Vector3()}, wxStormF:{value:new THREE.Vector3()}});
+Object.assign(post.uniforms, {wxCloud:{value:0}, wxRain:{value:0}, wxSnow:{value:0}, wxFlash:{value:0}, wxWet:{value:0}, wxFrost:{value:0}, wxCover:{value:0}, wxWind:{value:0}, lineDepth:{value:/[#&]flatlines\b/.test(location.hash) ? 0 : 1}, wxStorm:{value:new THREE.Vector3()}, wxStormF:{value:new THREE.Vector3()}});
 const fx = new THREE.ShaderMaterial({
   uniforms:{tColor:{value:rtC.texture}, tDepth:{value:rtC.depthTexture}, res:{value:new THREE.Vector2()}, sunUV:{value:new THREE.Vector2(0.5,1.2)}, rayAmt:{value:0}, sunCol:{value:new THREE.Color(1,0.85,0.6)}, bloomAmt:{value:0.32}, aspect:{value:1}, lp:{value:[]}, lc:{value:[]}, lr:{value:[]}, projK:{value:1}, nearF:{value:0.2}, farF:{value:140}, haloAmt:{value:1}},
   vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
@@ -7532,7 +7538,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-26 c'; window.__BUILD = BUILD;
+const BUILD = '2026-12-27 a'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)

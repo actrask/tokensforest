@@ -334,3 +334,10 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
 - Night grade: `hi` (kept as bare paper) only for truly full-bright pixels; lamplit amber capped; character rim cut 75% indoors (`roomAmt`). EyeRim is on layer 2 (not in the line pass); `#rimlines` puts it back. The face close-up itself was not re-shot (the director chose other angles).
 - Gift kinds `rake` and `broom` (makeTreasure, HOLD_WORDS, BIGK, feature kinds); a gift whose words say rake/broom is shown as one whatever its kind. No raking or sweeping motion yet: the tool is only in the hand. The gifts themselves are NOT placed: the one-time task was blocked by auto mode (scheduled task write).
 - Wishes: any status other than waiting now shows as closed; "let go" reads "no longer needed" (the slope wish w16; the slope exists: `SLOPE`, feature training-slope-1218).
+
+## Dec 27: Token's painting grows with study; ink lines weighted by depth (BUILD 2026-12-27 a)
+- Cam: "Token needs to be improving more as a better painter. Have him look up tutorials if need be."
+- Findings: 85 sheets; practice skill SK was already about 0.9 and late sheets still looked like early ones; fire-tending and sheet-setting entries were being counted as paintings.
+- paint.js (v13): `lessons()` = his `internet` diary entries about painting (LESSON, TOPIC); each sheet gets `p.les` / `p.topics` (lessons before it) and `MA = 1 - exp(-les/20)` (25 lessons now = 0.71, room to grow). With MA a sheet becomes a scene: graded sky (night: blue-black with the moon and stars kept as bare paper), ground, far trunks (topic `air`), deeper form shadows (topic `light`), dry-brush and grass ticks, a taped margin. Old sheets with no lessons are unchanged. Test: /home/claude/t_paint.py (grid of sheets from live data).
+- The brain was NOT changed. For him to keep studying, the brain needs steering: a creator note from Cam, or a brain prompt line (not done: scheduled-task edits are blocked by auto mode).
+- Ink lines: post uniform `lineDepth` (1; `#flatlines` = 0). Reach scales 2.1x near to 0.5x far by `dNear` (nearest depth within a few px), `de` divided by the same factor, far lines paler.

@@ -17,7 +17,7 @@
   /* a painting is an entry where he says he put paint on a sheet: "painted the far bank", "painting the six fish", "laid on a gray wash".
      Laying sticks on a fire, something happening "while I painted", and thinking back over a sheet afterwards are not new paintings. */
   var PAINT = /\b(painted|repainted|painting (a|an|the|this|his|my|it|him|one|two|three|four|five|six|seven|eight|nine|ten|only|more)\b|drew (one|a) line|(laid|lays|laying) on (a |the |some |more |thin )?(wash|color|colour|paint|yellow|blue|gr[ae]y|red|green|brown|black|orange|white)|washed (in|on)|dabb(ed|ing))\b/i,
-      NOTP = /\bwhile i painted\b|\bpainted wrong\b|than painting\b|\bi painted the one part\b|\bone painted\b|\bbefore i paint|\bnext time\b.*\bpaint/i,
+      NOTP = /\b(from|after|before|until|for|to go|when i come up from) painting\b|\bsticks? (from the stack )?on the fire\b|\bwhile i painted\b|\bpainted wrong\b|than painting\b|\bi painted the one part\b|\bone painted\b|\bbefore i paint|\bnext time\b.*\bpaint/i,
       LOOK = /^(held|holding|tilt|tapp|look|turn|lift|carr|propp|set |brought|untied)/i, NOTE = /^the one who drew me|^my maker/i;
   function sheetOf(t){ var m = t.match(new RegExp('\\b(' + ORD.join('|') + '|\\d+(?:st|nd|rd|th))\\s+(sheet|canvas|page)', 'i')); if (!m) return null;
     var w = m[1].toLowerCase(), n = ORD.indexOf(w) + 1 || parseInt(w, 10); return (m[2].toLowerCase() === 'canvas' ? 'c' : 's') + n; }
@@ -28,13 +28,23 @@
       var mv = ((D[d] && D[d].moves) || []).filter(function(m){ return m.start <= e.at && e.at <= m.end && /\bpaint(ing|s)?\b/i.test(m.doing || ''); })[0], byMove = !!(mv && e.kind === 'did' && /\b(paper|sheet|brush|mixed|wash)\b/i.test(t));
       if (!PAINT.test(t) && !byMove) return;
       if (!byMove && !t.split(/(?<=[.!?])\s+/).some(function(x){ return PAINT.test(x) && !NOTP.test(x); })) return;
-      if (NOTE.test(t.trim()) || e.kind === 'visitor') return;   // a note from his maker about the paints is not a painting
+      if (NOTE.test(t.trim()) || e.kind === 'visitor' || /^(while i painted|setting one clean|laid one clean)/i.test(t.trim())) return;   // a note from his maker about the paints is not a painting
       if (LOOK.test(t.trim()) && !/\b(painted|dabbed|laid on)\b/i.test(t.split('.')[0])) return;   // holding a dry sheet up to the light is looking, not painting
       var key = sheetOf(t) || ('e' + e.at), p = by[key];
       if (!p){ p = by[key] = {key:key, at:e.at, title:e.title || 'A painting', words:[], canvas:/canvas/i.test(t)}; list.push(p); }
       p.words.push(byMove && !PAINT.test(t) ? mv.doing.replace(/^painting/i, 'Painted') + '. ' + t : t); p.last = e.at; }); });
     list.slice().sort(function(a, b){ return Date.parse(a.at) - Date.parse(b.at); }).forEach(function(q, i){ q.n = i + 1; });   // how many he had painted, this one included: his skill on it
+    /* (12-27, Cam: 'Token needs to be improving more as a better painter. Have him look up tutorials if need be'.) Practice alone (SK) tops out early and showed little. What he STUDIES now counts as well:
+       every time he asks the slate about painting (washes, light and shade, distance, color, edges, composition...) is a lesson, and a sheet is painted with the lessons he had by then (p.les, p.topics; see MA).
+       So the way for him to paint better is to look things up and then paint. */
+    var LES = lessons(); list.forEach(function(q){ var t0 = Date.parse(q.at), n = 0, tp = {}; LES.forEach(function(L){ if (L.t < t0){ n++; for (var k in L.topics) tp[k] = 1; } }); q.les = n; q.topics = tp; });
     return list.sort(function(a, b){ return Date.parse(b.at) - Date.parse(a.at); }); }
+  var LESSON = /\b(how (to|do you|painters?|people) (paint|draw|mix|keep|make a picture)|painters?\b|to paint\b|paint(ing)? (a|an|the|over|with|glass|water|light|fish|smoke|fire|sky|night)\b|brush(es|work)?\b|water ?colou?rs?|pigments?|wet[- ]on[- ]wet|dry ?brush|colou?r wheel|a picture look)/i,
+      TOPIC = {light:/\b(light|shad(e|ow|ows|ing)|highlight|shine|glass|bright|dark(er|est)?|values?)\b/i, air:/\b(distan(ce|t)|far(ther)?|perspective|horizon|haze|paler|smaller|depth)\b/i, wash:/\b(wash(es)?|graded|wet|bleed|bloom|soft)\b/i,
+        color:/\b(warm|cool|colou?rs?|mix(ing|ed)?|complement|gr[ae]ys?)\b/i, edge:/\b(edges?|lines?|outline|crisp|lost)\b/i, place:/\b(composition|thirds?|middle|cent(er|re)|where to put|arrange|balance|margin|tape)\b/i, night:/\b(night|moon|stars?|sky)\b/i};
+  function lessons(){ var C = CH(), D = (C && C.DIARY) || {}, out = [];
+    Object.keys(D).filter(function(d){ return d >= START; }).sort().forEach(function(d){ ((D[d] && D[d].entries) || []).forEach(function(e){ if (!e.at || e.kind !== 'internet') return; var t = (e.title || '') + ' ' + (e.text || ''); if (!LESSON.test(t)) return;
+      var tp = {}; for (var k in TOPIC) if (TOPIC[k].test(t)) tp[k] = 1; out.push({t:Date.parse(e.at), at:e.at, title:e.title || '', topics:tp}); }); }); return out; }
   /* (12-07) his ink drawings: notebook pages he "drew" in his own acorn ink. Not part of the paintings gallery; the walls ask for them when he hangs one ("the old acorn-ink trunk") */
   function inkList(){ var C = CH(), D = (C && C.DIARY) || {}, list = [];
     Object.keys(D).sort().forEach(function(d){ ((D[d] && D[d].entries) || []).forEach(function(e){ var t = e.text || ''; if (!e.at || e.kind !== 'did' || !/^\s*(drew|sketched)\b/i.test(t) || PAINT.test(t.split('.')[0])) return;
@@ -62,15 +72,15 @@
      With skill his lines waver less and his washes keep cleaner edges (ST), he paints a thing larger on the sheet, gives it a light side, a shadow side and a shadow on the ground (formed),
      and from about his twentieth sheet tones the sky and the ground instead of leaving the thing on bare paper, unless he says he left the paper bare. The early sheets stay as they were.
      What skill adds is drawn with a random sequence of its own (R2), so what each painting already showed stays where it was. */
-  var SK = 0, ST = 1, FORM = {};
+  var SK = 0, ST = 1, FORM = {}, MA = 0, TP = {};   /* MA: what study has given him on this sheet, 0 with no lessons, about 0.3 by five, 0.6 by fourteen, 0.8 by twenty-five; TP: which things he has read about */
   function skillOf(n){ return n ? 1 - Math.exp(-n/38) : 0; }
   function formed(g, cv, R2, x, y, s, ground, fn){ if (SK < 0.25){ fn(g); return; }
     var L = FORM.cv; if (!L || L.width !== cv.width || L.height !== cv.height){ L = FORM.cv = document.createElement('canvas'); L.width = cv.width; L.height = cv.height; }
     var lg = L.getContext('2d'); lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalCompositeOperation = 'source-over'; lg.globalAlpha = 1; lg.clearRect(0, 0, L.width, L.height); lg.setTransform(g.getTransform());
-    if (ground) blob(g, R2, x + s*0.3, y + s*0.03, s*0.75, s*0.1, '#4b4458', 0.035 + 0.035*SK, 3);   // its shadow on the ground, thrown to the right: his light comes from the upper left
+    if (ground) blob(g, R2, x + s*0.3, y + s*0.03, s*(0.75 + 0.35*MA), s*0.1, TP.color ? '#3f4a6a' : '#4b4458', 0.035 + 0.035*SK + 0.05*MA*(TP.light ? 1 : 0.4), 3);   // its shadow on the ground, thrown to the right: his light comes from the upper left
     fn(lg);
     lg.globalCompositeOperation = 'source-atop'; var gr = lg.createLinearGradient(x - s*0.8, y - s*1.1, x + s*0.8, y + s*0.1);
-    gr.addColorStop(0, 'rgba(255,247,226,' + (0.3*SK).toFixed(3) + ')'); gr.addColorStop(0.42, 'rgba(255,247,226,0)'); gr.addColorStop(0.58, 'rgba(48,40,68,0)'); gr.addColorStop(1, 'rgba(48,40,68,' + (0.36*SK).toFixed(3) + ')');
+    var lk = TP.light ? MA : MA*0.4; gr.addColorStop(0, 'rgba(255,247,226,' + (0.3*SK + 0.14*lk).toFixed(3) + ')'); gr.addColorStop(0.42, 'rgba(255,247,226,0)'); gr.addColorStop(0.58, 'rgba(48,40,68,0)'); gr.addColorStop(1, 'rgba(48,40,68,' + (0.36*SK + 0.3*lk).toFixed(3) + ')');   // (a painter who has read about light commits to a darker shadow side)
     lg.fillStyle = gr; lg.fillRect(x - s*4, y - s*4, s*8, s*8); lg.globalCompositeOperation = 'source-over';
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(L, 0, 0); g.restore(); }
   /* ---- drawing: watercolor on paper from his words */
@@ -229,7 +239,7 @@
     return {back:back || COL.brown, belly:/pale|paler/.test(t) ? '#d9d6cc' : null, silver:/silver/.test(t), spots:/spots?|speckle/.test(t) ? (/too big|too even/.test(t) ? 2 : 1) : 0, spotCol:/brown speckle/.test(t) ? COL.brown : null,
       bigTail:/tail (came out |is |was )?too big/.test(t), hard:/hard at the edges|flat/.test(t), hook:/thorn|hook/.test(t), dark:/so dark|like mud|darker/.test(t)}; }
 
-  function draw(cv, p){ if (p.ink) return inkDraw(cv, p); SK = skillOf(p.n); ST = 1 - 0.55*SK; var R2 = rngOf(p.key + 'skill'); var t = subject(p.words).toLowerCase(), R = rngOf(p.key + t.slice(0, 60)), W = cv.width, H = cv.height, g = cv.getContext('2d'), i, k;
+  function draw(cv, p){ if (p.ink) return inkDraw(cv, p); SK = skillOf(p.n); MA = p.les ? 1 - Math.exp(-p.les/20) : 0; TP = p.topics || {}; ST = (1 - 0.55*SK)*(1 - 0.3*MA); var R2 = rngOf(p.key + 'skill'); var t = subject(p.words).toLowerCase(), R = rngOf(p.key + t.slice(0, 60)), W = cv.width, H = cv.height, g = cv.getContext('2d'), i, k;
     var paper = p.canvas ? '#efe6d2' : mix('#f4eedf', '#efe3c8', R()*0.6); g.fillStyle = paper; g.fillRect(0, 0, W, H);
     if (cv.fine) g.globalAlpha = 0;   /* the full-size finish makes its own paper grain; these little flecks would come out as blocks there (still drawn, unseen, so the painting's random sequence stays the same) */
     for (i = 0; i < 2600; i++){ g.fillStyle = 'rgba(120,100,70,' + (0.025 + 0.03*R()) + ')'; g.fillRect(R()*W, R()*H, 1 + R()*1.5, 1); }   // paper tooth
@@ -260,7 +270,7 @@
     else if (/\b(one side|on one side)\b.*\b(other)\b/.test(t) && cols.length > 1){ done = true;   // half and half, and whatever happened where they met
       blob(g, R, W*0.3, H*0.5, W*0.22, H*0.3, cols[0], 0.09, 6); blob(g, R, W*0.7, H*0.5, W*0.22, H*0.3, cols[1], 0.09, 6);
       if (ran || /green/.test(t)) blob(g, R, W*0.5, H*(0.42 + R()*0.14), W*0.11, H*0.22, /green/.test(t) ? COL.green : mix(cols[0], cols[1], 0.5), 0.1, 7); }
-    else if ((/\bband\b|along (one|the other|its|the) edge|\bedge\b/.test(t)) && !/\b(jar|box|fish)\b/.test(t)){ done = true;   /* ("the edge of its tail", "off the edge of the sheet" are not a band of color along an edge) */ var bh = H*(0.16 + R()*0.06), vert = false, yb = /yellow/.test(t), bb = /blue/.test(t), both = (yb && bb) || /other edge/.test(t);
+    else if ((/\bband\b|along (one|the other|its|the) edge|\bedge\b/.test(t)) && !/\b(jar|box|fish|moon)\b/.test(t)){ done = true;   /* ("the edge of its tail", "off the edge of the sheet" are not a band of color along an edge) */ var bh = H*(0.16 + R()*0.06), vert = false, yb = /yellow/.test(t), bb = /blue/.test(t), both = (yb && bb) || /other edge/.test(t);
       var e1 = vert ? rectPts(W*0.05, H*0.06, W*0.17, H*0.88, 8) : rectPts(W*0.04, H*0.06, W*0.92, bh, 12), e2 = vert ? rectPts(W*0.78, H*0.06, W*0.17, H*0.88, 8) : rectPts(W*0.04, H*0.94 - bh, W*0.92, bh, 12);
       if (yb || !bb) wash(g, R, e1, yb ? COL.yellow : c0, 0.17, 5, 5); if (bb && both || (bb && !yb)) wash(g, R, both ? e2 : e1, COL.blue, 0.17, 5, 5);
       if (both && !(yb && bb) && /other edge/.test(t)){ wash(g, R, e1, COL.yellow, 0.07, 3, 5); } }
@@ -285,7 +295,24 @@
         else if (farAny){ wash(g, R, rectPts(0, hz*1.3, W, H*0.2, 14), wcol, 0.09, 4, 8); for (k = 0; k < 3 + Math.floor(R()*3); k++){ var ry = hz*1.34 + R()*H*0.15, rx = R()*W*0.6; line(g, R, rx, ry, rx + W*(0.12 + R()*0.2), ry + (R() - 0.5)*4, wcol, 1.6, 0.4, 2); } }
         else if (!has('stone')){ var pool = /\bpool|pond\b/.test(water[0]); if (pool) blob(g, R, W*0.5, H*0.56, W*0.4, H*0.28, wcol, 0.06, 5); else wash(g, R, rectPts(0, H*0.5, W, H*0.4, 14), wcol, 0.07, 4, 9);
           var nr = 3 + Math.floor(R()*4); for (k = 0; k < nr; k++){ var yy = H*(0.42 + R()*0.38), xx = W*(0.1 + R()*0.5), ww = W*(0.12 + R()*0.28), pts2 = []; for (var x = 0; x <= ww; x += 12) pts2.push([xx + x, yy + Math.sin(x*0.05 + k)*3]); stroke(g, R, pts2, /dark/.test(t) ? '#5c6168' : wcol, 1.5 + R()*2, 0.4); } } }
-      if (SK > 0.4 && !bare && th.length){ var a0 = (SK - 0.4)/0.6, tone = function(y0, y1, col, a){ var gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, rgba(col, a)); gr.addColorStop(1, rgba(col, 0)); g.fillStyle = gr; g.fillRect(-W*0.1, Math.min(y0, y1), W*1.2, Math.abs(y1 - y0)); };   /* (12-18) with practice he tones the sheet with graded washes, strongest at the top and at the bottom and fading to bare paper between: air above, ground under */
+      var R3 = rngOf(p.key + 'study'), nightS = /\b(moon|night|stars?|after dark|dark sky|blue-black)\b/.test(t), duskS = /\b(dusk|sundown|sunset|evening|orange sky|low sun)\b/.test(t), scene = MA > 0.12 && !/\bsquares?\b|\bstripes?\b|\bone line\b|\bdabs?\b/.test(t);
+      if (scene){ /* a studied sheet is a place, not a thing on blank paper: a graded sky (cool above, warming to the horizon; at night his darkest blue-black, with the moon and stars kept as bare paper from the start),
+           ground under it, and, once he has read about distance, the far trunks of his own forest standing pale along the horizon */
+        var skyA = 0.1 + 0.3*MA*(TP.wash ? 1 : 0.6), top = nightS ? '#1d2440' : duskS ? '#6a7fae' : (sky && colNear(t, sky.index, null)) || '#7fa0c8', low = nightS ? '#3a4466' : duskS ? '#e9a56a' : (TP.color ? '#f0d9b0' : '#cfdbe6');
+        var mx = W*(0.3 + 0.4*R3()), my = hz*(0.3 + 0.3*R3()), mr = H*(0.05 + 0.03*R3()), hasMoon = /\bmoon\b/.test(t);
+        g.save(); if (hasMoon || (nightS && MA > 0.3)){ g.beginPath(); g.rect(-W*0.2, -H*0.2, W*1.4, H*1.4); if (hasMoon){ g.moveTo(mx + mr, my); g.arc(mx, my, mr, 0, Math.PI*2, true); }
+            if (nightS && MA > 0.3) for (k = 0; k < 14 + 30*MA; k++){ var sx2 = W*R3(), sy2 = hz*0.95*R3(), sr = 0.7 + 1.3*R3(); g.moveTo(sx2 + sr, sy2); g.arc(sx2, sy2, sr, 0, Math.PI*2, true); } g.clip('evenodd'); }
+        if (!onlyFish || nightS){ var sg = g.createLinearGradient(0, -H*0.05, 0, hz*1.1), sa = skyA*(nightS ? 2.4 : 1); sg.addColorStop(0, rgba(top, Math.min(0.95, sa))); sg.addColorStop(0.55, rgba(mix(top, low, 0.55), Math.min(0.9, sa*0.8))); sg.addColorStop(1, rgba(low, Math.min(0.85, sa*(nightS ? 0.7 : 0.45))));
+          g.fillStyle = sg; g.fillRect(-W*0.1, -H*0.1, W*1.2, hz*1.1 + H*0.1);
+          for (k = 0; k < 2; k++) wash(g, R3, rectPts(-W*0.06, -H*0.05 + hz*0.3*k, W*1.12, hz*(0.45 + 0.3*R3()), 14), top, 0.035*(nightS ? 2 : 1), 3, 16); }
+        g.restore();
+        if (hasMoon && nightS && MA > 0.4){ var hg = g.createRadialGradient(mx, my, mr, mx, my, mr*4); hg.addColorStop(0, 'rgba(244,238,223,' + (0.22*MA).toFixed(3) + ')'); hg.addColorStop(1, 'rgba(244,238,223,0)'); g.fillStyle = hg; g.fillRect(mx - mr*4, my - mr*4, mr*8, mr*8); }   // the glow round a moon the paper was left bare for
+        if (!water && !bank && !onlyFish){ var gcol = nightS ? '#2c3350' : mix(COL.brown, duskS ? '#b98a5a' : '#c9b48a', 0.6), ga = (0.14 + 0.3*MA)*(nightS ? 1.6 : 1), gg = g.createLinearGradient(0, hz, 0, H*1.02);
+          gg.addColorStop(0, rgba(gcol, ga*0.35)); gg.addColorStop(0.35, rgba(gcol, ga*0.75)); gg.addColorStop(1, rgba(mix(gcol, '#4a3a2e', 0.35), Math.min(0.9, ga*1.15))); g.fillStyle = gg; g.fillRect(-W*0.1, hz, W*1.2, H*1.1 - hz);
+          wash(g, R3, rectPts(-W*0.06, hz*(0.99 + 0.03*R3()), W*1.12, H*0.05, 14), mix(gcol, '#4a3a2e', 0.3), 0.05 + 0.05*MA, 3, 10); }   // the soft dark line where ground meets air
+        if (TP.air && MA > 0.3 && !onlyFish && !/\bindoors?\b|\btable\b|\bshelf\b|\bdoor pulled\b/.test(t)){ var nt = 5 + Math.floor(5*R3()), far = nightS ? '#141a30' : mix('#8fa3bf', low, 0.35);
+          for (k = 0; k < nt; k++){ var tx = W*(0.03 + 0.94*(k + R3()*0.8)/nt), tw = W*(0.018 + 0.035*R3())*(0.6 + 0.6*MA), tb = hz*(1.0 + 0.05*R3()); wash(g, R3, [[tx - tw*0.5, -H*0.05], [tx + tw*0.5, -H*0.05], [tx + tw*0.62, tb], [tx - tw*0.62, tb]], far, (0.07 + 0.12*MA)*(0.5 + 0.5*R3())*(nightS ? 2.2 : 1), 3, 5); } } }
+      if (SK > 0.4 && !bare && th.length && !scene){ var a0 = (SK - 0.4)/0.6, tone = function(y0, y1, col, a){ var gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, rgba(col, a)); gr.addColorStop(1, rgba(col, 0)); g.fillStyle = gr; g.fillRect(-W*0.1, Math.min(y0, y1), W*1.2, Math.abs(y1 - y0)); };   /* (12-18) with practice he tones the sheet with graded washes, strongest at the top and at the bottom and fading to bare paper between: air above, ground under */
         if (onlyFish){ if (!water){ tone(H*0.1, H*0.55, '#7f9bb5', 0.13*a0); tone(H*0.92, H*0.5, '#6f8ca8', 0.16*a0); for (k = 0; k < 5; k++){ var wy = H*(0.24 + 0.13*k), wx = W*(0.06 + 0.5*R2()); line(g, R2, wx, wy, wx + W*(0.14 + 0.2*R2()), wy + 2, '#5c7ea8', 1.3, 0.3*a0, 2); } } }
         else { if (!sky) tone(0, hz*1.05, '#9fb4cf', 0.17*a0);
           if (!bank && !water) tone(H*0.98, hz*1.02, mix(COL.brown, '#c9b48a', 0.55), 0.22*a0); } }
@@ -296,6 +323,8 @@
         if (o.zone === 's'){ x = W*(0.2 + R()*0.6); y = o.k === 'smoke' ? 0 : hz*(0.25 + R()*0.5); }
         else { x = o.side.left ? W*(0.2 + R()*0.08) : o.side.right ? W*(0.72 + R()*0.08) : W*(free > 1 ? 0.16 + 0.68*(gi + 0.5)/free + (R() - 0.5)*0.06 : 0.38 + R()*0.24); if (!o.side.left && !o.side.right) gi++;
           y = (o.side.far || (farAny && !lr)) ? hz*(0.98 + R()*0.1) : H*(0.6 + R()*0.14); if (o.side.far || (farAny && !lr)) s *= 0.62; }
+        if (o.k === 'moon' && scene && nightS && /\bmoon\b/.test(t)){ o._x = mx; o._y = my; return; }
+        if (o.k === 'tree' && scene && nightS && TP.air) return;   // (at night his trees are the dark far trunks already laid against the sky)   // (on a studied night sheet the moon is the paper itself, kept clear of the dark wash)
         if (o.k === 'smoke'){ var src = first('fire') || first('tarp'), nS = Math.max(1, Math.min(o.n, 4)); for (k = 0; k < nS; k++){ var sx = src && src._x != null && nS === 1 ? src._x : W*(nS > 1 ? 0.24 + 0.52*k/(nS - 1) : 0.3 + R()*0.4); smoke(g, R, sx, src && src._y != null && nS === 1 ? src._y - H*0.1 : H*(0.62 + R()*0.1), H*(0.34 + R()*0.14), /straight up/.test(t) ? 0 : hand.lean, o.col || '#8b9096', /ran (out|in)|too much water/.test(t)); } return; }
         if (o.k === 'splash'){ var ff = first('fish'); x = ff && ff._x != null ? ff._x : x; y = H*0.7; }
         if (o.k === 'bench' && first('figure') && first('figure')._x != null){ x = first('figure')._x + s*0.5; y = first('figure')._y; }
@@ -311,9 +340,17 @@
       if (!th.length && !water && !sky){ var nb = 1 + Math.min(2, cols.length); for (k = 0; k < nb; k++) blob(g, R, W*(0.25 + R()*0.5), H*(0.3 + R()*0.4), W*(0.12 + R()*0.16), H*(0.12 + R()*0.16), cols[k] || c0, 0.08, 6); }
       if (ran && cols.length > 1 && !/smoke/.test(t)){ var fr = th.filter(function(o){ return o.k === 'fire' && o._x != null; }), a = fr[fr.length - 1], rc = a && water ? mix(COL.orange, wcol, 0.35) : mix(cols[0], cols[1], 0.5);
         blob(g, R, a ? (a._x + W*0.5)/2 : W*(0.4 + R()*0.2), a ? a._y - H*0.02 : H*(0.45 + R()*0.15), W*0.09, H*0.1, rc, 0.1, 6); } }
+    if (MA > 0.35 && !done){ var R4 = rngOf(p.key + 'finish'), nightF = /\b(moon|night|stars?|after dark|blue-black)\b/.test(t);
+      /* the last things a practiced hand adds: a few dry-brush drags across the ground, grass ticks and fallen leaves in the foreground, a spatter, and, when he has read about edges, his darkest darks restated */
+      var hzF = H*hand.hz; if (!/\bwater\b|\bcreek\b|\bpool\b|\bfish\b/.test(t)){ for (k = 0; k < 3 + Math.round(5*MA); k++){ var dy = hzF*1.1 + (H - hzF*1.1)*R4(), dx = W*R4()*0.7; line(g, R4, dx, dy, dx + W*(0.1 + 0.25*R4()), dy + (R4() - 0.5)*5, nightF ? '#1c2238' : '#7a5c3c', 3 + 7*R4(), 0.03 + 0.05*MA, 3); }
+        for (k = 0; k < Math.round(16*MA); k++){ var gx = W*R4(), gy = H*(0.8 + 0.18*R4()), gh = H*(0.02 + 0.035*R4()); line(g, R4, gx, gy, gx + (R4() - 0.5)*8, gy - gh, nightF ? '#141a30' : mix('#6d7a3e', '#a8843f', R4()), 1 + R4(), 0.3 + 0.3*MA, 1); } }
+      for (k = 0; k < Math.round(26*MA); k++){ g.fillStyle = rgba(nightF ? '#141a30' : '#5a4636', 0.1 + 0.2*R4()); g.beginPath(); g.arc(W*R4(), H*(0.55 + 0.45*R4()), 0.6 + 1.6*R4(), 0, Math.PI*2); g.fill(); } }
     if (/\b(four |dark(ened)? |the )?corners\b/.test(t) && /dark|black/.test(t)) [[0, 0], [W, 0], [0, H], [W, H]].forEach(function(c){ blob(g, R, c[0], c[1], W*0.2, H*0.24, '#3a302a', 0.07, 6); });
     if (/fuzz|fuzzy|rough/.test(t)){ for (i = 0; i < 400; i++){ g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(W*0.62 + R()*W*0.2, H*0.38 + R()*H*0.25, 1.5, 1.5); } }
     g.restore();
+    if (MA > 0.45 && !done && !p.canvas){ /* he has learned to tape his sheet down first: when the tape comes off the picture stops at a clean edge with bare paper all round */
+      var mg = Math.round(Math.min(W, H)*(0.035 + 0.03*MA)); g.fillStyle = paper; g.fillRect(0, 0, W, mg); g.fillRect(0, H - mg, W, mg); g.fillRect(0, 0, mg, H); g.fillRect(W - mg, 0, mg, H);
+      g.strokeStyle = 'rgba(90,75,55,0.16)'; g.lineWidth = 1; g.strokeRect(mg + 0.5, mg + 0.5, W - 2*mg - 1, H - 2*mg - 1); }
     if (p.canvas){ g.strokeStyle = 'rgba(90,70,45,0.35)'; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, H - 10); } }
 
   /* ---- the card */
