@@ -5277,7 +5277,9 @@ function lerpNeeds(T){
   return o;
 }
 
-const HOLD_WORDS = [[/lamp ?stone|stone lamp|grease lamp|fat lamp/, 'lampstone'], [/pinhole|\bcamera\b/, 'camera'], [/\baxe\b|hatchet/, 'axe'], [/handsaw|with the saw|\bsaw(s|ing) (the|a|an|through|off|up|down)\b/, 'saw'], [/\bhammer\b/, 'hammer'], [/carving kni(fe|ves)|knife roll|knife set/, 'knives'], [/keg of nails|nail keg/, 'nailkeg'], [/tool ?chest/, 'toolchest'], [/bolt of (pale |the |his |new )?cloth|folded cloth|cotton cloth|sailcloth|wing cloth|cloth for (the |his )?wings/, 'cloth'], [/line level|brass level|little level|string level|hanging level/, 'level'], [/carry(ing)? (a |the |one )?(plank|board|two-by-four)/, 'plank'], [/notebook|journal/, 'notebook'], [/tablet/, 'tablet'], [/slate/, 'slate'], [/needle/, 'needle'], [/lamp oil|oil ?can|can of oil|\boil\b/, 'oilcan'], [/\bbundle\b|\bbread\b|\bloaf\b|cheese|jerky|dried apple|provisions/, 'bundle'], [/rose ?hips?|\bhaws?\b|berr|\bnuts?\b|\bseeds?\b|apple|fruit|\bplums?\b/, 'berries'], [/clamp(ing)? jar|seal(ing|ed)? jar|preserving jar|glass jar|glass vessel|\bvessel\b|bail jar/, 'sealjar'], [/glass dome|\bdome\b/, 'dome'], [/net sack|net bag|second net|new net/, 'net'], [/map sheet|sheet of paper|roll of paper/, 'paper'], [/\blid\b|\bdish\b|\btin\b/, 'lid'], [/berr/, 'berries'], [/mushroom|chanterelle|morel/, 'mushroom'],
+/* (12-26, Cam: 'Give token a broom or rake' and 'Give gage a rake for the leaves'.) A wooden peg rake and a twig broom: gifts like the other tools, in the hand whenever his day says he rakes or sweeps
+   (never for raking a fire down, which is done with a stick). */
+const HOLD_WORDS = [[/\b(with|takes?|taking|carr(y|ies|ying)|leans?|leaning on|hold(s|ing)?) (the|his|its|a|the new) (peg |wooden |new |leaf )?rake\b|\brak(e|es|ed|ing) (up )?(the |a |more |fallen |dry |wet )?(leaves|leaf|path|ground|floor|yard|camp|clearing|duff|litter)/, 'rake'], [/\bbroom\b|\bbesom\b|\bsweep(s|ing)? (the|his|its|up|out|around|a)\b|\bswept (the|his|its|up|out)\b/, 'broom'], [/lamp ?stone|stone lamp|grease lamp|fat lamp/, 'lampstone'], [/pinhole|\bcamera\b/, 'camera'], [/\baxe\b|hatchet/, 'axe'], [/handsaw|with the saw|\bsaw(s|ing) (the|a|an|through|off|up|down)\b/, 'saw'], [/\bhammer\b/, 'hammer'], [/carving kni(fe|ves)|knife roll|knife set/, 'knives'], [/keg of nails|nail keg/, 'nailkeg'], [/tool ?chest/, 'toolchest'], [/bolt of (pale |the |his |new )?cloth|folded cloth|cotton cloth|sailcloth|wing cloth|cloth for (the |his )?wings/, 'cloth'], [/line level|brass level|little level|string level|hanging level/, 'level'], [/carry(ing)? (a |the |one )?(plank|board|two-by-four)/, 'plank'], [/notebook|journal/, 'notebook'], [/tablet/, 'tablet'], [/slate/, 'slate'], [/needle/, 'needle'], [/lamp oil|oil ?can|can of oil|\boil\b/, 'oilcan'], [/\bbundle\b|\bbread\b|\bloaf\b|cheese|jerky|dried apple|provisions/, 'bundle'], [/rose ?hips?|\bhaws?\b|berr|\bnuts?\b|\bseeds?\b|apple|fruit|\bplums?\b/, 'berries'], [/clamp(ing)? jar|seal(ing|ed)? jar|preserving jar|glass jar|glass vessel|\bvessel\b|bail jar/, 'sealjar'], [/glass dome|\bdome\b/, 'dome'], [/net sack|net bag|second net|new net/, 'net'], [/map sheet|sheet of paper|roll of paper/, 'paper'], [/\blid\b|\bdish\b|\btin\b/, 'lid'], [/berr/, 'berries'], [/mushroom|chanterelle|morel/, 'mushroom'],
   [/feather/, 'feather'], [/bark|birch|strips?\b/, 'bark'], [/pinecone|pine cone/, 'pinecone'], [/acorn/, 'acorn'], [/shell/, 'shell'], [/\bjar\b/, 'jar'], [/carving|whittl/, 'carving'],
   [/\bnote\b|letter|paper/, 'note'], [/\bleaf\b|leaves/, 'leaf'], [/\bkey\b/, 'key'], [/flower|blossom/, 'flower'], [/\bmap\b/, 'map'], [/bottle|vial/, 'bottle'],
   [/\bspar|\brib\b|\bribs\b|stick|\bpole\b|\bwood\b|kindling/, 'stick'], [/fib(er|re)s?|cord|rope|twine|string|thread|sinew|ply\b/, 'cord'], [/canvas|cloth|fabric/, 'canvas'], [/\bgear|\bcog|\b(brass|iron|tin|metal|steel|small|little|a|the gear) ring\b(?! (of )?stones?\b)/, 'gear'],   /* (a bare "ring" used to count: "the warm ring stones" of his fire put a gear in his hand) */ [/\b(a|the|one|two|this|that|his|flat|creek|small|smooth|gr[ae]y|round|wet) (stone|pebble)s?\b(?! to dry)|\bpebbles?\b/, 'stone'],   /* (a stone he is handling, not the ring stones of his fire, the landing stone, the lookout rock) */ [/pencil/, 'pencil']];
@@ -5414,6 +5416,16 @@ function makeTreasure(kind, color){
     case 'axe': { const hs = new THREE.Shape(); hs.moveTo(-0.028, -0.02); hs.lineTo(0.03, -0.034); hs.quadraticCurveTo(0.052, -0.05, 0.062, -0.06); hs.lineTo(0.068, 0.058); hs.quadraticCurveTo(0.05, 0.04, 0.03, 0.03); hs.lineTo(-0.028, 0.02); hs.closePath();
       const hg = new THREE.ExtrudeGeometry(hs, {depth:0.024, bevelEnabled:true, bevelThickness:0.004, bevelSize:0.004, bevelSegments:2}); hg.translate(0, 0, -0.012); { const p = hg.attributes.position; for (let i = 0; i < p.count; i++){ const x = p.getX(i); if (x > 0.03) p.setZ(i, p.getZ(i)*Math.max(0.08, 1 - (x - 0.03)/0.04)); } hg.computeVertexNormals(); }   // the cheeks thin down to the cutting edge
       put(hg, c ? 'main' : 0x5d6268, 0.16, 0.022, 0, Math.PI/2, 0, 0); put(CylG(0.011, 0.014, 0.38, 10), 0xc9a36a, 0, 0.022, 0, 0, 0, Math.PI/2, 1, 1, 0.72); put(SphG(0.017, 10, 8), 0xc9a36a, -0.19, 0.022, 0, 0, 0, 0, 1.2, 1, 0.75); break; }
+    case 'rake': { // a wooden leaf rake: a long peeled handle (held about a third of the way up), a split brace, a crossbar and a row of whittled pegs for teeth
+      put(CylG(0.0085, 0.0105, 0.98, 10), 0xc4a06a, 0.2, 0.02, 0, 0, 0, Math.PI/2);
+      for (const sd of [-1, 1]){ const b = put(CylG(0.0045, 0.0045, 0.2, 6), 0xb08a56, 0.6, 0.02, sd*0.055, 0, 0, Math.PI/2); b.rotation.set(0, -sd*0.56, Math.PI/2); }
+      put(new THREE.BoxGeometry(0.022, 0.02, 0.3), 0xa9844f, 0.69, 0.02, 0);
+      for (let i = 0; i < 9; i++){ const z = -0.132 + i*0.033; put(CylG(0.0042, 0.0026, 0.075, 6), i % 3 === 1 ? 0xd2b07a : 0xbf9a62, 0.69, -0.022, z, 0, 0, (i % 2 ? 0.06 : -0.04)); }
+      put(CylG(0.011, 0.011, 0.012, 8), 0x7a6a4a, 0.655, 0.02, 0, 0, 0, Math.PI/2); break; }
+    case 'broom': { // a besom: a straight stick with a fat bundle of fine twigs bound on with two turns of cord
+      put(CylG(0.0075, 0.009, 0.62, 10), 0xb89562, 0.12, 0.02, 0, 0, 0, Math.PI/2);
+      for (let i = 0; i < 14; i++){ const a = i*2.399, r = 0.006 + 0.013*((i*7) % 5)/4, L = 0.2 + 0.05*((i*3) % 4)/3; const t = put(CylG(0.0028, 0.0012, L, 5), i % 4 === 0 ? 0x6a5236 : i % 3 === 0 ? 0x8a6c44 : 0x7a5e3c, 0.43 + L/2 - 0.03, 0.02 + Math.sin(a)*r, Math.cos(a)*r, 0, 0, Math.PI/2); t.rotation.set(0, Math.cos(a)*0.16, Math.PI/2 - Math.sin(a)*0.16); }
+      put(CylG(0.02, 0.017, 0.016, 12), 0xd8c9a8, 0.425, 0.02, 0, 0, 0, Math.PI/2); put(CylG(0.022, 0.02, 0.012, 12), 0xcbb98f, 0.47, 0.02, 0, 0, 0, Math.PI/2); break; }
     case 'hammer': put(CylG(0.0095, 0.012, 0.28, 10), 0xc9a36a, 0, 0.02, 0, 0, 0, Math.PI/2, 1, 1, 0.8); put(CylG(0.016, 0.016, 0.07, 12), c ? 'main' : 0x5a5f66, 0.13, 0.02, 0.012, Math.PI/2, 0, 0); put(CylG(0.019, 0.019, 0.012, 12), 0x6c7178, 0.13, 0.02, 0.05, Math.PI/2, 0, 0);
       for (const s of [-1, 1]) put(new THREE.BoxGeometry(0.008, 0.012, 0.05), 0x5a5f66, 0.13 + s*0.007, 0.02, -0.04, 0, s*0.12, 0); break;
     case 'saw': { const bs = new THREE.Shape(); bs.moveTo(0, 0); bs.lineTo(0.4, 0.012); bs.lineTo(0.4, 0.045); bs.lineTo(0, 0.11); bs.closePath(); const bg = new THREE.ExtrudeGeometry(bs, {depth:0.0016, bevelEnabled:false});
@@ -5564,7 +5576,7 @@ const FEATURE_KINDS = {
   sack:       {r:0.25}, lid:{r:0.1}, swept:{r:0.1}, tin:{r:0.12},   drying_rack:{r:0.5, solid:true}, boulder:{r:0.6, solid:true}, stump:{r:0.35, solid:true},
   bush:       {r:0.5, solid:true}, sapling:{r:0.2, solid:true}, pot:{r:0.15}, cairn:{r:0.25, solid:true}, puddle:{r:0.5},
   slope:{r:0.1},   /* the training slope is the ground itself; a 'slope' entry in the world's features only tells the two of them it is there, and draws nothing */
-  axe:{r:0.2}, saw:{r:0.22}, hammer:{r:0.15}, knives:{r:0.12}, nailkeg:{r:0.12}, toolchest:{r:0.3}, plank_stack:{r:0.6, solid:true}, stud_stack:{r:0.55, solid:true}
+  axe:{r:0.2}, saw:{r:0.22}, rake:{r:0.2}, broom:{r:0.15}, hammer:{r:0.15}, knives:{r:0.12}, nailkeg:{r:0.12}, toolchest:{r:0.3}, plank_stack:{r:0.6, solid:true}, stud_stack:{r:0.55, solid:true}
 };
 function inkWorld(id){ for (const m of featGroup.children) if (m.userData.f && m.userData.f.id === id && m.userData.inkTop) return m.localToWorld(m.userData.inkTop.clone()); return null; }
 function addInkHollow(m){ // the hollow he ground into the stone, holding a pool of dark acorn ink
@@ -5579,7 +5591,7 @@ function makeFeature(kind, f){
   const g = new THREE.Group(); const fp = (geo, mat, x, y, z, o={}) => { const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz; if (o.s) m.scale.set(...o.s); m.castShadow = o.cast !== false; m.receiveShadow = true; g.add(m); return m; };
   const brown = M(0x9a6a3a), dry = M(0xb59b6e), tinM = M(0x9aa0a4), sackM = M(0xb8a27a);
   switch (kind){
-    case 'axe': case 'saw': case 'hammer': case 'knives': case 'nailkeg': case 'toolchest': { const t = makeTreasure(kind); t.traverse(o => { if (o.isMesh) o.receiveShadow = true; }); return t; }
+    case 'axe': case 'saw': case 'hammer': case 'knives': case 'nailkeg': case 'toolchest': case 'rake': case 'broom': { const t = makeTreasure(kind); t.traverse(o => { if (o.isMesh) o.receiveShadow = true; }); return t; }
     case 'plank_stack': { const wm = [M(0xd2b07a), M(0xc9a56e), M(0xdab984)]; for (const x of [-0.6, 0.6]) fp(new THREE.BoxGeometry(0.06, 0.05, 0.62), M(0x9a7b52), x, 0.025, 0);   // sawn boards stacked on two bearers, each a little out of line with the one below
       for (let L = 0; L < 4; L++) for (let i = 0; i < 4; i++) fp(new THREE.BoxGeometry(1.8, 0.024, 0.14), wm[(L + i) % 3], ((L*7 + i*3) % 5 - 2)*0.012, 0.062 + L*0.0245, -0.225 + i*0.15, {ry:((L*5 + i*2) % 5 - 2)*0.006}); break; }
     case 'stud_stack': { const wm = [M(0xdcc08c), M(0xd3b47e)]; for (const x of [-0.55, 0.55]) fp(new THREE.BoxGeometry(0.06, 0.05, 0.44), M(0x9a7b52), x, 0.025, 0);   // two-by-fours on bearers, three layers
@@ -5771,7 +5783,7 @@ let GIFTS = []; const giftGroup = new THREE.Group(); scene.add(giftGroup); let g
 function updateGifts(T){
   const key = JSON.stringify(GIFTS); if (key !== giftKey){ giftKey = key; while (giftGroup.children.length) giftGroup.remove(giftGroup.children[0]);
     let nBig = 0, nSmall = 0;
-    const BIGK = /^(toolchest|nailkeg|axe|saw|plank|studs|paints|papers|canvases)$/, gT = (v, d) => { const t = Date.parse(v || ''); return isNaN(t) ? d : t; };
+    const BIGK = /^(toolchest|nailkeg|axe|saw|rake|broom|plank|studs|paints|papers|canvases)$/, gT = (v, d) => { const t = Date.parse(v || ''); return isNaN(t) ? d : t; };
     GIFTS.forEach((g, gi) => { const m = makeTreasure(g.kind, g.color), big = BIGK.test(g.kind), kk = GIFTS.filter((h, j) => j < gi && BIGK.test(h.kind) === big && gT(h.takenAt, Infinity) > gT(g.placedAt, 0)).length;
       if (big){ // too big for a basket: it stands on the ground beside the stump, at its real size, each in a spot of its own
         const a = -0.25 + (kk % 4)*0.62, r = 1.12 + (kk > 3 ? 0.45 : 0), x = GIFT_SPOT.x + Math.cos(a)*r, z = GIFT_SPOT.z + Math.sin(a)*r;
@@ -6233,7 +6245,7 @@ function renderPane(){
     pane.querySelectorAll('[data-tid]').forEach(b => b.onclick = () => { const t = TREASURES.find(x => x.id === b.dataset.tid); if (t) focusTreasure(t); });
   } else if (tab === 'wants'){
     pane.innerHTML = `<p class="muted">Things ${NM} wishes he had. Every one of these points at something that actually happened to him.</p>` +
-      (WANTS.length ? WANTS.map(w => `<div class="want ${w.status==='got'?'got':''}"><span class="s">${esc(w.status||'waiting')}</span><div class="t">${esc(w.title)}</div><div class="muted">${esc(w.why||'')}</div></div>`).join('') : `<p class="muted">He hasn't wished for anything yet.</p>`);
+      (WANTS.length ? WANTS.map(w => `<div class="want ${w.status && !/^(waiting|wanted|open|asked)$/i.test(w.status)?'got':''}"><span class="s">${esc(/^let go$/i.test(w.status||'') ? 'no longer needed' : (w.status||'waiting'))}</span><div class="t">${esc(w.title)}</div><div class="muted">${esc(w.why||'')}</div></div>`).join('') : `<p class="muted">He hasn't wished for anything yet.</p>`);
   } else if (tab === 'visitors' && !IS_OWNER){
     pane.innerHTML = `<p class="muted">Visitors leave notes for ${NM}${G ? '' : ' at the stump by the trail'}. He reads them in his own time and remembers who came by. The stump isn't open to new visitors yet.</p>`;
   } else if (tab === 'visitors'){
@@ -7519,7 +7531,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-26 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-26 b'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
