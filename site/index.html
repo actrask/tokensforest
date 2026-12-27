@@ -689,7 +689,11 @@ const post = new THREE.ShaderMaterial({
     ink *= mix(1.0, 0.1, smoothstep(0.3, 0.66, lum)) * (1. - 0.7*sat*smoothstep(0.22, 0.6, mx));
     vec3 hue = mx>0.001 ? col/mx : vec3(1.);
     float gk = smoothstep(0.012, 0.075, col.g - max(col.r, col.b));   // living green (grass, ferns, leaves, moss): it keeps a muted green wash of its own, and keeps most of it into the distance, so the forest floor is not all one paper brown
-    vec3 wash = mix(vec3(1.), hue, clamp(sat*0.6 + gk*0.3,0.,0.62)*smoothstep(0.12,0.45,mx));
+    /* (12-26, Cam, of two midday story shots where Gage, Token, the lean-to and the trunks had all gone one flat gray: 'these two scenes glitched out'. A surface kept its own color in the wash only where it was brighter
+       than 0.12; anything darker was plain paper. Under the low winter sun the figures stand in their own shade all day, so everything but the lit ground lost its color. A shaded thing is still its own color:
+       the wash now holds down to nearly black, and shade is a little deeper and a little cooler so a figure reads against lit ground.) */
+    float shadeK = (1. - smoothstep(0.03, 0.2, mx))*(1. - night)*(1. - isSky);
+    vec3 wash = mix(vec3(1.), hue, clamp(sat*(0.6 + 0.25*shadeK) + gk*0.3,0.,0.62 + 0.1*shadeK)*smoothstep(0.012,0.12,mx));
     wash = mix(wash, wash*vec3(0.9, 1.0, 0.86), gk*0.55);
     wash *= mix(1.0, 0.8+0.2*lum, 0.7);
     wash = mix(wash, vec3(1.), fogf*(1. - 0.6*gk));
@@ -698,15 +702,16 @@ const post = new THREE.ShaderMaterial({
     vec3 shadeTint = mix(vec3(0.9,0.82,0.72), vec3(1.), smoothstep(0.25,0.8,lum));
     vec3 warm = mix(vec3(1.), vec3(1.0,0.9,0.72), sunAmt*smoothstep(0.62,0.95,lum)*(1.-fogf)*0.8);
     vec3 c = paper*wash*tone*warm*mix(vec3(1.),shadeTint,1.-fogf);
+    c *= mix(vec3(1.), vec3(0.80, 0.82, 0.88), shadeK*(1. - fogf));
     if (todK > 0.001) c *= mix(vec3(1.), mix(todS, todC, smoothstep(0.3, 0.8, lum)), todK*(1. - 0.6*fogf));   // low sun, morning or afternoon: the lit side takes the sun's color and the shade goes the other way
     c *= mix(vec3(1.), vec3(0.6,0.72,1.0)*(0.66+0.34*lum), night*(1.-smoothstep(0.62,0.95,lum)));
     if (night > 0.01){ // night is graded like a night exterior on film, not like a pale drawing: the darks go properly dark and moon-blue, and wherever lamp or fire light falls the paper turns a saturated amber, so the warm pool and the cool night play against each other
       float wm2 = clamp((col.r - col.b)/max(mx, 1e-3)*1.7, 0., 1.) * smoothstep(0.16, 0.5, lum);
-      float hi = smoothstep(0.6, 0.9, lum);   // (lamp glass, flame and the moon stay bright and their own color)
+      float hi = smoothstep(0.82, 1.0, lum)*smoothstep(0.9, 1.0, mx);   // (lamp glass, flame and the moon stay bright and their own color)   /* (12-26, Cam: 'tokens face is way too blown out from the light sources'. A face a hand from the lamp passed for the lamp itself (anything over 0.6) and was handed back as bare white paper. Only what is truly at full brightness is a light now, and lamplit skin stays amber, capped) */
       vec3 nb = c * (0.38 + 0.62*smoothstep(0.03, 0.6, lum));
       nb = mix(nb, nb*vec3(0.6, 0.78, 1.2), (1. - wm2)*0.65*(1. - hi));
-      nb = mix(nb, paper*vec3(1.0, 0.72, 0.38)*(0.5 + 0.62*lum), wm2*0.8);
-      nb = mix(nb, c, hi*0.8);
+      nb = mix(nb, paper*vec3(1.0, 0.72, 0.38)*(0.5 + 0.62*min(lum, 0.62)), wm2*0.8);
+      nb = mix(nb, c, hi*0.7);
       c = mix(c, nb, night*0.9*(1. - fogf)); }
     { vec3 dk = vec3(0.2,0.13,0.16) + vec3(0.8,0.87,0.84)*smoothstep(0.16, 0.6, lum), wm = mix(vec3(1.), vec3(1.0,0.8,0.58), smoothstep(0.5, 0.9, lum));
       c *= mix(vec3(1.), dk*wm, dusk); }   // sundown at the edge: what the low sun doesn't reach goes to a deep warm wash (figures read as shapes against the sky), what it does reach glows orange
@@ -4558,7 +4563,7 @@ function tokenEyes(root){
     #include <opaque_fragment>`); }; cm.customProgramCacheKey = () => 'tokenCorneaEyeLight';
   cm.userData.keep = true; const cornea = new THREE.Mesh(gc, cm); cornea.name = 'Cornea'; cornea.renderOrder = 3; cornea.castShadow = false; cornea.userData.keep = true; cornea.layers.set(2); eye.parent.add(cornea);
   { const rm = new THREE.MeshStandardMaterial({color:0x2e2824, roughness:1, metalness:0}); rm.userData.keep = true;   // one soft dark pencil line around each eye, a little heavier along the top like a lash line
-    const rim = new THREE.Mesh(build(1, EYE_UP + 0.0023, 0.035, /[#&]oldrim\b/.test(location.hash) ? [0.955, 1.015, 0] : [0.945, 1.015, 0, 0.36]), rm); rim.name = 'EyeRim'; { const hs = eye.parent.children.find(o => o.isMesh && o.userData.srcMat === 'Skin'); if (hs) rim.material = hs.material; else { rim.visible = false; rim.userData.rimOk = false; } }   /* no dark geometry round the eye at all. The rim stays, in the head's own skin: it is the lip of the socket, and it covers the stepped seam where the eyeball meets the head */   /* a thin, even line all the way round: just the edge of a round eye, no heavy lid swept over the top */ rim.castShadow = false; rim.userData.keep = true; if (/[#&]rimglass\b/.test(location.hash)) rim.layers.set(2); eye.parent.add(rim); }   /* (12-18, Cam: 'tokens eyelid geo around his eyes should be the same material as the rest of the skin, it currently looks super shiny'. It has been his skin's material all along, but it was drawn with the glassy layers (layer 2), which skip the paper, dusk and night grading the rest of his head gets: at dusk his head went dark and this stayed pale. It is drawn with his skin now) */   // (layer 2: drawn, but no pencil outlines around the glassy layers: one clean outline is the eye's own edge)
+    const rim = new THREE.Mesh(build(1, EYE_UP + 0.0023, 0.035, /[#&]oldrim\b/.test(location.hash) ? [0.955, 1.015, 0] : [0.945, 1.015, 0, 0.36]), rm); rim.name = 'EyeRim'; { const hs = eye.parent.children.find(o => o.isMesh && o.userData.srcMat === 'Skin'); if (hs) rim.material = hs.material; else { rim.visible = false; rim.userData.rimOk = false; } }   /* no dark geometry round the eye at all. The rim stays, in the head's own skin: it is the lip of the socket, and it covers the stepped seam where the eyeball meets the head */   /* a thin, even line all the way round: just the edge of a round eye, no heavy lid swept over the top */ rim.castShadow = false; rim.userData.keep = true; if (!/[#&]rimlines\b/.test(location.hash)) rim.layers.set(2); eye.parent.add(rim); }   /* (12-26, Cam: 'he has weird black squiggles around his eyes': the pencil pass drew the socket lip's thin edge as a broken line. The lip is no longer in the line pass) */   /* (12-18, Cam: 'tokens eyelid geo around his eyes should be the same material as the rest of the skin, it currently looks super shiny'. It has been his skin's material all along, but it was drawn with the glassy layers (layer 2), which skip the paper, dusk and night grading the rest of his head gets: at dusk his head went dark and this stayed pale. It is drawn with his skin now) */   // (layer 2: drawn, but no pencil outlines around the glassy layers: one clean outline is the eye's own edge)
   { // a black fresnel layer under the clear cornea: the eye reads black, and the colored iris only shows looking straight into it (the glints stay on top)
     const tm = new THREE.ShaderMaterial({transparent:true, depthWrite:false,
       vertexShader:'varying vec3 vN, vV; void main(){ vec4 mv = modelViewMatrix*vec4(position, 1.); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }',
@@ -7320,7 +7325,7 @@ function frame(){
     RIMW.rimColor.value.copy(rimCol); RIMW.rimColorW.value.setRGB(1.0,0.82,0.55).lerp(new THREE.Color(0.32,0.52,1.0), 1-dayAmt);
     const nightK = 1 - dayAmt;
     RIMW.rimStr.value = 0.95*dayAmt + nightK*(0.75 + 0.45*post.uniforms.moonVis.value);
-    TOKEN_MUL.value = DIR.on && DIR.shot && /^sun-/.test(DIR.shot.kind || '') ? 1.0 : 1.35 + 1.6*cineAmt + 0.25*nightK;   /* (12-19, Cam: 'There's too much fresnel illumination on gage and tokens characters right now'. The characters' rim comes down: by day a fifth less (1.7 -> 1.35), at night about 45% less (the night lift 0.8 -> 0.25, a lantern's or fire's extra 0.3 -> 0.15), and the wide wrap round his sides is kept for the film cameras only) */ { const tt = CH.token.tok, lit = tt.pose === 'sleep' && !tt.walking ? 0 : roomAmt; WORLD_MUL.value = (0.6 + 0.3*cineAmt) * (1 - 0.55*nightK*(1 - 0.75*lit)); }   // (a lantern-lit room is not as dark as the night outside)
+    TOKEN_MUL.value = DIR.on && DIR.shot && /^sun-/.test(DIR.shot.kind || '') ? 1.0 : (1.35 + 1.6*cineAmt + 0.25*nightK)*(1 - 0.75*roomAmt);   /* (12-19, Cam: 'There's too much fresnel illumination on gage and tokens characters right now'. The characters' rim comes down: by day a fifth less (1.7 -> 1.35), at night about 45% less (the night lift 0.8 -> 0.25, a lantern's or fire's extra 0.3 -> 0.15), and the wide wrap round his sides is kept for the film cameras only) */ { const tt = CH.token.tok, lit = tt.pose === 'sleep' && !tt.walking ? 0 : roomAmt; WORLD_MUL.value = (0.6 + 0.3*cineAmt) * (1 - 0.55*nightK*(1 - 0.75*lit)); }   // (a lantern-lit room is not as dark as the night outside)
     const camDir = new THREE.Vector3().subVectors(token.position, camera.position).setY(0).normalize();
     backLight.position.set(token.position.x + camDir.x*6, token.position.y + 3.2, token.position.z + camDir.z*6);
     backLight.target.position.copy(token.position); backLight.color.copy(RIMW.rimColorW.value); backLight.intensity = Math.max(3.2*cineAmt, (DIR.on ? 2.6 : 1.3)*nightK);   // a hot cool rim from behind at night carves him out of the dark (Richardson's back light)
@@ -7514,7 +7519,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-25 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-26 a'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
