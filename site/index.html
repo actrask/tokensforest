@@ -2507,7 +2507,7 @@ function orbBuild(){ const g = new THREE.Group(), r = ORB.r, cv = document.creat
   put(WB, new THREE.CylinderGeometry(r*0.062, r*0.078, r*2.8, 10), TRS(0, yS, 0, 0, 0, Math.PI/2));                                                    // the carrying stick, thicker at the hand end
   for (const sx of [-1, 1]) put(WB, new THREE.SphereGeometry(sx > 0 ? r*0.078 : r*0.062, 8, 6), TRS(sx*r*1.4, yS, 0, 0, 0, 0));
   mesh(RB, rope); mesh(WB, wood); ORB.top = yS;
-  g.traverse(o => { if (o.isMesh){ o.castShadow = o !== ball; o.receiveShadow = false; } }); g.scale.setScalar(0.001); scene.add(g); ORB.g = g;
+  g.traverse(o => { if (o.isMesh){ o.castShadow = o !== ball && o.material !== rope; o.receiveShadow = false; } });   /* (12-29, Cam: 'The shadows from the ropes of Token's lantern are very distracting, make them much softer'. The light is a point inside the globe and the net lies a finger from it, so every rope threw a hard, wide stripe over him and the log. A paper globe shines from its whole skin, and cord lying on that skin throws next to nothing: the ropes no longer cast. The stick, the collar and the foot ring still do) */ g.scale.setScalar(0.001); scene.add(g); ORB.g = g;
   const pm = TLAN_POOL.token.clone(); pm.userData.keep = true; pm.opacity = 0; ORB.pool = new THREE.Mesh(TLAN_POOL.geo, pm); ORB.pool.rotation.x = -Math.PI/2; ORB.pool.layers.set(2); ORB.pool.renderOrder = 2; ORB.pool.scale.setScalar(0.8); scene.add(ORB.pool); }
 /* (12-19, Cam: 'Tokens lantern he carries around appears small then suddenly grows to the correct size in every shot it's in. This shouldn't happen. It should also glow a bit more. It penetrates the log geo in one shot.'
    - The lamp used to shrink away and grow back whenever its place changed by more than 2.5 m, which is every cut of a replay. It is now simply there, full size, and its glow is set at once too.
@@ -3193,6 +3193,101 @@ function kiteRig(){ if (window.__kite) return window.__kite; const g = new THREE
   g.name = 'KiteWing'; g.visible = false; scene.add(g);
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(16*3), 3)); const line = new THREE.Line(lg, new THREE.LineBasicMaterial({color:0x5b4c3a})); line.frustumCulled = false; line.visible = false; scene.add(line);
   return (window.__kite = {g, line}); }
+/* (12-29, Cam, on the Dec 27 narration: 'These scenes should show the visual of the descriptions. These would be excellent dramatic scenes. Also if he's testing out his wing here, why does it still look half finished sitting in his camp?')
+   It was: the wing at his camp is the fixed model the camp came with, two bare frames with canvas on half their bays, and nothing ever changed it, though his own record has said for weeks that the cover and hem are whole; and 'running down the hill under the wing'
+   stood him still at the top of the slope with nothing on his shoulders. Now there is one finished wing. It rests lashed across two braced posts at his camp; when what he is doing is a run on the slope it is off the posts and on him: shoulder loops, his hands up
+   on the frame, and he runs the lane down the west face (a short wait at the top, the run, a breath at the foot, the walk back up), his heels skipping light where the face is steepest. Which run it is comes from his own diary ('Run three'): on the one where he
+   wrote that a clog slid off and he stumbled, the right clog is left lying in the grass and the right tip comes down to touch it. */
+const HILLRUN_RE = /\bunder the wing\b|\bbetween runs\b|\bruns? down\b|\brunning (down|hard|with the wing|the (lane|slope|hill))|\b(test|practice|counted|first|second|third|fourth) (run|runs|hop|hops|glide)\b|\brun (one|two|three|four|five)\b|\bglid(e|es|ing) (down|off|from)/;
+const RUN_A = {x:SLOPE.x - 2.6, z:SLOPE.z}, RUN_B = {x:SLOPE.x - 9.4, z:SLOPE.z};
+function gageWing(){ if (window.__gw) return window.__gw;
+  const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({color:0x8a6a48, roughness:0.8}), cloth = new THREE.MeshStandardMaterial({color:0xefe6cf, roughness:0.95, side:THREE.DoubleSide, emissive:0x6a6250}), cord = new THREE.MeshStandardMaterial({color:0x5a4630, roughness:0.9});   /* (pale canvas with the day coming through it: its underside is never a dark slab) */
+  const LS = [0.52, 0.52, 0.6, 0.6, 0.52, 0.42, 0.28], SS = [0, 0.07, 0.332, 0.594, 0.856, 1.118, 1.38], SW = 0.13, DI = 0.09, Y = new THREE.Vector3(0, 1, 0);
+  const add = m => { m.castShadow = true; g.add(m); return m; };
+  const stick = (a, b, ra, rb, mat = wood) => { const d = b.clone().sub(a), m = new THREE.Mesh(CylG(rb, ra, d.length(), 6), mat); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(Y, d.clone().normalize()); return add(m); };
+  const LE = (sd, s) => new THREE.Vector3(sd*s, DI*s, -SW*s);
+  for (const sd of [-1, 1]){
+    stick(LE(sd, 0), LE(sd, 1.43), 0.015, 0.009);                                              // the leading spar
+    for (let i = 1; i < SS.length; i++){ const a = LE(sd, SS[i]); stick(a, a.clone().add(new THREE.Vector3(0, -0.012, -LS[i])), 0.008, 0.005); const k = new THREE.Mesh(CylG(0.019, 0.019, 0.026, 6), cord); k.position.copy(a); k.rotation.x = Math.PI/2; add(k); }   // ribs running back from it, each lashed on
+    const NA = 4, NV = 7, P = [], I = [], cols = (SS.length - 1)*NA + 1;                        // the cover: drawn tight over the ribs, a little full between them, scalloped along the hem
+    for (let c = 0; c < cols; c++){ const b = Math.min(SS.length - 2, Math.floor(c/NA)), a = c/NA - b, s = SS[b] + (SS[b + 1] - SS[b])*a, L = (LS[b] + (LS[b + 1] - LS[b])*a)*(1 - 0.07*Math.sin(Math.PI*a)), e = LE(sd, s);
+      for (let v = 0; v < NV; v++){ const f = v/(NV - 1); P.push(e.x, e.y + 0.011 + 0.055*Math.sin(Math.PI*f)*(L/0.6) + 0.02*Math.sin(Math.PI*a)*Math.sin(Math.PI*Math.min(1, f*1.25)) - 0.012*f, e.z + 0.012 - L*f); } }
+    for (let c = 0; c < cols - 1; c++) for (let v = 0; v < NV - 1; v++){ const i0 = c*NV + v, i1 = i0 + NV; if (sd > 0) I.push(i0, i1, i0 + 1, i1, i1 + 1, i0 + 1); else I.push(i0, i0 + 1, i1, i1, i0 + 1, i1 + 1); }
+    const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); mg.setIndex(I); mg.computeVertexNormals(); const m = add(new THREE.Mesh(mg, cloth)); m.name = 'WingCanvas'; }
+  stick(new THREE.Vector3(0, 0, 0.14), new THREE.Vector3(0, -0.012, -0.56), 0.012, 0.008);      // the keel
+  const up = new THREE.Group(); g.add(up);                                                     // the upright he holds, and the two shoulder loops (their length is set to him the first time he wears it)
+  { const m = new THREE.Mesh(CylG(0.011, 0.011, 1, 6), wood); m.position.set(0, -0.5, 0); m.castShadow = true; up.add(m); up.position.set(0, 0, -0.1); }
+  const loops = []; for (const sd of [-1, 1]) for (const fz of [0.03, -0.07]){ const c = stick(new THREE.Vector3(sd*0.05, 0, fz), new THREE.Vector3(sd*0.05, -1, fz), 0.006, 0.006, cord); c.userData.loopCord = sd; }   // two cord loops, one over each shoulder: a strand down in front and one behind
+  g.rotation.order = 'YXZ'; g.visible = false; scene.add(g);
+  // the stand: two plumb posts, each braced at the foot, the wing lashed across their tops
+  const st = new THREE.Group(); st.visible = false; scene.add(st);
+  try { g.traverse(o => { if (o.isMesh) BT.no.add(o); }); } catch (e) {}
+  return (window.__gw = {g, st, up, loops, hang:0, built:false, half:1.43, tipY:DI*1.43, LE, wood, cord}); }
+function gageWingHang(GW, h){ if (Math.abs(GW.hang - h) < 0.004) return; GW.hang = h; GW.up.scale.y = h + 0.1; GW.g.traverse(o => { if (o.userData.loopCord){ o.scale.y = Math.max(0.05, h + 0.03); o.position.y = -(h + 0.03)/2; } }); }
+function gageWingOnStand(GW){ const W = window.__wing; if (!W) return; const g = GW.g, yaw = W.rotation.y, cx = W.position.x - 0.3*Math.cos(yaw), cz = W.position.z + 0.3*Math.sin(yaw), gy = Hm(cx, cz);
+  g.position.set(cx, gy + 0.98, cz); g.rotation.set(0.1, yaw, 0.15); gageWingHang(GW, 0.3); g.visible = true; GW.st.visible = true;
+  if (GW.built) return; GW.built = true; g.updateMatrixWorld(true);
+  for (const sd of [-1, 1]){ const top = GW.LE(sd, 0.72).applyMatrix4(g.matrixWorld), y0 = Hm(top.x, top.z) - 0.05, h = top.y - 0.016 - y0;
+    const p = new THREE.Mesh(CylG(0.024, 0.03, h, 7), GW.wood); p.position.set(top.x, y0 + h/2, top.z + 0.0); p.castShadow = true; GW.st.add(p);
+    for (const a of [0.6, 2.7, 4.8]){ const f = new THREE.Vector3(top.x + Math.sin(a + yaw)*0.34, 0, top.z + Math.cos(a + yaw)*0.34); f.y = Hm(f.x, f.z) - 0.02; const t = new THREE.Vector3(top.x, y0 + h*0.42, top.z), d = t.clone().sub(f), b = new THREE.Mesh(CylG(0.014, 0.016, d.length(), 6), GW.wood); b.position.copy(f).addScaledVector(d, 0.5); b.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); b.castShadow = true; GW.st.add(b); }
+    const l = new THREE.Mesh(CylG(0.03, 0.03, 0.05, 7), GW.cord); l.position.set(top.x, top.y - 0.012, top.z); l.castShadow = true; GW.st.add(l); }
+  try { GW.st.traverse(o => { if (o.isMesh) BT.no.add(o); }); } catch (e) {} }
+function wingDone(){ const w = (CH.gage && Array.isArray(CH.gage.PROJECTS) ? CH.gage.PROJECTS : []).find(p => p && p.id === 'wings'); return !w || !w.look || (w.look.cover == null ? 1 : w.look.cover) >= 0.95; }
+/* every frame, from his pose: where the wing is (on its posts, or on him), and where his right clog is */
+function wingTick(ik){ const W = window.__wing; if (!W || /[#&]oldwing\b/.test(location.hash)) return; const done = wingDone();
+  if (W.userData.gwHid !== done){ W.userData.gwHid = done; W.traverse(o => { if (o.isMesh) o.visible = !done; }); if (!done && window.__gw){ window.__gw.g.visible = false; window.__gw.st.visible = false; } }
+  if (!done) return; const GW = gageWing(), g = GW.g, RN = tok.run && tok.run.on ? tok.run : null, out = tok.motion === 'hillrun' && tok.pose !== 'sleep' && !isInside(tok.x, tok.z);
+  if (!out){ if (GW.where !== 'stand'){ GW.where = 'stand'; gageWingOnStand(GW); } }
+  else { GW.where = 'him'; GW.st.visible = true; g.visible = true; const Hc = ik.Hc, sh = ik.shH, top = Hc*1.07; gageWingHang(GW, top - sh);
+    const k = RN ? RN.k : 0, st = RN ? RN.st : 0, v = RN ? RN.v : 0, t = performance.now()/1000, y = token.position.y + top + 0.035*k, yaw = token.rotation.y;
+    const rollMax = Math.asin(Math.min(0.95, (top + GW.tipY - 0.02)/GW.half)), roll = st*rollMax + (1 - st)*(0.035*Math.sin(t*1.7) + 0.05*k*Math.sin(t*5.1)), pitch = 0.03 + 0.05*Math.min(1, v/2) - 0.1*k + 0.16*st;
+    const e = performance.now() < (window.__snapT || 0) || !GW.live ? 1 : 0.3; GW.live = true;
+    g.position.set(token.position.x - Math.cos(yaw)*Math.sin(roll)*0.0, y - 0.45*top*(1 - Math.cos(roll)), token.position.z); g.rotation.y = yaw; g.rotation.x += (pitch - g.rotation.x)*e; g.rotation.z += (roll - g.rotation.z)*e; }
+  if (!out) GW.live = false;
+  // the clog that slid off: gone from his foot (a bare foot there instead), lying in the grass where it came off, until he walks back up past it and steps into it
+  const HR = window.__hr, off = !!(out && HR && HR.clog), SR = parts.ShinR, isClog = o => o.isMesh && (/^Clog/.test(o.name || '') || /^Clog/.test(o.userData.srcMat || ''));
+  if (SR && SR.userData.clogOff !== off){ SR.userData.clogOff = off; SR.traverse(o => { if (isClog(o)) o.visible = !off; });   // (his foot is modeled inside the clog: with the clog gone it is simply bare)
+    if (off && !window.__clog){ const c = new THREE.Group(), ws = SR.getWorldScale(new THREE.Vector3()); SR.traverse(o => { if (isClog(o)){ const m = new THREE.Mesh(o.geometry, o.material); m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.castShadow = true; c.add(m); } });
+      const h = new THREE.Group(); h.add(c); c.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(c), ctr = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()); c.position.sub(ctr); h.userData.lift = sz.x*0.5*ws.x; h.scale.copy(ws); scene.add(h); window.__clog = h; try { h.traverse(o => { if (o.isMesh) BT.no.add(o); }); } catch (e) {} }
+    if (window.__clog){ window.__clog.visible = off; if (off){ const h = window.__clog; h.position.set(HR.clog.x, G(HR.clog.x, HR.clog.z) + h.userData.lift, HR.clog.z); h.rotation.set(0.2, 2.2, 1.45); } } } }
+/* where he is on the lane, this instant (called while the item is one of his runs and he has arrived) */
+function hillRun(it, T){ const HR = window.__hr || (window.__hr = {key:null, t0:0, clog:null, c:-1}), now = performance.now()/1000;
+  { const bt = RP.on && RP.entry && RP.entry.at ? Date.parse(RP.entry.at) : NaN; if (bt >= it.s && bt <= it.e) T = bt; }   /* (a moment being replayed or narrated plays the whole half hour from its start: the run to show is the one of the moment that was asked for) */
+  if (HR.key !== it.s || performance.now() < (window.__snapT || 0)){ HR.key = it.s; HR.t0 = now; HR.clog = null; HR.c = -1; }
+  const D = Math.hypot(RUN_B.x - RUN_A.x, RUN_B.z - RUN_A.z), W0 = 1.1, TR = 3.5, W1 = 2.6, VU = 1.2, TU = D/VU, W2 = 1.3, CY = W0 + TR + W1 + TU + W2, el = now - HR.t0, c = Math.floor(el/CY), u = el - c*CY;
+  if (HR.c !== c || (u < W0 && HR.T !== T)){ HR.c = c; HR.T = T; let n = 0, st = false, got = -1;   // which run, by his own account: the last 'Run ...' he wrote down by now
+    try { for (const dk of new Set([new Date(it.s).toISOString().slice(0, 10), new Date(it.e).toISOString().slice(0, 10)])) for (const e of (DIARY && DIARY[dk] && DIARY[dk].entries) || []){ const at = Date.parse(e.at); if (!(at >= it.s - 60000 && at <= it.e + 60000)) continue; const m = /\brun (one|two|three|four|five|six)\b/i.exec((e.title || '') + ' ' + (e.text || '').slice(0, 40)); if (!m) continue; if (n && got >= T - 90000) continue; got = at; n = ['one', 'two', 'three', 'four', 'five', 'six'].indexOf(m[1].toLowerCase()) + 1; st = /clog (slid|slides|came|comes|slipped) off|stumbl|tripp/i.test(e.text || ''); } } catch (x) {}   /* (he writes each run down when it is done: the run under way is the first entry from a minute and a half ago on; failing that, the last one before) */
+    HR.n = n || (c % 4) + 1; HR.st = st; }
+  const amp = [0.4, 0.65, 1, 0.9][HR.n - 1] || 0.8, sm = x => { x = Math.min(1, Math.max(0, x)); return x*x*(3 - 2*x); }, L = (s) => ({x:RUN_A.x + (RUN_B.x - RUN_A.x)*s, z:RUN_A.z + (RUN_B.z - RUN_A.z)*s}), dn = Math.atan2(RUN_B.x - RUN_A.x, RUN_B.z - RUN_A.z);
+  let p = RUN_A, yaw = dn, walking = false, v = 0, k = 0, st = 0;
+  if (u < W0){ }
+  else if (u < W0 + TR){ const q = (u - W0)/TR, s = sm(q); p = L(s); walking = true; v = Math.max(0.5, D*6*q*(1 - q)/TR); k = amp*sm((q - 0.22)/0.2)*(1 - sm((q - 0.62)/0.2));
+    if (HR.st && q > 0.8){ st = sm((q - 0.8)/0.14); if (!HR.clog){ const cp = L(sm(0.8)); HR.clog = {x:cp.x + 0.12, z:cp.z - 0.16}; } } }
+  else if (u < W0 + TR + W1){ p = RUN_B; const q = (u - W0 - TR)/W1; st = HR.st ? 1 - sm((q - 0.35)/0.45) : 0; }
+  else if (u < W0 + TR + W1 + TU){ const q = (u - W0 - TR - W1)/TU; p = L(1 - q); walking = true; v = VU; yaw = dn + Math.PI; if (HR.clog && p.x > HR.clog.x - 0.1) HR.clog = null; }
+  else { const q = (u - W0 - TR - W1 - TU)/W2; yaw = dn + Math.PI*(1 - sm(q/0.7)); }
+  tok.x = p.x; tok.z = p.z; tok.yaw = yaw; tok.walking = walking; tok.pose = 'stand'; tok.run = {on:true, v, k, st, n:HR.n}; }
+/* the camera for a run: from the foot of the lane as he comes down at it, from the side with the whole face of the hill, from the crown behind him; and from across the water, when the one whose story is being told is the one watching */
+const CREEK_WET = C => { try { return C.z > CREEK.Z0 && C.z < CREEK.Z1 && C.x > CREEK.left(C.z) && C.x < CREEK.right(C.z) && C.y < G(C.x, C.z) + 0.5; } catch (e) { return false; } };
+function runShot(S, now){ const gt = CH.gage && CH.gage.tok, gg = CH.gage && CH.gage.group; if (!gt || !gg || gt.motion !== 'hillrun' || !gt.run || !gt.run.on) return null;
+  const watch = WHO === 'token' && !tok.walking && !isInside(tok.x, tok.z) && /watch|bare hill|across the water|the long one|far bank/.test(tok.doingTxt || ''); if (WHO !== 'gage' && !watch) return null;
+  const P = performance.now()/1000, LR = DIR.runLast; if (LR && LR.who === WHO && P - LR.sh.start < 13 && P - LR.t < 1.5 + 13){ LR.t = P; return LR.sh; }   /* (he starts and stops; the camera does not cut each time he does) */
+  const occ = dirOccluders(now), U = new THREE.Vector3(0, 1, 0), gp = (h = 0.5) => new THREE.Vector3(gg.position.x, gg.position.y + h, gg.position.z), base = {side:1, start:P, walk:false}, asp = Math.max(0.4, camera.aspect), tall = asp < 1;
+  const keep = sh => { DIR.runLast = {sh, who:WHO, t:P}; return sh; }, dx = Math.sign(RUN_B.x - RUN_A.x);
+  if (watch){ /* first the one who is watching, for a few seconds; then what he sees: the hill from his side of it, the whole lane in view */
+    const key = (RP.on && RP.t0) || 0; if (DIR.watchKey !== key){ DIR.watchKey = key; DIR.watchT = P; setTimeout(() => { if (DIR.watchKey === key && DIR.on && DIR.shot && !/^run-/.test(DIR.shot.kind)) DIR.shot = null; }, 2800); }
+    if (P - DIR.watchT < 2.7) return null;
+    const hd = S.head.clone(), pt = k => { const v = new THREE.Vector3(RUN_A.x + (RUN_B.x - RUN_A.x)*k, 0, RUN_A.z + (RUN_B.z - RUN_A.z)*k); v.y = G(v.x, v.z) + 0.7; return v; }, mid = pt(0.5);
+    const see = C => [0, 0.25, 0.5, 0.75, 1].every(k => dirSees(C, pt(k), occ, 0.1)), shot = C => { const d = C.distanceTo(mid), fov = Math.max(7, Math.min(40, 2*Math.atan(4.4/Math.max(0.55, Math.min(1.6, asp))/2/d)*180/Math.PI*1.15)); return keep({...base, kind:'run-watch', fov, dur:13, frame:() => ({pos:C.clone(), aim:gp(0.5).lerp(mid, 0.55), focus:gp(0.6)})}); };
+    const to = mid.clone().sub(hd).setY(0), far = to.length(); to.normalize(); const lat = new THREE.Vector3(-to.z, 0, to.x);
+    for (const k of [0.03, 0.2, 0.35, 0.5, 0.62, 0.72]) for (const a of [0, 0.8, -0.8, 1.8, -1.8, 3, -3]){ const C = hd.clone().addScaledVector(to, far*k + 0.5).addScaledVector(lat, a); C.y = Math.max(G(C.x, C.z) + 0.3, k < 0.1 ? hd.y + 0.12 : 0); if (!CREEK_WET(C) && see(C)) return shot(C); }
+    return null; }
+  DIR.runN = (DIR.runN || 0) + 1; const kind = ['lead', 'foot', 'side'][(DIR.runN - 1) % 3], sd = DIR.runN % 2 ? 1 : -1;
+  if (kind === 'side'){ const C = new THREE.Vector3((RUN_A.x + RUN_B.x)/2 + dx*1.0, 0, RUN_A.z + 3.9*sd); C.y = G(C.x, C.z) + 0.25; if (dirSees(C, gp(0.6), occ, 0.1)) return keep({...base, kind:'run-side', fov:tall ? 54 : 40, dur:13, frame:() => ({pos:C.clone(), aim:gp(0.7), focus:gp(0.6)})}); }
+  if (kind === 'foot'){ const C = new THREE.Vector3(RUN_B.x + dx*1.7, 0, RUN_B.z + 0.55*sd); C.y = G(C.x, C.z) + 0.16; return keep({...base, kind:'run-foot', fov:tall ? 62 : 48, dur:13, frame:() => ({pos:C.clone(), aim:gp(0.72), focus:gp(0.6)})}); }
+  /* 'lead': the camera goes down the hill with him, low and just ahead, the wing wide across the sky behind his head */
+  return keep({...base, kind:'run-lead', fov:tall ? 60 : 46, dur:13, frame:() => { const g = gp(0), C = new THREE.Vector3(g.x + dx*2.5, 0, g.z + 0.75*sd); C.y = G(C.x, C.z) + 0.22; return {pos:C, aim:gp(0.78), focus:gp(0.6)}; }}); }
+window.__runShot = () => { const S = dirSubject(); const sh = runShot(S, performance.now()/1000); return sh ? sh.kind : {who:WHO, doing:tok.doingTxt, walking:tok.walking, gmo:CH.gage.tok.motion, run:CH.gage.tok.run}; };
 if (/[#&]kite\b/.test(location.hash)) (window.__moForce = window.__moForce || {}).gage = 'kite';   // #kite: see it now, wherever he is standing
 function basisQ(x, y){ const X = x.clone().normalize(), Z = new THREE.Vector3().crossVectors(X, y).normalize(), Y = new THREE.Vector3().crossVectors(Z, X);
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)); }
@@ -3238,6 +3333,7 @@ function lapClear(o, pr, mo, P, Hc, dt){
 function motionPose(dt, t){
   const ik = ikRig(); if (!ik) return false;
   const P = parts, S = stand, c = CH[WHO];
+  if (WHO === 'gage') wingTick(ik);
   if (WHO === 'gage' && window.__kite && (tok.walking || tok.pose === 'sleep' || (tok.motion || 'idle') !== 'kite')){ window.__kite.g.visible = false; window.__kite.line.visible = false; }   // the kite wing is out only while he is flying it
   const hideXP = () => { if (c.xp) for (const k in c.xp) c.xp[k].visible = false; };
   const asleep = tok.pose === 'sleep'; if (asleep && !tok.walking){ tok.mo = null; hideXP(); sleepPose(ik, P, S, t); return false; } if (tok.walking){ tok.mo = null; hideXP(); return false; }
@@ -3259,6 +3355,8 @@ function motionPose(dt, t){
   const prop = (kind, pos, x, y, s = ps) => props.push({kind, pos, x, y, s});
   const nearFire = window.FIRE_POS && Math.hypot(FIRE_POS.x - ox, FIRE_POS.z - oz) < 3.2;
   switch (name){
+    case 'hillrun': { /* standing under the wing between runs: both hands up on the spar, his eyes down the lane; after a stumble, bent over his knees getting his breath */
+      const s2 = tok.run ? tok.run.st : 0; L = cpt(-0.21, Hc*1.05 - 0.3*s2*Hc, 0.03); Rh = cpt(0.21, Hc*1.05 - 0.5*s2*Hc, 0.03); look = cpt(0, Hc*(0.5 - 0.3*s2), 5); lean = 0.05 + 0.3*s2; busyL = busyR = true; break; }
     case 'write': {
       const inkF = /\bink\b|\bdip/.test(tok.doingTxt || '') && tok.atId && FEAT[tok.atId] ? FEAT[tok.atId] : null, inkP = inkF ? (inkWorld(tok.atId) || new THREE.Vector3(inkF.x, G(inkF.x, inkF.z) + 0.05, inkF.z)) : null;
       const p = moEvent(mo, t, inkP ? [['line', 6, 2.6, 1.6], ['dip', 2.4, 1.8, 0.6], ['think', 1.2, 1.6, 1.8], ['reread', 1, 1.8, 1.4]] : [['line', 6, 2.6, 1.6], ['think', 1.6, 1.6, 1.8], ['tap', 1, 1.0, 1.0], ['reread', 1.2, 1.8, 1.4]]);
@@ -3879,15 +3977,16 @@ function roastFood(o, food){ if (o.userData.food === food) return; o.userData.fo
    short steps rather than long slides. */
 function walkPose(dt, t){
   const ik = ikRig(); if (!ik || window.__oldWalk) return false;
-  const P = parts, S = stand, legLen = ik.legLen, stride = legLen*1.45, rate = 2*Math.PI*WALK_SPEED/stride;
+  const RN = WHO === 'gage' && tok.run && tok.run.on ? tok.run : null;   /* (a run under the wing: longer, quicker, higher steps at the speed he is really going, so his feet still never skate) */
+  const P = parts, S = stand, legLen = ik.legLen, stride = legLen*1.45*(RN ? 1 + 0.55*Math.min(1, RN.v/2.2) : 1), rate = 2*Math.PI*(RN ? RN.v : WALK_SPEED)/stride;
   tok.phase = (tok.phase || 0) + dt*rate; const ph = tok.phase, sn = Math.sin(ph), cs = Math.cos(ph);
   const yaw = token.rotation.y, F = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), R = new THREE.Vector3(-F.z, 0, F.x), U = new THREE.Vector3(0, 1, 0);
-  const ox = token.position.x, oz = token.position.z, stanceF = 0.6, half = stride*stanceF/2, lift = 0.16*legLen, Hc = ik.Hc;
+  const ox = token.position.x, oz = token.position.z, stanceF = RN ? 0.6 - 0.14*Math.min(1, RN.v/2.2) - 0.08*RN.k : 0.6, half = stride*stanceF/2, lift = 0.16*legLen*(RN ? 1.3 + 0.9*RN.k : 1), Hc = ik.Hc;
   // hips: lowest just after each contact, highest over the passing foot; sway over the standing leg; a little forward lean into the walk
   const u0 = ((ph/(2*Math.PI)) % 1 + 1) % 1, bob = -0.035*legLen*(0.5 + 0.5*Math.cos(2*Math.PI*(2*u0 - 0.12)));
   P.Torso.position.y = S.Torso.p.y + (bob + 0.012*legLen)/ik.rs;
   P.Torso.position.x = S.Torso.p.x + 0.012*legLen*Math.sin(ph)/ik.rs;
-  P.Torso.rotation.set(S.Torso.r.x + 0.07 + 0.015*Math.cos(2*ph), S.Torso.r.y + 0.09*Math.sin(ph), S.Torso.r.z - 0.035*Math.sin(ph));
+  P.Torso.rotation.set(S.Torso.r.x + 0.07 + (RN ? 0.1*Math.min(1, RN.v/2.2) + 0.45*RN.st : 0) + 0.015*Math.cos(2*ph), S.Torso.r.y + 0.09*Math.sin(ph), S.Torso.r.z - 0.035*Math.sin(ph));
   token.updateMatrixWorld(true);
   const toT = v => P.Torso.worldToLocal(v.clone());
   for (const sd of ['L', 'R']){ const side = sd === 'L' ? -1 : 1, u = (((ph + (sd === 'L' ? 0 : Math.PI))/(2*Math.PI)) % 1 + 1) % 1;
@@ -3901,6 +4000,7 @@ function walkPose(dt, t){
   const lag = 0.45;
   P.ArmL.rotation.x = S.ArmL.r.x - 0.42*Math.sin(ph - lag*0.4); P.ArmR.rotation.x = S.ArmR.r.x + 0.42*Math.sin(ph - lag*0.4);
   if (P.ForeL){ P.ForeL.rotation.x = S.ForeL.r.x - 0.28 - 0.22*Math.max(0, Math.sin(ph - lag)); P.ForeR.rotation.x = S.ForeR.r.x - 0.28 - 0.22*Math.max(0, -Math.sin(ph - lag)); }
+  if (RN){ token.updateMatrixWorld(true); for (const sd of ['L', 'R']){ const side = sd === 'L' ? -1 : 1, h = new THREE.Vector3(ox, token.position.y + Hc*1.05, oz).addScaledVector(R, side*0.21).addScaledVector(F, 0.03); solveLimb(P['Arm' + sd], P['Fore' + sd], ik.arm[sd], P['Arm' + sd].position, toT(h), new THREE.Vector3(side, -0.6, -0.3).normalize()); } }   // both hands up on the wing's spar
   // head: steadies against the bob and nods a beat behind it
   P.Head.rotation.x = S.Head.r.x + 0.03 + 0.03*Math.cos(2*ph - 1.2); P.Head.rotation.y = S.Head.r.y - 0.06*Math.sin(ph - 0.5); P.Head.rotation.z = S.Head.r.z + 0.03*Math.sin(ph - 0.8);
   return true; }
@@ -4590,7 +4690,7 @@ function tokenEyes(root){
     #include <opaque_fragment>`); }; cm.customProgramCacheKey = () => 'tokenCorneaEyeLight';
   cm.userData.keep = true; const cornea = new THREE.Mesh(gc, cm); cornea.name = 'Cornea'; cornea.renderOrder = 3; cornea.castShadow = false; cornea.userData.keep = true; cornea.layers.set(2); eye.parent.add(cornea);
   { const rm = new THREE.MeshStandardMaterial({color:0x2e2824, roughness:1, metalness:0}); rm.userData.keep = true;   // one soft dark pencil line around each eye, a little heavier along the top like a lash line
-    const rim = new THREE.Mesh(build(1, EYE_UP + 0.0023, 0.035, /[#&]oldrim\b/.test(location.hash) ? [0.955, 1.015, 0] : [0.945, 1.015, 0, 0.36]), rm); rim.name = 'EyeRim'; { const hs = eye.parent.children.find(o => o.isMesh && o.userData.srcMat === 'Skin'); if (hs) rim.material = hs.material; else { rim.visible = false; rim.userData.rimOk = false; } }   /* no dark geometry round the eye at all. The rim stays, in the head's own skin: it is the lip of the socket, and it covers the stepped seam where the eyeball meets the head */   /* a thin, even line all the way round: just the edge of a round eye, no heavy lid swept over the top */ rim.castShadow = false; rim.userData.keep = true; if (!/[#&]rimlines\b/.test(location.hash)) rim.layers.set(2); eye.parent.add(rim); }   /* (12-26, Cam: 'he has weird black squiggles around his eyes': the pencil pass drew the socket lip's thin edge as a broken line. The lip is no longer in the line pass) */   /* (12-18, Cam: 'tokens eyelid geo around his eyes should be the same material as the rest of the skin, it currently looks super shiny'. It has been his skin's material all along, but it was drawn with the glassy layers (layer 2), which skip the paper, dusk and night grading the rest of his head gets: at dusk his head went dark and this stayed pale. It is drawn with his skin now) */   // (layer 2: drawn, but no pencil outlines around the glassy layers: one clean outline is the eye's own edge)
+    const rim = new THREE.Mesh(build(1, EYE_UP + 0.0023, 0.035, /[#&]oldrim\b/.test(location.hash) ? [0.955, 1.015, 0] : [0.945, 1.015, 0, 0.36]), rm); rim.name = 'EyeRim'; { const hs = eye.parent.children.find(o => o.isMesh && o.userData.srcMat === 'Skin'); if (hs) rim.material = hs.material; else { rim.visible = false; rim.userData.rimOk = false; } }   /* no dark geometry round the eye at all. The rim stays, in the head's own skin: it is the lip of the socket, and it covers the stepped seam where the eyeball meets the head */   /* a thin, even line all the way round: just the edge of a round eye, no heavy lid swept over the top */ rim.castShadow = false; rim.userData.keep = true; if (!/[#&]rimlines\b/.test(location.hash)){ rim.layers.set(2); const hs2 = eye.parent.children.find(o => o.isMesh && o.userData.srcMat === 'Skin'); if (hs2 && !/[#&]rimout\b/.test(location.hash)){ rim.layers.enable(6); if (!hs2.userData.rimOcc){ hs2.userData.rimOcc = true; hs2.geometry.computeBoundingBox(); HAIR_OCC.push({o:hs2, C:hs2.geometry.boundingBox.getCenter(new THREE.Vector3()), layer:6}); } } } eye.parent.add(rim); }   /* (12-29, Cam: 'Token still has weird stuff going on around his eyes': a ragged dark strip beside the eye, seen from the side. That was the Dec 26 change itself: with the lip out of the line pass, that pass saw the stepped seam of the socket under it and drew it. The lip is back in the line pass, but the way Gage's hair is: as part of one smooth head (its direction out from the head's middle), so it covers the seam and has no edge of its own to draw) */   /* (12-26, Cam: 'he has weird black squiggles around his eyes': the pencil pass drew the socket lip's thin edge as a broken line. The lip is no longer in the line pass) */   /* (12-18, Cam: 'tokens eyelid geo around his eyes should be the same material as the rest of the skin, it currently looks super shiny'. It has been his skin's material all along, but it was drawn with the glassy layers (layer 2), which skip the paper, dusk and night grading the rest of his head gets: at dusk his head went dark and this stayed pale. It is drawn with his skin now) */   // (layer 2: drawn, but no pencil outlines around the glassy layers: one clean outline is the eye's own edge)
   { // a black fresnel layer under the clear cornea: the eye reads black, and the colored iris only shows looking straight into it (the glints stay on top)
     const tm = new THREE.ShaderMaterial({transparent:true, depthWrite:false,
       vertexShader:'varying vec3 vN, vV; void main(){ vec4 mv = modelViewMatrix*vec4(position, 1.); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }',
@@ -5330,7 +5430,7 @@ function heldFor(it){
 function tickWorld(T, past){
   const {tl, i} = itemAt(T);
   tok.holding = i >= 0 && !(T >= tl[i].e && tl[i].pose === 'sleep') ? heldFor(tl[i]) : '';
-  tok.motion = i >= 0 && !(T >= tl[i].e && tl[i].pose === 'sleep') ? motionOf(tl[i]) : 'idle'; tok.doingTxt = i >= 0 ? (tl[i].doing || '').toLowerCase() : ''; tok.doingRaw = i >= 0 ? (tl[i].doing || '') : ''; tok.goalTxt = i >= 0 ? (tl[i].goal || '') : ''; tok.atId = i >= 0 ? tl[i].at || null : null; tok.itemFrac = i >= 0 ? Math.max(0, Math.min(1, (T - tl[i].s)/Math.max(1, tl[i].e - tl[i].s))) : 0; if (window.__moForce && window.__moForce[WHO]) tok.motion = window.__moForce[WHO];
+  tok.motion = i >= 0 && !(T >= tl[i].e && tl[i].pose === 'sleep') ? motionOf(tl[i]) : 'idle'; if (tok.run) tok.run.on = false; if (WHO === 'gage' && i >= 0 && HILLRUN_RE.test((tl[i].doing || '').toLowerCase()) && /wing|slope|hill|glid/.test(((tl[i].doing || '') + ' ' + (tl[i].goal || '')).toLowerCase()) && !(T >= tl[i].e)) tok.motion = 'hillrun'; tok.doingTxt = i >= 0 ? (tl[i].doing || '').toLowerCase() : ''; tok.doingRaw = i >= 0 ? (tl[i].doing || '') : ''; tok.goalTxt = i >= 0 ? (tl[i].goal || '') : ''; tok.atId = i >= 0 ? tl[i].at || null : null; tok.itemFrac = i >= 0 ? Math.max(0, Math.min(1, (T - tl[i].s)/Math.max(1, tl[i].e - tl[i].s))) : 0; if (window.__moForce && window.__moForce[WHO]) tok.motion = window.__moForce[WHO];
   { const acts = i >= 0 ? actsFor(tl[i]) : []; tok.act = acts.length ? acts[Math.floor(T / 24000) % acts.length] : '';
     if (i >= 0 && typeof tl[i].holding !== 'string'){ if (tok.act === 'feed') tok.holding = 'stick'; else if (tok.act === 'eat' && !/berries|mushroom|acorn/.test(tok.holding)) tok.holding = 'berries'; }
     const it0 = i >= 0 ? tl[i] : null; tok.seatH = it0 && (it0.pose === 'sit' || it0.pose === 'read') ? (it0.place === 'campfire' && !(it0.at && FEAT[it0.at]) ? FIRE_SEAT.h : (WHO === 'gage' && it0.place === 'workshop' && spotFor(it0).x === GSPOT.crate.x) ? 0.34 : (WHO === 'token' && it0.place === 'burrow' && DESK.stoolTop != null) ? DESK.stoolTop - G(STOOL.x, STOOL.z) : 0) : 0; }
@@ -5381,6 +5481,7 @@ function tickWorld(T, past){
     else if (WHO === 'token' && st.motion === 'inspect' && isInside(tok.x, tok.z) && DESK.placed && DESK.on > 0.3)   // holds the work up to the lamp to see it
       tok.yaw = Math.atan2(DESK.light.position.x - tok.x, DESK.light.position.z - tok.z);
   }
+  if (WHO === 'gage' && tok.motion === 'hillrun' && !tok.walking && !/[#&]norun\b/.test(location.hash)) hillRun(it, T);
   if (it.place === 'cliff' && !tok.walking && PLACES.cliff){ tok.x = Math.min(tok.x, PLACES.cliff.x - 0.7); tok.yaw = SUNW.x < -0.2 ? Math.atan2(SUNW.x, SUNW.z) : -Math.PI/2; }   // at the edge: close to the drop, facing out to sea (toward the sun when it's in the west)
   return `<b>${CH[WHO].name}</b> ${was} ${esc(it.doing || 'pottering about')}`;
 }
@@ -6887,6 +6988,7 @@ function waveShot(S, now){
       return {pos:C.clone().addScaledVector(aim, 0.035*(t || 0)), aim:C.clone().addScaledVector(aim, 8), focus:N.head.clone().lerp(F.head, k)}; }}; } }
   return null; }
 function pickShot(S, now){
+  { const sh = runShot(S, now); if (sh) return sh; }   // he is running the hill under his wing: that is the picture
   if (!S.walk && ((window.__waveBeat && performance.now() - window.__waveBeat.t0 < 8000 && RP.on && RP.narr) || (tok.motion === 'greet' && DIR.last !== 'wave'))){ const sh = waveShot(S, now); if (sh) return sh; }   // a lifted hand is for someone: show them both
   if (sunsetVigil()) return sunsetShot(S);
   if (atCliff()) return sunsetShot(S, true);   // at the edge by day (or any hour): stay behind him, looking out over the water with him
@@ -7504,7 +7606,7 @@ function frame(){
   scene.overrideMaterial = normalMat; const bg = scene.background; scene.background = new THREE.Color(0x8080ff);
   if (!BENCH.off.normals) { const lm = camera.layers.mask; camera.layers.set(0); renderer.setRenderTarget(rtN); renderer.render(scene, camera);
     camera.layers.set(1); scene.overrideMaterial = normalMatClip; const ac = renderer.autoClear, bk = scene.background; scene.background = null; renderer.autoClear = false; renderer.render(scene, camera);
-    for (const h of HAIR_OCC){ if (!h.o.parent) continue; camera.layers.set(4); scene.overrideMaterial = HAIR_N; HAIR_N.uniforms.center.value.copy(h.o.localToWorld(h.C.clone())); renderer.render(scene, camera); }
+    for (const h of HAIR_OCC){ if (!h.o.parent) continue; camera.layers.set(h.layer || 4); scene.overrideMaterial = HAIR_N; HAIR_N.uniforms.center.value.copy(h.o.localToWorld(h.C.clone())); renderer.render(scene, camera); }
     camera.layers.set(5); scene.overrideMaterial = FLAME_MASK; renderer.render(scene, camera);   // flames mark where no line may be drawn
     renderer.autoClear = ac; scene.background = bk; scene.overrideMaterial = normalMat; camera.layers.mask = lm; }
   scene.overrideMaterial = null; scene.background = bg; if (window.CREEK_WATER) CREEK_WATER.visible = true; if (pool){ pool.visible = true; pool.material.uniforms.time.value = t; } updateCreekWater(t); if (!ei){ emitRipples(t); wetStep(dt); } FISH.mesh.visible = true; if (!ei) fishStep(t, dt); if (EYE && MX.mark) MX.mark('lines');
@@ -7559,7 +7661,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-29 a'; window.__BUILD = BUILD;
+const BUILD = '2026-12-29 b'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
