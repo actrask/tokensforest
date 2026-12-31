@@ -2538,7 +2538,7 @@ function orbStep(t, nightK){ const c = CH.token; if (!c || !c.group || !c.parts 
   else { ORB.mode = mode; ORB.sc = 1; if (mode === 'hand') ORB.at.set(tx, ty, tz); else ORB.at.lerp(new THREE.Vector3(tx, ty, tz), 0.16); }
   const g = ORB.g; g.position.copy(ORB.at); g.rotation.y = ry; g.scale.setScalar(Math.max(0.001, ORB.sc)); g.visible = ORB.sc > 0.02;
   const low = tk.pose === 'sleep' && !tk.walking ? 0.3 : 1, want = Math.min(1, nightK*1.25)*low; if (ORB.k == null || isNaN(ORB.k) || performance.now() < (window.__snapT || 0)) ORB.k = want; ORB.k += (want - ORB.k)*0.05; const k = ORB.k*(0.96 + 0.04*Math.sin(t*1.7)*Math.sin(t*0.9 + 1.1));
-  ORB.mat.emissiveIntensity = 1.35*k;   /* (12-21, Cam: 'Tokens lantern is way too bright, decrease intensity by 50%, it should also cast shadows': the paper's own light is halved here, the light it throws was halved the same evening with every lantern's (LAN_K), and it casts shadows now: see orbShadow) */   /* straw by day; at night a deep amber, kept under white so the weave still shows through the glow */ ORB.light.position.set(ORB.at.x, ORB.at.y + r*ORB.sc, ORB.at.z); ORB.light.intensity = LAN_K*4.2*k*ORB.sc; orbShadow(k);
+  ORB.mat.emissiveIntensity = /[#&]orbdim\b/.test(location.hash) ? 1.35*k : 1.8*Math.pow(Math.max(0, k), 0.5);   /* (12-30, Cam, a dusk shot: 'The glow of Token's lantern should be brighter than the spec on the ground here'. The paper's own light rose in step with the dark, so at dusk it was a dull brown ball, dimmer than the leaves its own light fell on; and at that strength the night grade took it for a lamplit thing, not a lamp, and dulled it further. A lit lantern is the brightest thing near it from the moment it is lit: the paper's glow now comes up early (the square root of the dark) and a third stronger. The light it throws is unchanged) */   /* (12-21, Cam: 'Tokens lantern is way too bright, decrease intensity by 50%, it should also cast shadows': the paper's own light is halved here, the light it throws was halved the same evening with every lantern's (LAN_K), and it casts shadows now: see orbShadow) */   /* straw by day; at night a deep amber, kept under white so the weave still shows through the glow */ ORB.light.position.set(ORB.at.x, ORB.at.y + r*ORB.sc, ORB.at.z); ORB.light.intensity = LAN_K*4.2*k*ORB.sc; orbShadow(k);
   ORB.pool.position.set(ORB.at.x, G(ORB.at.x, ORB.at.z) + 0.02, ORB.at.z); ORB.pool.material.opacity = 0.5*k*ORB.sc*(1 - Math.min(1, Math.max(0, ORB.at.y - G(ORB.at.x, ORB.at.z))/0.8)); }
 function stageLights(t, nightK){
   pinStep(); try { orbStep(t, nightK); } catch (e) { if (!ORB.err){ ORB.err = 1; console.warn('orb', e); } }
@@ -3376,7 +3376,9 @@ function motionPose(dt, t){
       let pen = tip.clone().addScaledVector(A, 0.05*ps);
       if (mo.ev === 'think'){ const hd = hp(0, sh + ik.headY*0.55, 0.12*Hc); pen = pen.lerp(hd, sm01(Math.min(p*3, 1, (1 - p)*3))); }
       if (mo.ev === 'dip' && inkP){ const k = sm01(Math.min(p*3, 1, (1 - p)*3)); pen = pen.lerp(inkP.clone().addScaledVector(A, 0.05*ps), k); look = inkP; }
-      Rh = pen; if (/\bpens?\b|quill/.test(tok.doingTxt || '')) xps.push({key:'pen', mk:mkPen, hand:'R', along:A.clone().negate(), up:F.clone().negate(), off:A.clone().multiplyScalar(0.08)}); else if (/twig|stick/.test(tok.doingTxt || '')) xps.push({key:'twig', mk:mkTwig, hand:'R', along:A, up:F.clone().negate()}); else { prop(painting ? 'Brush' : 'Pencil', null, null, A, 0.86*ps); const pp = props[props.length-1]; pp.hand = 'R'; pp.along = A; pp.tip = tip.clone(); pp.pn = Y.clone(); }   /* (12-09 late, Cam: 'not really holding the pencil ... lots of geo penetration'. The pencil is set by its POINT now: the point stands on the page where he is writing and the shaft runs from there up through his fingers, wherever his hand really ended up, so it can no longer carry on through the book; and it is a fifth shorter.) */
+      Rh = pen; if (/\bpens?\b|quill/.test(tok.doingTxt || '')) xps.push({key:'pen', mk:mkPen, hand:'R', along:A.clone().negate(), up:F.clone().negate(), off:A.clone().multiplyScalar(0.08), update:o => {   /* (12-30, Cam: 'What's going on with his double arms?' It was his birch pen: the whittled twig at the size he whittles it, which in his writing hand is a pole as thick as his forearm and nearly its color, beside an open hand: a second forearm. Now it is a pen: a third as thick, bark brown, his fingers closed round it, set by its point on the page with the shaft running up through his grip, as his pencil is) */
+          const Ls = 0.78*ps, Tk = 0.34*ps; o.scale.set(Ls, Tk, Tk); if (!o.userData.penTint){ o.userData.penTint = true; o.traverse(m => { if (m.isMesh && m.material && m.material.color && m.material.isMeshStandardMaterial && m.material.color.getHSL({}).l > 0.3){ m.material = m.material.clone(); m.material.color.multiply(new THREE.Color(0x8a6238)); } }); }
+          const gw = c.gripR ? c.gripR.getWorldPosition(new THREE.Vector3()) : handW('R'), ax = gw.sub(tip); if (ax.lengthSq() < 1e-8) ax.copy(A); ax.normalize(); o.position.copy(tip).addScaledVector(ax, 0.1485*Ls); o.quaternion.copy(basisQ(ax.clone().negate(), F.clone().negate())); }}); else if (/twig|stick/.test(tok.doingTxt || '')) xps.push({key:'twig', mk:mkTwig, hand:'R', along:A, up:F.clone().negate()}); else { prop(painting ? 'Brush' : 'Pencil', null, null, A, 0.86*ps); const pp = props[props.length-1]; pp.hand = 'R'; pp.along = A; pp.tip = tip.clone(); pp.pn = Y.clone(); }   /* (12-09 late, Cam: 'not really holding the pencil ... lots of geo penetration'. The pencil is set by its POINT now: the point stands on the page where he is writing and the shaft runs from there up through his fingers, wherever his hand really ended up, so it can no longer carry on through the book; and it is a fifth shorter.) */
       look = mo.ev === 'think' ? lookAround() : mo.ev === 'reread' ? C.clone().addScaledVector(R, (0.04 + 0.06*Math.sin(t*1.3))*ps).addScaledVector(Z, -(-0.05 + p*0.1)*ps) : tip;
       lean = seated || ground ? 0.26 : 0.12; if (mo.ev === 'think') lean = 0.06;
       hideHeld = true; busyL = busyR = true; break; }
@@ -4239,7 +4241,7 @@ function handGrip(fore, isOn){ const p = fore.geometry.attributes.position, O = 
   for (let i = 0; i < p.count; i++){ const y = O[i*3 + 1]; if (y >= yk) continue; const sl = Math.min(1, (yk - y)/L), ph = TH*sl, zmid = z0 + (yk - y)*0.4, off = O[i*3 + 2] - zmid, rad = Math.max(0.0008, rho - off); G[i*3 + 1] = yk - rad*Math.sin(ph); G[i*3 + 2] = z0 + rho - rad*Math.cos(ph); }
   let cur = null; const prev = fore.onBeforeRender; fore.onBeforeRender = function(){ const on = !!isOn(); if (on !== cur){ cur = on; p.array.set(on ? G : O); p.needsUpdate = true; fore.geometry.computeVertexNormals(); } };
   const a = new THREE.Object3D(); a.position.set(cx, yk, z0 + rho); fore.add(a); return {anchor:a, cx, yk, z0, rho}; }
-const penHeld = id => { const pr = CH[id] && CH[id].props; return !!(pr && ((pr.Pencil && pr.Pencil.visible) || (pr.Brush && pr.Brush.visible))); };
+const penHeld = id => { const pr = CH[id] && CH[id].props, xp = CH[id] && CH[id].xp; return !!((pr && ((pr.Pencil && pr.Pencil.visible) || (pr.Brush && pr.Brush.visible))) || (xp && xp.pen && xp.pen.visible)); };
 function limbSleeve(upper, lower, o){ const NR = 13, NS = 10, V = THREE.Vector3, cnt = NR*NS + 2, pos = new Float32Array(cnt*3), col = new Float32Array(cnt*3), uv = new Float32Array(cnt*2), idx = [];
   let c3 = o.color; if (!c3){ const lc = lower.geometry && lower.geometry.attributes.color; c3 = [1, 1, 1]; if (lc){ c3 = [0, 0, 0]; for (let i = 0; i < lc.count; i++){ c3[0] += lc.getX(i); c3[1] += lc.getY(i); c3[2] += lc.getZ(i); } c3 = c3.map(x => x/lc.count); } }
   for (let i = 0; i < cnt; i++){ col[i*3] = c3[0]; col[i*3 + 1] = c3[1]; col[i*3 + 2] = c3[2]; uv[i*2] = (i % NS)/NS; uv[i*2 + 1] = Math.floor(i/NS)/NR; }
@@ -4663,7 +4665,13 @@ function tokenEyes(root){
       { const rd = Ux.clone().multiplyScalar(u).addScaledVector(Tup, v); if (rd.lengthSq() > 1e-12) rd.normalize(); const e = Math.max(0, Math.min(1, (rho - 0.62)/0.38)), ph = rim || /[#&]oldlens\b/.test(location.hash) ? 0.1*rho + 1.05*e*e*(3 - 2*e)*e : Math.asin(Math.min(1, rho)*Math.sin(0.8)); const nn = N.clone().multiplyScalar(Math.cos(ph)).addScaledVector(rd, Math.sin(ph)).normalize(); NS.push(nn.x, nn.y, nn.z); }   // a clean lens: no bumps from the head's facets under it, smooth across the middle and rolling over only out at the rim
       pos.push(q.x, q.y, q.z); uvs.push(0.5 + side*u/(3.3*K*a), 0.5 + v/(3.3*K*a)); };   // (not mirrored between the eyes: the painted highlights sit on the same side of both, like light from one window)
     put(0, 0, 0);
-    for (let r=1; r<=RINGS; r++){ for (let s=0; s<SEG; s++){ const th = s/SEG*Math.PI*2, ri = rim ? rim[0] - rim[2]*Math.max(0, Math.sin(th)) : 0, tr = (r - 1)/(RINGS - 1), rho = SOFT ? ri + (1 + rim[3] - ri)*Math.pow(tr, 1.15) : rim ? ri + (rim[1] - ri)*(Math.min(r, RINGS - 1) - 1)/(RINGS - 2) + (r === RINGS ? 0.014 : 0) : r/RINGS, R = Rn(th)*rho, sf = SOFT ? Math.min(1, Math.max(0, (rho - 0.985)/rim[3])) : 0, LF = SOFT ? (rho < 0.985 ? lift - 0.0012*Math.pow((0.985 - rho)/0.04, 2) : lift*(1 - sf*sf*(3 - 2*sf)) - 0.0014*sf) : rim && r === RINGS ? -0.004 : undefined;   /* (12-15, Cam: 'Model the area around token's eyes so they look more natural and aren't sharp sweeps'. The socket's lip was a flat band 4 mm wide held 10 mm off his face with a wall straight down behind it: a plateau and a cliff. SOFT: a small rounded lip at the eye's edge, then one long easy slope back into the head, over a third of the eye's radius, arriving level with the skin) */   /* (the outline's last ring turns down into the face: a short wall all the way round, so from the side there is no seeing in under the eye) */ put(R*Math.cos(th), R*Math.sin(th), Math.min(1, rho), LF); } }
+    /* (12-30, Cam, two close-ups: 'Token's eyes still have a weird crust around them'. Found with the two lips painted one color and the skin another: each lip's slope runs a third of the eye's radius out from the eye, his eyes sit close together,
+       and on the bridge of the nose the left eye's slope and the right eye's ran into each other and crossed at a flat angle. Two surfaces crossing that flat make a ragged line, each side lit its own way: the crust, on the nose side of each eye. Now each lip
+       is only as wide, in each direction, as the room it has before the middle of his face, and stops 2.5 mm short of it: narrow and steeper between the eyes, as wide as before everywhere else. #widelip = as it was) */
+    const W3 = th => { if (!SOFT) return 0; if (/[#&]widelip\b/.test(location.hash)) return rim[3]; const d = Ux.clone().multiplyScalar(Math.cos(th)).addScaledVector(Tup, Math.sin(th)), R0 = Rn(th), sg = Math.sign(C.x) || 1;
+      const xs = rho => { const h = drape(C.clone().addScaledVector(d, R0*rho), N); return h ? sg*h.p.x : sg*(C.x + d.x*R0*rho); };   // how far this side of the middle of his face the lip is, out along this direction (measured on the head itself: it curves)
+      if (xs(1 + rim[3]) >= 0.0025) return rim[3]; let lo = 1, hi = 1 + rim[3]; for (let i = 0; i < 12; i++){ const m = (lo + hi)/2; if (xs(m) >= 0.0025) lo = m; else hi = m; } return Math.max(0.03, lo - 1); };
+    for (let r=1; r<=RINGS; r++){ for (let s=0; s<SEG; s++){ const th = s/SEG*Math.PI*2, w3 = W3(th), ri = rim ? rim[0] - rim[2]*Math.max(0, Math.sin(th)) : 0, tr = (r - 1)/(RINGS - 1), rho = SOFT ? ri + (1 + w3 - ri)*Math.pow(tr, 1.15) : rim ? ri + (rim[1] - ri)*(Math.min(r, RINGS - 1) - 1)/(RINGS - 2) + (r === RINGS ? 0.014 : 0) : r/RINGS, R = Rn(th)*rho, sf = SOFT ? Math.min(1, Math.max(0, (rho - 0.985)/w3)) : 0, LF = SOFT ? (rho < 0.985 ? lift - 0.0012*Math.pow((0.985 - rho)/0.04, 2) : lift*(1 - sf*sf*(3 - 2*sf)) - 0.0014*sf) : rim && r === RINGS ? -0.004 : undefined;   /* (12-15, Cam: 'Model the area around token's eyes so they look more natural and aren't sharp sweeps'. The socket's lip was a flat band 4 mm wide held 10 mm off his face with a wall straight down behind it: a plateau and a cliff. SOFT: a small rounded lip at the eye's edge, then one long easy slope back into the head, over a third of the eye's radius, arriving level with the skin) */   /* (the outline's last ring turns down into the face: a short wall all the way round, so from the side there is no seeing in under the eye) */ put(R*Math.cos(th), R*Math.sin(th), Math.min(1, rho), LF); } }
     if (!rim) for (let s=0; s<SEG; s++) idx.push(base, base + 1 + s, base + 1 + (s+1)%SEG);
     for (let r=1; r<RINGS; r++){ const o0 = base + 1 + (r-1)*SEG, o1 = base + 1 + r*SEG;
       for (let s=0; s<SEG; s++){ const s1 = (s+1)%SEG; idx.push(o0 + s, o1 + s, o1 + s1, o0 + s, o1 + s1, o0 + s1); } }
@@ -6728,10 +6736,10 @@ function dirSubject(){
   const vis = [], strict = tok.pose !== 'sleep' && !isInside(tok.x, tok.z);   // real points on his upper body (both arms, and between the shoulders): a shot has to see nearly all of them, so a canvas or tarp he is working at can't sit between him and the lens
   for (const k of ['ArmL', 'ArmR']) if (parts[k]){ _db.setFromObject(parts[k]); vis.push(_db.getCenter(new THREE.Vector3())); }
   if (vis.length === 2) vis.push(vis[0].clone().add(vis[1]).multiplyScalar(0.5));
-  let hand = null; const h = CH[WHO].hold;
+  let hand = null, handBusy = false; const h = CH[WHO].hold;
   if (!tok.walking && tok.mo && (tok.moBusyL || tok.moBusyR) && CH[WHO].handR){ // where the hands are actually working
     const a = CH[WHO].hold.anchor.getWorldPosition(new THREE.Vector3()), b = CH[WHO].handR.getWorldPosition(new THREE.Vector3());
-    hand = tok.moBusyL && tok.moBusyR ? a.add(b).multiplyScalar(0.5) : tok.moBusyR ? b : a; }
+    hand = tok.moBusyL && tok.moBusyR ? a.add(b).multiplyScalar(0.5) : tok.moBusyR ? b : a; handBusy = true; }
   else if (!tok.walking && tok.pose !== 'read' && !(tok.pose === 'sleep')){
     if (tok.act && h && h.mesh && h.mesh.visible){ hand = new THREE.Vector3(); _db.setFromObject(h.mesh); _db.getCenter(hand); }
     else if (tok.act){ hand = new THREE.Vector3(tok.x, gy + Hc*0.32, tok.z).addScaledVector(f, 0.42); }
@@ -6746,7 +6754,7 @@ function dirSubject(){
   let lie = null;   // asleep outdoors he is lying down: "in front of him" is straight up, so the shots need his real long axis (feet to head) instead of the way his body is turned
   if (tok.pose === 'sleep' && !isInside(tok.x, tok.z)){ const ft = new THREE.Vector3(); let n = 0; for (const k of ['LegL', 'LegR', 'ShinL', 'ShinR']) if (parts[k]){ _db.setFromObject(parts[k]); if (!_db.isEmpty()){ ft.add(_db.getCenter(new THREE.Vector3())); n++; } }
     if (n){ ft.multiplyScalar(1/n); const ax = new THREE.Vector3(head.x - ft.x, 0, head.z - ft.z), L = ax.length(); if (L > 0.05){ ax.multiplyScalar(1/L); const mid = head.clone().add(ft).multiplyScalar(0.5); const fn = new THREE.Vector3(0, 1, 0); if (parts.Head) parts.Head.getWorldDirection(fn); lie = {ax, L:L + hs, feet:ft, mid, side:new THREE.Vector3(ax.z, 0, -ax.x), fn}; } } }
-  return {gy, head, hs, Hc, f, left, body, hip, hand, other, face, vis, strict, headR, prop, lie, yaw:tok.yaw, walk:!!tok.walking};
+  return {gy, head, hs, Hc, f, left, body, hip, hand, handBusy, other, face, vis, strict, headR, prop, lie, yaw:tok.yaw, walk:!!tok.walking};
 }
 /* ---- nothing parked in front of the lens: a frame is thrown out when props or plants much nearer than he is fill a real part of it (the bedroll at the bottom of the picture, a post down the middle). Fifteen sight lines across the frame; whatever they meet in the first third of the way to him counts against the shot. ---- */
 function fgClear(pos, aim, fov, focus, occ, frac = 0.34, lim = 2, spread = 1){
@@ -6829,7 +6837,7 @@ function buildShot(kind, S, side, occ){
     return {...base, fov, dur:RND(6, 9), still:true, frame:(S) => ({pos:C.clone(), aim:new THREE.Vector3(tok.x, C.y, tok.z), focus:S.body})};
   }
   if (kind === 'top'){ // straight down on the hands and what they hold, squared to the character
-    if (!S.hand) return null;
+    if (!S.hand || !S.handBusy) return null;   /* (12-30, Cam, a tight overhead of a leg and a stump: 'Avoid awkward shots like this'. The two hands shots aim at where his hands are working; when they were not working at anything the aim fell back to a guessed point by his lap, and the picture was his knee. They are only offered now while a hand is really at work) */
     const fov = 28, cov = Math.max(0.42, S.Hc*0.42), d = fitD(fov, cov, cov);
     const C = S.hand.clone().add(new THREE.Vector3(0, d*0.86, 0)).addScaledVector(S.f, 0.5*d);
     if (!dirRoomy(C, occ) || !dirSees(C, S.hand, occ, 0.15) || segGap(C, S.hand, S.head) < S.headR + cov*0.42) return null;   // (his head must be right out of an overhead frame, not hanging into it)
@@ -6875,7 +6883,7 @@ function buildShot(kind, S, side, occ){
       return {pos, aim:new THREE.Vector3(tok.x, S.gy, tok.z).addScaledVector(S.f, S.Hc*0.15), focus:S.body}; }};
   }
   if (kind === 'insert'){ // Tarantino extreme close-up on the hands / the object
-    if (!S.hand) return null;
+    if (!S.hand || !S.handBusy) return null;
     const fov = 24, cov = Math.max(0.46, S.Hc*0.4), d = fitD(fov, cov, cov*1.25);
     const hs = Math.sign((S.hand.x - tok.x)*S.left.x + (S.hand.z - tok.z)*S.left.z) || side;
     const ang = S.yaw + hs*RND(0.25, 0.55), C = new THREE.Vector3(S.hand.x + Math.sin(ang)*d, S.hand.y + d*0.32, S.hand.z + Math.cos(ang)*d);
@@ -7064,6 +7072,7 @@ function roomShot(S, now){
   const asleep = tok.pose === 'sleep' && !tok.walking, atDesk = !tok.walking && DESK.top != null && Math.hypot(tok.x - STOOL.x, tok.z - STOOL.z) < 0.45;
   const work = asleep || S.walk ? null : S.hand ? S.hand.clone() : atDesk ? V(TABLE.x - (TABLE.x - STOOL.x)*0.25, DESK.top + 0.03, TABLE.z - (TABLE.z - STOOL.z)*0.25) : null;
   const sees = (C, p, pad) => dirSees(C, p, occ, pad), out = [];
+  const handsOk = !!work && (S.handBusy || atDesk) && work.y < S.head.y - R*0.3 && S.gy < Y0 + 0.1;   /* (12-30: in the room the hands shots are for hands at work at table height: not for a guessed point, not when he is up on the step or reaching over his head to a high shelf, where the camera cannot get above them inside the tree and ends up looking down his arm at the floor) */
   const add = (kind, fov, dur, C, aim, focus, test) => { pull(C); if (test(C)) out.push({kind, side:1, start:now, walk:S.walk, fov, dur, still:!S.walk, room:true, frame:(S2) => ({pos:C.clone(), aim:typeof aim === 'function' ? aim(S2) : aim.clone(), focus:focus || S2.head})}); return out.length; };
   const mid = S2 => V(tok.x, S2.gy + S2.Hc*0.55, tok.z);
   const want = asleep ? ['room-bed', 'room-bedface', 'room-wide'] : S.walk ? ['room-wide'] : ['room-wide', 'room-insert', 'room-face', 'room-low', 'room-ots', 'room-profile'];
@@ -7072,9 +7081,9 @@ function roomShot(S, now){
       if (add(kind, 60, RND(6, 8), C, mid, null, c => Math.hypot(c.x - tok.x, c.z - tok.z) > 1.0 && sees(c, S.head, R + 0.05) && faceOpen(c, S)) > n0) break; }
     if (kind === 'room-face') for (const a of [0.5, -0.5, 0.95, -0.95, 0.15]){ const C = S.head.clone().addScaledVector(dir(S.yaw + a), R + 0.62); C.y = S.head.y - R*0.15;
       if (add(kind, 40, RND(5, 6.5), C, S2 => S2.head.clone().add(V(0, -R*0.18, 0)), null, c => c.distanceTo(S.head) > R + 0.34 && sees(c, S.head, R + 0.04) && sees(c, S.head.clone().add(V(0, -R*1.15, 0)), 0.06) && faceOpen(c, S)) > n0) break; }
-    if (kind === 'room-insert' && work) for (const [a, el] of [[1.25, 0.34], [-1.25, 0.34], [0.7, 0.42], [-0.7, 0.42], [1.7, 0.3], [-1.7, 0.3], [0.2, 0.5]]){ const C = work.clone().addScaledVector(dir(S.yaw + a), 0.46); C.y = work.y + el;
+    if (kind === 'room-insert' && work && handsOk) for (const [a, el] of [[1.25, 0.34], [-1.25, 0.34], [0.7, 0.42], [-0.7, 0.42], [1.7, 0.3], [-1.7, 0.3], [0.2, 0.5]]){ const C = work.clone().addScaledVector(dir(S.yaw + a), 0.46); C.y = work.y + el;
       if (add(kind, 40, RND(4, 5.2), C, work, work, c => c.distanceTo(work) > 0.3 && segGap(c, work, S.head) > R*1.05 && sees(c, work, 0.1)) > n0) break; }
-    if (kind === 'room-ots' && work) for (const sd of [1, -1]){ const C = S.head.clone().addScaledVector(S.f, -R*0.5).addScaledVector(S.left, sd*(R + 0.22)); C.y = S.head.y + R*0.45;
+    if (kind === 'room-ots' && work && handsOk) for (const sd of [1, -1]){ const C = S.head.clone().addScaledVector(S.f, -R*0.5).addScaledVector(S.left, sd*(R + 0.22)); C.y = S.head.y + R*0.45;
       if (add(kind, 52, RND(4.5, 6), C, work, work, c => segGap(c, work, S.head) > R*0.98 && sees(c, work, 0.1)) > n0) break; }
     if (kind === 'room-low' && work) for (const sd of [1, -1, 0]){ const C = work.clone().addScaledVector(S.f, 0.36).addScaledVector(S.left, sd*0.16); C.y = work.y + 0.09;
       if (add(kind, 62, RND(5, 6.5), C, S2 => S2.head.clone().add(V(0, -R*0.5, 0)), null, c => c.distanceTo(S.head) > R + 0.25 && sees(c, S.head, R + 0.04) && sees(c, S.head.clone().add(V(0, -R*1.15, 0)), 0.06)) > n0) break; }
@@ -7185,13 +7194,20 @@ const EQ2W = new THREE.Matrix3(), W2GAL = new THREE.Matrix3();
 const SUNW = new THREE.Vector3(0,1,0), MOONW = new THREE.Vector3(0,-1,0); let MOON_FRAC = 0.5;
 function skyDate(){
   if (RP_T != null){   /* when the narrator names the hour ("at dusk", "at first light"), the sky is that hour: the nearest moment to this one when the sun really stood there */
-    const say = window.__skySay; if (!say || !window.__skyKey) return RP_T;
-    if (skyDate.k !== window.__skyKey){ skyDate.k = window.__skyKey; skyDate.off = 0; const want = say === 'sunset' || say === 'sunrise' ? 0.035 : -0.005, west = say === 'dusk' || say === 'sunset';
-      out: for (let m = 0; m <= 780; m += 2) for (const sg of [-1, 1]){ astro(RP_T + sg*m*60000); if (Math.abs(SUNW.y - want) < 0.013 && (SUNW.x < 0) === west){ skyDate.off = sg*(m + 4)*60000; break out; } } }
-    return RP_T + skyDate.off; }
+    /* (12-30, Cam: 'When it says at dusk it should look like dusk not night. Later in this sequence it flipped to dusk. The sun and sky need to behave naturally cut in time in the sequences.' Two faults. A told moment plays the whole of what he was doing
+       from its start, which can be hours before the moment itself, so the sky was the start's and crept from there: under narration the sky is now the hour of the moment being told, the same for as long as that moment is told, and so the hours of a day
+       follow one another in order from beat to beat. And the spoken hour was kept as a distance from the clock, worked out once per phrase, sometimes while the clock was still the last moment's, then added to the new one: night, until something reworked it.
+       It is now one fixed instant, the dusk (or dawn) nearest the moment being told, worked out again whenever the moment changes.) */
+    const bt = RP.on && RP.narr && RP.entry && RP.entry.at ? Date.parse(RP.entry.at) : NaN, base = bt > 0 && !/[#&]itemsky\b/.test(location.hash) ? bt : RP_T;
+    const say = window.__skySay; if (!say || !window.__skyKey) return base;
+    const far = !(bt > 0) && Math.abs(RP_T - (skyDate.t0 || 0)) > 3*3600000;
+    if (skyDate.k !== window.__skyKey || skyDate.bt !== (bt > 0 ? bt : 0) || far){ skyDate.k = window.__skyKey; skyDate.bt = bt > 0 ? bt : 0; skyDate.t0 = RP_T; skyDate.abs = base; const want = say === 'sunset' || say === 'sunrise' ? 0.035 : -0.005, west = say === 'dusk' || say === 'sunset';
+      out: for (let m = 0; m <= 780; m += 2) for (const sg of [-1, 1]){ astro(base + sg*m*60000); if (Math.abs(SUNW.y - want) < 0.013 && (SUNW.x < 0) === west){ skyDate.abs = base + sg*(m + 4)*60000; break out; } } }
+    return skyDate.abs; }
   if (window.__hour != null){ const d = new Date(); d.setHours(Math.floor(window.__hour), Math.round((window.__hour % 1) * 60), 0, 0); return d.getTime(); }
   return Date.now();
 }
+window.__skyDbg = () => ({lt:RP.lt, base:RP_T, at:RP.entry && RP.entry.at, say:window.__skySay, sunY:+SUNW.y.toFixed(3), west:SUNW.x < 0});
 function astro(ms){
   const rad = Math.PI/180, d = ms/86400000 - 10957.5, eps = (23.439 - 4e-7*d)*rad;
   const g = (357.528 + 0.9856003*d)*rad, Ls = 280.460 + 0.9856474*d;
@@ -7245,7 +7261,7 @@ post.uniforms.tStars.value = rtS.texture; window.__rtS = rtS; resize();
    A move that spans hours, or a line that names the hour ("at dusk"), used to slide or jump the sun in the middle of a shot. */
 function lightClock(){ const want = skyDate(); if (RP_T == null){ RP.lt = null; return want; }
   const key = window.__arDraw ? 'ar' + (window.__arCut || 0) : (DIR.on && DIR.shot) ? DIR.shot : RP.it;
-  if (RP.lt == null || RP.ltKey !== key){ RP.lt = want; RP.ltKey = key; RP.ltSky = window.__skyKey; } return RP.lt; }   /* (12-21, Cam: 'when it mentions the time of day changing, the visual sky and lighting quickly and unnaturally go from say, light to dark. This cannot happen. Don't worry about showing the transitions from day to night.' The light no longer changes on a shot that is on screen, for any reason: a spoken hour takes effect on the next angle (the director is already told to cut at once), and see cutGrab for the dissolves) */   /* (12-12, Cam: 'When it says at sundown, the env should look like dusk not night'. The light's hour was fixed per shot, and a sentence in the same moment as the one before it does not always cut, so the narrator could say 'at sundown' over a night that stayed. The light now takes a spoken hour the moment it is spoken) */
+  if (RP.lt == null || RP.ltKey !== key){ RP.lt = want; RP.ltKey = key; RP.ltSky = window.__skyKey; RP.ltAt = performance.now(); } else if (performance.now() - (RP.ltAt || 0) < 450 && Math.abs(want - RP.lt) > 60000){ RP.lt = want; RP.ltSky = window.__skyKey; }   /* (12-30: an angle not yet half a second old takes the right hour at once: the hour named in the sentence, or the new moment's own, often arrives a few frames after the angle does) */ return RP.lt; }   /* (12-21, Cam: 'when it mentions the time of day changing, the visual sky and lighting quickly and unnaturally go from say, light to dark. This cannot happen. Don't worry about showing the transitions from day to night.' The light no longer changes on a shot that is on screen, for any reason: a spoken hour takes effect on the next angle (the director is already told to cut at once), and see cutGrab for the dissolves) */   /* (12-12, Cam: 'When it says at sundown, the env should look like dusk not night'. The light's hour was fixed per shot, and a sentence in the same moment as the one before it does not always cut, so the narrator could say 'at sundown' over a night that stayed. The light now takes a spoken hour the moment it is spoken) */
 window.__lightClock = () => [RP_T, RP.lt, DIR.shot && DIR.shot.kind, RP.on];
 function hourNow(){ if (RP_T != null){ const d = new Date(lightClock()); return d.getHours() + d.getMinutes()/60; } return window.__hour ?? (new Date().getHours() + new Date().getMinutes()/60); }
 function lightForHour(){
@@ -7661,7 +7677,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-29 b'; window.__BUILD = BUILD;
+const BUILD = '2026-12-30 a'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
