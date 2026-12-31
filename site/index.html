@@ -503,7 +503,7 @@ const post = new THREE.ShaderMaterial({
   vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
   fragmentShader:`
   uniform float todK; uniform vec3 todC, todS;
-  uniform sampler2D tColor, tDepth, tNormal, tDepthN, tBloom, tPart; uniform vec2 res; uniform float near, far, k, night, sunAmt, moonVis, time, cine, dusk; uniform mat4 invProj, camWorld; uniform vec2 veil, cavePos; uniform float dofAmt, focusD, aoScale, aoAmt, hazeDen, hazeStart, hazeFloor, expo, duskAir; uniform float wxCloud, wxRain, wxSnow, wxFlash, wxWet, wxFrost, wxCover, wxWind; uniform mat4 viewProj; uniform vec3 hazeCol; uniform mat3 galM; uniform sampler2D tStars; uniform vec3 sunW, moonW; varying vec2 vUv;
+  uniform sampler2D tColor, tDepth, tNormal, tDepthN, tBloom, tPart; uniform vec4 orbS; uniform vec2 orbZ; uniform float lowKey; uniform vec2 res; uniform float near, far, k, night, sunAmt, moonVis, time, cine, dusk; uniform mat4 invProj, camWorld; uniform vec2 veil, cavePos; uniform float dofAmt, focusD, aoScale, aoAmt, hazeDen, hazeStart, hazeFloor, expo, duskAir; uniform float wxCloud, wxRain, wxSnow, wxFlash, wxWet, wxFrost, wxCover, wxWind; uniform mat4 viewProj; uniform vec3 hazeCol; uniform mat3 galM; uniform sampler2D tStars; uniform vec3 sunW, moonW; varying vec2 vUv;
   vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0., 1.); }
   float lin(float d){ float z=d*2.-1.; return (2.*near*far)/(far+near-z*(far-near)); }
   float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -725,6 +725,13 @@ const post = new THREE.ShaderMaterial({
       nb = mix(nb, paper*vec3(1.0, 0.72, 0.38)*(0.5 + 0.62*min(lum, 0.62)), wm2*0.8);
       nb = mix(nb, c, hi*0.7);
       c = mix(c, nb, night*0.9*(1. - fogf)); }
+    /* (12-30, Cam, a night interior: 'the interior shots of Token are still too filled in by the bright background lighting. Research Quentin Tarantino lighting and match that for all the shots'. Tarantino's pictures are mostly Robert Richardson's, and what is written
+       of them agrees: a very hot, hard light from straight above or high behind, pointed down; a strong rim so a figure's outline reads even when the figure is dim; deep, crushed shadows; next to no fill; warm lamps against a cool edge; and, most of all,
+       the hot light on a table throwing the only fill back up into a face. So, low key: whatever no warm light reaches goes most of the way to black (here), the door's moonlight is a thin cool rim and the room's ambient light nearly nothing (below, with
+       the lights), and over him hangs one hot light with a little of it coming back up off what is in front of him. Outdoors at night the same grade at a third of the strength: pools of light in the dark, not an evenly blue forest. #hikey = as it was.) */
+    if (lowKey > 0.001){ float w3 = clamp((col.r - col.b)/max(mx, 1e-3)*1.7, 0., 1.)*smoothstep(0.1, 0.42, lum), keep = max(w3, smoothstep(0.8, 1.0, lum)*smoothstep(0.85, 1.0, mx));
+      c *= mix(1., mix(0.42, 1., keep), lowKey);
+      float l2 = dot(c, vec3(0.299,0.587,0.114)); c = mix(c, c*(0.5 + 0.8*smoothstep(0.0, 0.62, l2)), lowKey*0.65); }
     { vec3 dk = vec3(0.2,0.13,0.16) + vec3(0.8,0.87,0.84)*smoothstep(0.16, 0.6, lum), wm = mix(vec3(1.), vec3(1.0,0.8,0.58), smoothstep(0.5, 0.9, lum));
       c *= mix(vec3(1.), dk*wm, dusk); }   // sundown at the edge: what the low sun doesn't reach goes to a deep warm wash (figures read as shapes against the sky), what it does reach glows orange
     /* (12-18, Cam, of pale cream trunks standing in front of an orange and violet sky at 4:46 PM: 'the background geo objects needs to blend in better with the sky'. This sky-light grade came on only for the last of dusk (duskAir), a good while after the sky had turned.
@@ -793,6 +800,16 @@ const post = new THREE.ShaderMaterial({
     if (wxSnow > 0.01){ vec2 sp = px/k; float fl = max(max(snowF(sp, 22., 0.9), snowF(sp + 17., 14., 0.6)*0.85), snowF(sp + 41., 9., 0.4)*0.65); c = mix(c, vec3(0.98,0.98,1.), fl*wxSnow); }
     c = mix(c, vec3(0.97,0.98,1.), wxFlash*0.45);
     // cinematic grade for replays: contrast, teal shadows / warm highlights, heavy vignette, grain
+    /* (12-30, Cam: 'the lantern needs to be BRIGHTER than the spec on the ground. I mean the self illumination of the paper. And it needs to show a subtle radial gradient of intensity'. The globe's own material has had that fall-off since Dec 20, but this pass
+       undid it: here brightness is bare paper, so nothing could be brighter than the page, and the night grade laid one capped amber over anything lamp-colored, the globe included, while leaves in its light went to bare paper. The lit globe now has its own
+       term, after the grade: found on the screen from where it is and how far (so only its own paper, not what stands in front of it), hottest at the middle and falling to the rim, allowed above the page's white, its net left dark, and a low halo round it.) */
+    if (orbS.w > 0.002){ vec2 dv = (vUv - orbS.xy)*vec2(res.x/res.y, 1.); float rr = length(dv)/max(orbS.z, 1e-4), zc = lin(texture2D(tDepth, vUv).x);
+      float on = step(abs(zc - orbZ.x), orbZ.y*1.3)*(1. - smoothstep(0.94, 1.02, rr)), body = pow(max(0., 1. - rr*rr), 0.55);
+      float lc = dot(col.rgb, vec3(0.299,0.587,0.114)), net = smoothstep(0.1, 0.38, lc + 0.25*(1. - orbS.w));
+      vec3 hot = mix(vec3(0.92, 0.55, 0.2), vec3(1.0, 0.95, 0.72), body)*(0.62 + 0.38*body)*(0.86 + 0.14*smoothstep(0.25, 0.8, lc));
+      c = mix(c, max(c, hot), on*net*orbS.w);
+      float vis = step(lin(texture2D(tDepth, orbS.xy).x), orbZ.x + orbZ.y*1.3);
+      c += vec3(1.0, 0.68, 0.34)*exp(-max(0., rr - 0.9)*2.4)*0.16*orbS.w*vis*(1. - on); }
     if (cine > 0.001){
       float L = dot(c, vec3(0.299,0.587,0.114));
       vec3 graded = mix(c*vec3(0.82,0.98,1.12), c*vec3(1.05,1.0,0.94), smoothstep(0.2,0.75,L));
@@ -808,7 +825,7 @@ const post = new THREE.ShaderMaterial({
 const rtB = new THREE.WebGLRenderTarget(1, 1);
 const rtP = new THREE.WebGLRenderTarget(1, 1);
 post.uniforms.tBloom.value = rtB.texture; post.uniforms.tPart.value = rtP.texture;
-Object.assign(post.uniforms, {wxCloud:{value:0}, wxRain:{value:0}, wxSnow:{value:0}, wxFlash:{value:0}, wxWet:{value:0}, wxFrost:{value:0}, wxCover:{value:0}, wxWind:{value:0}, lineDepth:{value:/[#&]flatlines\b/.test(location.hash) ? 0 : 1}, wxStorm:{value:new THREE.Vector3()}, wxStormF:{value:new THREE.Vector3()}});
+Object.assign(post.uniforms, {lowKey:{value:0}, orbS:{value:new THREE.Vector4(0, 0, 0, 0)}, orbZ:{value:new THREE.Vector2(1, 0.1)}, wxCloud:{value:0}, wxRain:{value:0}, wxSnow:{value:0}, wxFlash:{value:0}, wxWet:{value:0}, wxFrost:{value:0}, wxCover:{value:0}, wxWind:{value:0}, lineDepth:{value:/[#&]flatlines\b/.test(location.hash) ? 0 : 1}, wxStorm:{value:new THREE.Vector3()}, wxStormF:{value:new THREE.Vector3()}});
 const fx = new THREE.ShaderMaterial({
   uniforms:{tColor:{value:rtC.texture}, tDepth:{value:rtC.depthTexture}, res:{value:new THREE.Vector2()}, sunUV:{value:new THREE.Vector2(0.5,1.2)}, rayAmt:{value:0}, sunCol:{value:new THREE.Color(1,0.85,0.6)}, bloomAmt:{value:0.32}, aspect:{value:1}, lp:{value:[]}, lc:{value:[]}, lr:{value:[]}, projK:{value:1}, nearF:{value:0.2}, farF:{value:140}, haloAmt:{value:1}},
   vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
@@ -2287,6 +2304,7 @@ const NIGHT_LAMP = (() => {
   const fill = new THREE.PointLight(0xffa860, 0, 1.6, 2); fill.position.set(g.position.x + 0.1, g.position.y + 0.1, g.position.z + 0.1); scene.add(fill);   // a soft warm wash on the wall behind it
   scene.add(g); return {g, light, fill, flame, chim};
 })();
+const TOPL = new THREE.SpotLight(0xffbe74, 0, 3.4, 0.46, 0.55, 1.1), TOPB = new THREE.PointLight(0xffc98a, 0, 1.3, 1.6); scene.add(TOPL, TOPL.target, TOPB);   // the hot light over him in the room, and what comes back up off the table
 const MOON_DOOR = new THREE.SpotLight(0xa8c0ff, 0, 11, 0.36, 0.85, 0.9);
 MOON_DOOR.position.set(TREE.x + 0.6, FLOOR_Y + 1.85, TREE.z + 4.6);           // the moon, low outside the door
 MOON_DOOR.target.position.set(TREE.x - 0.95, FLOOR_Y, TREE.z - 0.25);          // falls across the floor to the foot of his bed
@@ -2508,7 +2526,10 @@ function orbBuild(){ const g = new THREE.Group(), r = ORB.r, cv = document.creat
   for (const sx of [-1, 1]) put(WB, new THREE.SphereGeometry(sx > 0 ? r*0.078 : r*0.062, 8, 6), TRS(sx*r*1.4, yS, 0, 0, 0, 0));
   mesh(RB, rope); mesh(WB, wood); ORB.top = yS;
   g.traverse(o => { if (o.isMesh){ o.castShadow = o !== ball && o.material !== rope; o.receiveShadow = false; } });   /* (12-29, Cam: 'The shadows from the ropes of Token's lantern are very distracting, make them much softer'. The light is a point inside the globe and the net lies a finger from it, so every rope threw a hard, wide stripe over him and the log. A paper globe shines from its whole skin, and cord lying on that skin throws next to nothing: the ropes no longer cast. The stick, the collar and the foot ring still do) */ g.scale.setScalar(0.001); scene.add(g); ORB.g = g;
-  const pm = TLAN_POOL.token.clone(); pm.userData.keep = true; pm.opacity = 0; ORB.pool = new THREE.Mesh(TLAN_POOL.geo, pm); ORB.pool.rotation.x = -Math.PI/2; ORB.pool.layers.set(2); ORB.pool.renderOrder = 2; ORB.pool.scale.setScalar(0.8); scene.add(ORB.pool); }
+  const pm = TLAN_POOL.token.clone(); pm.userData.keep = true; pm.opacity = 0; ORB.pool = new THREE.Mesh((() => {   /* (12-30, Cam, a shot from above: 'clipping on the lighting on the ground'. The warm pool under the lantern was a flat disc 3.4 m across laid level at the lantern's foot: wherever the ground rose or fell across it, the level disc went into the ground and came out of it along a straight line. It is now a disc of rings that lies on the ground itself: every point of it is set to the ground's height there, again each time the lantern moves) */
+      const R = 2.1, NRG = 9, NSG = 32, P = [0, 0, 0], UV = [0.5, 0.5], I = []; for (let r = 1; r <= NRG; r++) for (let k = 0; k < NSG; k++){ const a = k/NSG*Math.PI*2, q = r/NRG; P.push(Math.cos(a)*R*q, Math.sin(a)*R*q, 0); UV.push(0.5 + 0.5*Math.cos(a)*q, 0.5 + 0.5*Math.sin(a)*q); }
+      for (let k = 0; k < NSG; k++) I.push(0, 1 + k, 1 + (k + 1) % NSG); for (let r = 1; r < NRG; r++) for (let k = 0; k < NSG; k++){ const a = 1 + (r - 1)*NSG + k, b = 1 + (r - 1)*NSG + (k + 1) % NSG, c = a + NSG, d = b + NSG; I.push(a, c, b, b, c, d); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); return g; })(), pm); ORB.pool.frustumCulled = false; ORB.pool.rotation.x = -Math.PI/2; ORB.pool.layers.set(2); ORB.pool.renderOrder = 2; ORB.pool.scale.setScalar(0.8); scene.add(ORB.pool); }
 /* (12-19, Cam: 'Tokens lantern he carries around appears small then suddenly grows to the correct size in every shot it's in. This shouldn't happen. It should also glow a bit more. It penetrates the log geo in one shot.'
    - The lamp used to shrink away and grow back whenever its place changed by more than 2.5 m, which is every cut of a replay. It is now simply there, full size, and its glow is set at once too.
    - Where he sets it down is tested for clear ground (nothing standing on it: a log, a stone, the fire ring), trying both sides of him and behind before it gives up.
@@ -2539,7 +2560,8 @@ function orbStep(t, nightK){ const c = CH.token; if (!c || !c.group || !c.parts 
   const g = ORB.g; g.position.copy(ORB.at); g.rotation.y = ry; g.scale.setScalar(Math.max(0.001, ORB.sc)); g.visible = ORB.sc > 0.02;
   const low = tk.pose === 'sleep' && !tk.walking ? 0.3 : 1, want = Math.min(1, nightK*1.25)*low; if (ORB.k == null || isNaN(ORB.k) || performance.now() < (window.__snapT || 0)) ORB.k = want; ORB.k += (want - ORB.k)*0.05; const k = ORB.k*(0.96 + 0.04*Math.sin(t*1.7)*Math.sin(t*0.9 + 1.1));
   ORB.mat.emissiveIntensity = /[#&]orbdim\b/.test(location.hash) ? 1.35*k : 1.8*Math.pow(Math.max(0, k), 0.5);   /* (12-30, Cam, a dusk shot: 'The glow of Token's lantern should be brighter than the spec on the ground here'. The paper's own light rose in step with the dark, so at dusk it was a dull brown ball, dimmer than the leaves its own light fell on; and at that strength the night grade took it for a lamplit thing, not a lamp, and dulled it further. A lit lantern is the brightest thing near it from the moment it is lit: the paper's glow now comes up early (the square root of the dark) and a third stronger. The light it throws is unchanged) */   /* (12-21, Cam: 'Tokens lantern is way too bright, decrease intensity by 50%, it should also cast shadows': the paper's own light is halved here, the light it throws was halved the same evening with every lantern's (LAN_K), and it casts shadows now: see orbShadow) */   /* straw by day; at night a deep amber, kept under white so the weave still shows through the glow */ ORB.light.position.set(ORB.at.x, ORB.at.y + r*ORB.sc, ORB.at.z); ORB.light.intensity = LAN_K*4.2*k*ORB.sc; orbShadow(k);
-  ORB.pool.position.set(ORB.at.x, G(ORB.at.x, ORB.at.z) + 0.02, ORB.at.z); ORB.pool.material.opacity = 0.5*k*ORB.sc*(1 - Math.min(1, Math.max(0, ORB.at.y - G(ORB.at.x, ORB.at.z))/0.8)); }
+  ORB.pool.position.set(ORB.at.x, G(ORB.at.x, ORB.at.z) + 0.02, ORB.at.z);
+  { const pl = ORB.pool, key = Math.round(ORB.at.x*25) + ',' + Math.round(ORB.at.z*25); if (pl.userData.dk !== key && pl.material.opacity > 0.004){ pl.userData.dk = key; const p = pl.geometry.attributes.position, sc = pl.scale.x, g0 = G(ORB.at.x, ORB.at.z); for (let i = 0; i < p.count; i++) p.setZ(i, (G(ORB.at.x + p.getX(i)*sc, ORB.at.z - p.getY(i)*sc) - g0)/sc); p.needsUpdate = true; } } ORB.pool.material.opacity = 0.5*k*ORB.sc*(1 - Math.min(1, Math.max(0, ORB.at.y - G(ORB.at.x, ORB.at.z))/0.8)); }
 function stageLights(t, nightK){
   pinStep(); try { orbStep(t, nightK); } catch (e) { if (!ORB.err){ ORB.err = 1; console.warn('orb', e); } }
   for (const L of LANTERNS){ const g = CH.gage.tok, out = !g.walking && g.pose === 'sleep' ? 0.12 : 1;
@@ -4323,7 +4345,7 @@ function tokenRework(root){ if (/[#&]oldshell\b/.test(location.hash)) return; co
     if (II.length){ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(CC, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(PP.length/3*2), 2)); g.setIndex(II); g.computeVertexNormals();
       const pm = new THREE.Mesh(g, shell.material); pm.name = 'ShellPlates'; pm.castShadow = true; pm.receiveShadow = true; pm.layers.mask = shell.layers.mask; pm.userData.srcMat = 'Shell'; shell.parent.add(pm); pm.position.copy(shell.position); pm.quaternion.copy(shell.quaternion); pm.scale.copy(shell.scale); } }
   for (const sd of ['L', 'R']){ const arm = P['Arm' + sd], fore = P['Fore' + sd], leg = P['Leg' + sd], shin = P['Shin' + sd];
-    if (arm && fore && fore.isMesh){ arm.traverse(o => { if (o.isMesh && o.userData.srcMat === 'Shell') o.visible = false; }); for (const o of arm.children) if (o.isMesh && o !== fore && o.userData.srcMat === 'Skin') o.visible = false;   /* (the old upper-arm stick: the sleeve stands in for all of it. Not the forearm, which is also a child here: for half an hour this hid his forearms and hands) */ jointShrink(fore, 0.03, 0.55); limbSleeve(arm, fore, {r:[0.0235, 0.0185, 0.0175, 0.0138], down:0.108, off:[0, 0], root:[(sd === 'L' ? -1 : 1)*0.03, -0.006, 0]}); if (sd === 'R' && !/[#&]openhand\b/.test(location.hash)){ const g = handGrip(fore, () => penHeld('token')); if (g && CH.token) CH.token.gripR = g.anchor; } }
+    if (arm && fore && fore.isMesh){ arm.traverse(o => { if (o.isMesh && o.userData.srcMat === 'Shell') o.visible = false; }); for (const o of arm.children) if (o.isMesh && o !== fore && o.userData.srcMat === 'Skin') o.visible = false;   /* (the old upper-arm stick: the sleeve stands in for all of it. Not the forearm, which is also a child here: for half an hour this hid his forearms and hands) */ jointShrink(fore, 0.03, 0.55); /* (12-30, Cam: 'Token's arms still look weird'. Measured: his forearm is not a stick, it flares from 1 cm at the elbow to 3 or 4 at the wrist; the sleeve that stands in for his upper arm ran 10.8 cm down it, narrowing as it went, so a third of the way down the forearm burst out of the sleeve in a step, and the sleeve's flat end lay inside his palm. The sleeve now covers the elbow only and ends 4.5 cm down, at the forearm's own width there) */ limbSleeve(arm, fore, {r:[0.0235, 0.0188, 0.0178, 0.0185], down:/[#&]longsleeve\b/.test(location.hash) ? 0.108 : 0.045, off:[0, 0], root:[(sd === 'L' ? -1 : 1)*0.03, -0.006, 0]}); if (sd === 'R' && !/[#&]openhand\b/.test(location.hash)){ const g = handGrip(fore, () => penHeld('token')); if (g && CH.token) CH.token.gripR = g.anchor; } }
     if (leg && shin && shin.isMesh){ jointShrink(shin, 0.032, 0.55); jointShrink(leg, 0.034, 0.7); limbSleeve(leg, shin, {r:[0.026, 0.0215, 0.021, 0.0205], down:0.088, off:[0, -0.004]}); } } }
 /* (12-09 late, Cam: 'Same joint issue for Gage. Especially his shoulders. There's a geo part I see on his shoulder that should be a patch ... it's flipped 90 degrees. Either fix it or remove it.') His shirt sleeves were rigid cups hung on the upper arms, standing off his trunk.
    They are cloth now: each starts inside his shirt, runs down the arm and bends with the elbow, ending in a loose cuff just past it. His legs are sleeved in skin from hip to ankle under his shorts, knees inside. The sideways brass piece on his left sleeve is taken off. */
@@ -7203,7 +7225,14 @@ function directorFrame(dt){
       : DIR.shot.kind === 'insert' && S.strict ? !dirSees(camera.position, tgt, occ, 0.12)   // a close-up of his hands has to actually see his hands
       : (!dirSees(camera.position, tgt, occ, DIR.shot.kind === 'insert' ? 0.12 : undefined) && !dirSees(camera.position, S.body, occ, 0.45));
     if (bl) DIR.blockT += 0.3; else DIR.blockT = 0;
-    if (DIR.blockT > 1.1 && now - (DIR.blockAt || -99) > 6){ need = true; DIR.why = 'blocked'; DIR.blockAt = now; } }   // (at most one such cut every few seconds, so a cramped spot can't make the camera thrash)
+    /* (12-30, Cam, a frame that was nothing but a surface: 'stop the camera being occluded like this'. The check above asks whether he can be seen, waits over a second, and cuts for it at most once in six: an angle that travels with him can put the lens flat against a trunk or a plank and stay there.
+       This asks the picture itself: five lines out through the frame (the middle and toward each corner), against everything solid in the world that is not one of the two of them; if four of the five end on something within a meter of the lens, the lens is against a wall, and the angle is dropped on the spot.) */
+    if (!/[#&]nowall\b/.test(location.hash)){ const rc = (DIR.wallRc ||= new THREE.Raycaster()), skip = new Set(Object.values(CH).map(c => c.group)); rc.far = 1.0; rc.near = camera.near; let hits = 0;
+      const solid = h => { const o = h.object; if (!o.isMesh || !o.material || o.material.transparent || o.material.visible === false || o.isPoints || o.isInstancedMesh && !o.castShadow) return false; for (let p = o; p; p = p.parent){ if (!p.visible || skip.has(p)) return false; }
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); return o.geometry.boundingSphere.radius*Math.max(o.scale.x, o.scale.y, o.scale.z) > 0.25; };
+      for (const [nx, ny] of [[0, 0], [0.55, 0.5], [-0.55, 0.5], [0.55, -0.5], [-0.55, -0.5]]){ rc.setFromCamera({x:nx, y:ny}, camera); if (rc.intersectObjects(scene.children, true).some(solid)) hits++; }
+      if (hits >= 4 && now - (DIR.wallAt || -99) > 1.2){ need = true; DIR.why = 'wall'; DIR.wallAt = now; DIR.wallN = (DIR.wallN || 0) + 1; } }
+    if (!need && DIR.blockT > 0.8 && now - (DIR.blockAt || -99) > 3.5){ need = true; DIR.why = 'blocked'; DIR.blockAt = now; } }   // (at most one such cut every few seconds, so a cramped spot can't make the camera thrash)
   if (need){ DIR.shot = pickShot(S, now); window.__ev && window.__ev('cut', (DIR.why || 'time') + ' -> ' + (DIR.shot && DIR.shot.kind)); DIR.until = now + DIR.shot.dur; DIR.cut = true; DIR.blockT = 0; }
   const sh = DIR.shot, fr = sh.frame(S, now - sh.start, dt);
   if (DIR.cut){ // most cuts are hard cuts; now and then a quick whip from the old framing to the new one
@@ -7421,9 +7450,10 @@ function pauseEdge(){ const p = !!window.__paused && !window.__arDraw;   /* (the
   return p; }
 /* (12-15, Cam: 'there are shots of token and gage next to, if not on top of, one another ... the narrator says nothing of them standing by one another'.) Each is placed from the words of his own entry, and an entry that only MENTIONS the other's stone puts its writer on that stone too.
    In a replay, when the one being watched would stand within a meter and a half of the other, neither is walking, and neither entry speaks of being with the other, he stands off about two meters and faces him: he is watching it happen, not standing in it. */
-const TOGETHER = /\b(together|beside|next to|side by side|alongside|with (him|her|it|them|token|gage|the (small|tall|big|little|other) one)|hands? (him|it|them|over)|gives?|greets?|waves?|hugs?|shows? (him|it|them)|sits? (by|with|beside)|shares?|meets?|helps?)\b/i;
+const TOGETHER = /\b(together|beside|next to|side by side|alongside|with (him|her|it|them|token|gage|the (small|tall|big|little|other) one)|hands? (him|it|them|over|token|gage)|gives?|greets?|waves?|hugs?|shows? (him|it|them|token|gage)|to show (him|token|gage)|(to|for|at) (token|gage)\b|sits? (by|with|beside)|shares?|meets?|helps?)\b/i;
 function standOff(){ let o = null; for (const id in CH) if (id !== ACTIVE && CH[id].tok) o = CH[id].tok; if (!o || o === tok || tok.walking || o.walking || /sleep|sit|lie/.test(tok.pose || '')) return;
-  const dx = tok.x - o.x, dz = tok.z - o.z, d = Math.hypot(dx, dz); if (d >= 1.5 || TOGETHER.test((tok.doingTxt || '') + ' ' + (o.doingTxt || ''))) return;
+  const dx = tok.x - o.x, dz = tok.z - o.z, d = Math.hypot(dx, dz), key = (tok.doingTxt || '') + '|' + (o.doingTxt || '');   /* (12-30, Cam: 'Token flickers back and forth through this whole shot'. His own place was a meter and three quarters from the other, right at this rule's edge: on one frame he was inside it and was moved back to 2.2 m, on the next, coming back to his place, he was outside it and was let stand, and so on every frame. Once he has stood off for a pair of entries he goes on standing off for as long as those entries last) */
+  if (TOGETHER.test(key)){ tok.soKey = null; return; } if (d >= (tok.soKey === key ? 2.7 : 1.5)){ if (d >= 2.7) tok.soKey = null; return; } tok.soKey = key;
   const ux = d > 0.05 ? dx/d : Math.sin(o.yaw || 0), uz = d > 0.05 ? dz/d : Math.cos(o.yaw || 0); tok.x = o.x + ux*2.2; tok.z = o.z + uz*2.2; tok.yaw = Math.atan2(-ux, -uz); }
 /* one loop only, however it is restarted: each request for the next frame outdates any request still waiting, so a restart by the watch (which on a slow machine can mistake slow for stopped) can never leave two loops running side by side */
 let FRAME_GEN = 0; function frameArm(){ if (window.__maxOn) return; const g = ++FRAME_GEN; requestAnimationFrame(() => { if (g === FRAME_GEN) frame(); }); }
@@ -7617,16 +7647,21 @@ function frame(){
   lampLight.intensity = (0.5 + 2.2*(1-dayAmt)) * (0.35 + 0.65*roomAmt) * (0.95 + 0.05*Math.sin(t*9));
   { // burrow mood: the hanging lantern goes out when he's asleep; the little shelf lamp stays lit low; moonlight pours in the door
     const nk = 1 - dayAmt, tt = CH.token.tok, asleepIn = isInside(tt.x, tt.z) && !tt.walking && tt.pose === 'sleep';
-    const film = DIR.on && tokInRoom() && !asleepIn ? roomAmt : 0;   // film cameras in the room: the hanging lantern becomes the hot top light (Richardson), warm, with the moon through the door kept as a cool rim
-    const hang = asleepIn ? 0.06 : 1; lampLight.intensity *= hang*(0.25 + 1.5*film);
+    const LK = !/[#&]hikey\b/.test(location.hash); const film = (LK ? isInside(tt.x, tt.z) : DIR.on && tokInRoom()) && !asleepIn ? roomAmt : 0;   // film cameras in the room: the hanging lantern becomes the hot top light (Richardson), warm, with the moon through the door kept as a cool rim
+    const hang = asleepIn ? 0.06 : 1; lampLight.intensity *= hang*(0.25 + (LK ? 0.45 : 1.5)*film);   // (low key: the hanging lantern no longer washes the whole wall; the light over him does the work)
     for (const m of BURROW.glows) m.color.setRGB(0.25 + 0.75*hang, 0.2 + 0.74*hang, 0.14 + 0.64*hang);
     const fl = 0.9 + 0.06*Math.sin(t*11.3) + 0.04*Math.sin(t*23.1 + 1.7);
     NIGHT_LAMP.light.intensity = 0.25*(0.3 + (asleepIn ? 14 : 9)*nk) * (0.25 + 0.75*roomAmt) * fl; NIGHT_LAMP.fill.intensity = (0.05 + 0.35*nk) * (0.25 + 0.75*roomAmt) * fl;
     NIGHT_LAMP.flame.scale.set(1, 2.1*fl, 1);
-    if (window.__hemiBase != null) hemi.intensity *= 1 - 0.7*roomAmt*nk;
+    if (window.__hemiBase != null) hemi.intensity *= 1 - (LK ? 0.93 : 0.7)*roomAmt*nk;
+    post.uniforms.lowKey.value = LK ? nk*Math.max(roomAmt*(asleepIn ? 0.5 : 1), 0.34) : 0;   // (asleep, the moon through the door is the whole picture: it is kept)
+    { const on2 = LK && film > 0.02 && nk > 0.05, k2 = on2 ? film*nk : 0, yw = tt.yaw || 0, e2 = performance.now() < (window.__snapT || 0) || TOPL.intensity < 0.01 ? 1 : 0.08;
+      if (on2){ const tx = tt.x - Math.sin(yw)*0.22, tz = tt.z - Math.cos(yw)*0.22; TOPL.position.x += (tx - TOPL.position.x)*e2; TOPL.position.z += (tz - TOPL.position.z)*e2; TOPL.position.y = Y0 + 1.72; TOPL.target.position.set(TOPL.position.x + Math.sin(yw)*0.2, Y0 + 0.3, TOPL.position.z + Math.cos(yw)*0.2);
+        TOPB.position.set(tt.x + Math.sin(yw)*0.3, Y0 + 0.5, tt.z + Math.cos(yw)*0.3); }
+      TOPL.intensity += (9.5*k2 - TOPL.intensity)*0.15; TOPB.intensity += (0.5*k2 - TOPB.intensity)*0.15; }
     const moonK = nk * (0.7 + 0.3*post.uniforms.moonVis.value), on = roomAmt > 0.02 && nk > 0.05;
     MOON_SHAFT.mesh.visible = MOON_SHAFT.pts.visible = on; MOON_DOOR.shadow.autoUpdate = on; if (!on) MOON_DOOR.intensity = 0;
-    if (on){ MOON_DOOR.intensity = 17*moonK*roomAmt*(1 - 0.5*film); const u = MOON_SHAFT.mesh.material.uniforms; u.str.value = 0.08*moonK*roomAmt; u.time.value = t;
+    if (on){ MOON_DOOR.intensity = 17*moonK*roomAmt*(1 - (LK ? 0.74 : 0.5)*film); const u = MOON_SHAFT.mesh.material.uniforms; u.str.value = 0.08*moonK*roomAmt; u.time.value = t;
       const pu = MOON_SHAFT.pts.material.uniforms; pu.str.value = 0.28*moonK*roomAmt; pu.time.value = t; pu.scale.value = DPR; }
   }
   if (arMk) arMk('camera and rooms');
@@ -7664,6 +7699,8 @@ function frame(){
     camera.layers.set(5); scene.overrideMaterial = FLAME_MASK; renderer.render(scene, camera);   // flames mark where no line may be drawn
     renderer.autoClear = ac; scene.background = bk; scene.overrideMaterial = normalMat; camera.layers.mask = lm; }
   scene.overrideMaterial = null; scene.background = bg; if (window.CREEK_WATER) CREEK_WATER.visible = true; if (pool){ pool.visible = true; pool.material.uniforms.time.value = t; } updateCreekWater(t); if (!ei){ emitRipples(t); wetStep(dt); } FISH.mesh.visible = true; if (!ei) fishStep(t, dt); if (EYE && MX.mark) MX.mark('lines');
+  { const u = post.uniforms.orbS.value, lit = ORB.g && ORB.g.visible && ORB.mat && ORB.light && !/[#&]orbflat\b/.test(location.hash) ? Math.min(1, ORB.mat.emissiveIntensity/1.3) : 0; u.w = 0;   // where the lit lantern is in this picture
+    if (lit > 0.002){ const p = ORB.light.getWorldPosition(new THREE.Vector3()), v = p.clone().applyMatrix4(camera.matrixWorldInverse), d = -v.z; if (d > 0.05){ const q = p.project(camera), R = ORB.r*(ORB.g.scale.y || 1); u.set(q.x*0.5 + 0.5, q.y*0.5 + 0.5, 0.5*R/(d*Math.tan(camera.fov*Math.PI/360)), lit); post.uniforms.orbZ.value.set(d, R); } } }
   post.uniforms.invProj.value.copy(camera.projectionMatrixInverse); post.uniforms.camWorld.value.copy(camera.matrixWorld); post.uniforms.viewProj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); post.uniforms.time.value = t;
   if (!ei){ const K = new Set([...(CH.token.STATE?.known || []), ...(CH.gage.STATE?.known || [])]), v = post.uniforms.veil.value;
     v.x += ((K.has('cliff') ? 0 : 1) - v.x) * Math.min(1, dt*0.5); v.y += ((K.has('cave') ? 0 : 1) - v.y) * Math.min(1, dt*0.5);
@@ -7715,7 +7752,7 @@ try { PERF.log = JSON.parse(localStorage.getItem('tf_perf') || '[]'); } catch (e
   const rp0 = renderPane; renderPane = function(){ rp0(); try { if (tab === 'about' && IS_OWNER && document.getElementById('diary').classList.contains('open')){ const d = document.createElement('details'); d.style.marginTop = '10px';
       d.innerHTML = '<summary class="muted" style="font-size:12px;cursor:pointer">Stall log (' + PERF.log.length + ')</summary><div style="font:11px/1.45 monospace;white-space:pre-wrap;margin-top:6px">' + (PERF.log.length ? PERF.log.slice().reverse().map(e => esc(e.at.slice(5, 19).replace('T', ' ') + 'Z  ' + (e.ms < 0 ? '' : e.ms + ' ms  ') + (e.st || '') + '\n   ' + e.what)).join('\n') : 'No stalls recorded on this device.') + '</div>'; pane.appendChild(d); } } catch (e) {} }; }
 /* ---- Dev stats: a panel in the dev view with the numbers that cannot be seen from outside the device (frame rate, triangles, draw calls, memory, screen, graphics chip, what the page is doing), and a button that copies them as a report. */
-const BUILD = '2026-12-30 b'; window.__BUILD = BUILD;
+const BUILD = '2026-12-30 c'; window.__BUILD = BUILD;
 const STAT = {ft:[], last:performance.now(), r:{calls:0, triangles:0, points:0, lines:0}, open:false, sc:null, scT:0, gpu:null, sec:[], secT:performance.now(), secN:0, secW:0};
 renderer.info.autoReset = false;
 const ADPR = {t:performance.now() + 12000, ups:0};   // (the first seconds, while the forest loads and its shaders are built, say nothing about the device)
