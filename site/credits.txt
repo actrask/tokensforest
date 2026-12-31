@@ -1,0 +1,7 @@
+Token's Forest: credits for material from others
+
+Gage's run under his wing takes the shape of its stride (how the leg swings, the lean of the trunk, the twist of the chest) from
+motion capture in Bandai Namco Research Motiondataset-1 (clips dataset-1_run_normal_001 and dataset-1_run_active_001),
+(c) Bandai Namco Research Inc., licensed CC BY-NC 4.0.
+https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset
+The curves were measured from those clips, made symmetric and re-timed for his proportions; this site is not for commercial use.

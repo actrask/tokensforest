@@ -368,3 +368,12 @@ Cam: "put a bookmark in this and write the VR version of Token's Forest optimize
 - **Lantern**: paper emissive `1.8*sqrt(k)` (was `1.35*k`), light output unchanged. `#orbdim` = before.
 - **Hands shots**: `dirSubject` returns `handBusy`; `top` and `insert` need it; `room-insert` / `room-ots` need `handsOk` (busy or at desk, hands below head height, not on the step).
 - Cam asked whether Gage's run and jump can be made more realistic and what access would help: answered (reference video, a Blender-authored cycle exported as GLB, or mocap); not started.
+
+## Dec 30 night: Gage's run is a real run (BUILD 2026-12-30 b)
+- Cam liked the hill runs and asked for a more realistic run and jump; said yes to pulling mocap from GitHub.
+- Source: Bandai Namco Research Motiondataset-1 (CC BY-NC 4.0, credit in site/credits.txt and in the code comment). Workspace: /home/claude/mocap (bvh.py parser + FK, ex.py extracts one symmetric 32-sample stride per clip into run_cycles.json: foot fwd/up/side, hip rise, trunk lean, chest twist, hip roll, in leg lengths). `RUN_JOG` (run_normal_001) and `RUN_BOUND` (run_active_001) are embedded in index.html.
+- `runPose(dt, t, ik, RN)` (called from `walkPose` when `tok.run.run`, i.e. the downhill run only; the walk back up is still the walk with hands on the spar). A literal retarget failed: his legs are so short that a leg-scaled stride is shorter than his clogs. So: the swing's shape is the capture's (blend jog -> bound by `RN.k`), the timing is ballistic: stride period 0.4 to 0.6 s, each foot down only as long as the leg can stay under him at his speed (`st`), then a gravity arc (`hop = g tf^2/8`, times 1.15 to 1.5). Planted foot moves back at exactly his speed. `tok.runBob` lifts the wing and hand targets with him.
+- The foot-settle in `animateToken` (drops him onto his lowest foot every frame) is skipped during the run, or it cancels all airtime.
+- Run is a little slower (TR 3.5 -> 4.0 s). `#oldrun` = the fast walk. `window.__runFreeze = {q, u}` holds him at a point of the run and of the stride; /home/claude/t_run.py photographs 8 stride poses with it.
+- Checked as frozen poses and as the narrated beats (t_wing1.py); the harness is too slow to judge the motion at speed. Not seen on a device.
+- Not done: foot pitch (toe-off / heel strike), cloth flex in the wing, a distinct take-off jump at the steepest point.
